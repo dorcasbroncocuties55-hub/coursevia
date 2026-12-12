@@ -119,6 +119,7 @@ const ProviderDirectoryPage = ({ role }: Props) => {
   const [serviceModeFilter, setServiceModeFilter] = useState<"all" | "online" | "in_person">("all");
   const [openFaq, setOpenFaq] = useState<number | null>(null);
   const [showSuggestions, setShowSuggestions] = useState(false);
+  const [visibleResults, setVisibleResults] = useState(6);
   const { suggestions, clear: clearSuggestions } = useLocationAutocomplete(searchInput, selectedCountry);
 
   useEffect(() => {
@@ -129,6 +130,10 @@ const ProviderDirectoryPage = ({ role }: Props) => {
     setSelectedCountry(pageCountry);
     setSearchInput(pageCity || querySearch || "");
   }, [pageCountry, pageCity, querySearch]);
+
+  useEffect(() => {
+    setVisibleResults(6);
+  }, [pageCountry, pageCity, querySearch, serviceModeFilter]);
 
   useEffect(() => {
     if (searchMode !== "location" || searchInput || pageCountry || pageCity || querySearch) return;
@@ -567,80 +572,122 @@ const ProviderDirectoryPage = ({ role }: Props) => {
                 </button>
               </div>
             ) : (
-              <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-                {filteredProviders.map((provider) => {
+              <div className="grid grid-cols-1 gap-5">
+                {filteredProviders.slice(0, visibleResults).map((provider) => {
                   const pId = provider.user_id || provider.id;
                   const name = provider.full_name || provider.display_name || provider.username || singularWord;
                   const verified = String(provider.kyc_status || provider.verification_status || "").toLowerCase() === "approved" || Boolean(provider.is_verified);
                   const co = getCountryOption(provider.country || provider.country_code || "");
                   const location = [provider.city, co?.name || provider.country].filter(Boolean).join(", ");
-                  const tags = asTagList(provider.skills);
-                  const price = Number(provider.booking_price ?? provider.session_price ?? provider.hourly_rate ?? 0);
+                  const specialties = asTagList(provider.skills);
+                  const languages = asTagList(provider.languages);
+                  const biography = provider.bio || provider.headline || `Verified ${singularWord.toLowerCase()} profile on Coursevia.`;
 
                   return (
-                    <div
+                    <article
                       key={pId}
-                      className="flex flex-col rounded-xl bg-white border border-border p-5 shadow-sm hover:shadow-md transition"
+                      className="overflow-hidden rounded-lg border border-[#dfe8e3] bg-white shadow-[0_1px_2px_rgba(24,49,43,0.04)]"
                     >
-                      {/* Avatar + Info */}
-                      <div className="flex items-start gap-3 mb-3">
-                        <div className="h-12 w-12 shrink-0 overflow-hidden rounded-full border border-border">
-                          {provider.avatar_url ? (
-                            <img src={provider.avatar_url} alt={name} className="h-full w-full object-cover" />
-                          ) : (
-                            <div className="flex h-full w-full items-center justify-center bg-primary/10 text-base font-bold text-primary">
-                              {name.charAt(0).toUpperCase()}
-                            </div>
-                          )}
-                        </div>
-                        <div className="min-w-0 flex-1">
-                          <div className="flex items-center gap-1.5">
-                            <h3 className="text-sm font-semibold text-foreground truncate">{name}</h3>
-                            {verified && <ShieldCheck className="h-3.5 w-3.5 shrink-0 text-primary" />}
+                      <div className="grid min-h-[178px] md:grid-cols-[168px_minmax(0,1fr)_150px]">
+                        <div className="hidden items-start justify-center p-4 md:flex">
+                          <div className="h-[140px] w-[140px] overflow-hidden rounded-md border border-[#edf2ef] bg-[#f7faf8]">
+                            {provider.avatar_url ? (
+                              <img src={provider.avatar_url} alt={name} className="h-full w-full object-cover" />
+                            ) : (
+                              <div className="flex h-full w-full items-center justify-center bg-[#edf7f2] text-4xl font-bold text-[#16845f]">
+                                {name.charAt(0).toUpperCase()}
+                              </div>
+                            )}
                           </div>
-                          <p className="text-xs text-muted-foreground line-clamp-1 mt-0.5">
+                        </div>
+
+                        <div className="min-w-0 px-5 py-5 md:px-0 md:py-6">
+                          <div className="flex items-center gap-1.5">
+                            <h3 className="truncate text-[20px] font-bold leading-tight text-[#18312b]">{name}</h3>
+                            {verified && <ShieldCheck className="h-5 w-5 shrink-0 text-[#16845f]" />}
+                          </div>
+                          <p className="mt-1 text-[13px] font-medium text-[#18312b]">
                             {provider.headline || roleCopy.defaultHeadline}
                           </p>
-                          {location && (
-                            <div className="flex items-center gap-1 mt-1 text-xs text-muted-foreground">
-                              <MapPin className="h-3 w-3 text-primary shrink-0" />
-                              <span>{location}</span>
+
+                          <div className="mt-4 grid gap-2 md:grid-cols-[minmax(0,1fr)_190px]">
+                            <div className="space-y-1.5">
+                              {specialties.slice(0, 3).map((specialty, index) => (
+                                <p key={specialty} className="flex items-start gap-2 text-[12px] leading-4 text-[#18312b]">
+                                  <span className="mt-1 text-[#16845f]">-</span>
+                                  <span>{specialty}{index < 2 && specialties[index + 1] ? `, ${specialties[index + 1]}` : ""}</span>
+                                </p>
+                              ))}
+                              {languages.slice(0, 1).map((language) => (
+                                <p key={language} className="flex items-start gap-2 text-[12px] leading-4 text-[#18312b]">
+                                  <span className="mt-1 text-[#16845f]">-</span>
+                                  <span>{language}</span>
+                                </p>
+                              ))}
                             </div>
-                          )}
+                            <div className="space-y-2 text-[12px] text-[#18312b]">
+                              <p className="flex items-center gap-2">
+                                <span className="flex h-4 w-4 items-center justify-center rounded-full border border-[#789087]">
+                                  <span className="h-1.5 w-1.5 rounded-full bg-[#789087]" />
+                                </span>
+                                <span>{getServiceModeLabel(provider.service_delivery_mode)}</span>
+                              </p>
+                              {location && (
+                                <p className="flex items-start gap-2">
+                                  <MapPin className="mt-px h-3.5 w-3.5 shrink-0 text-[#789087]" />
+                                  <span>{location}</span>
+                                </p>
+                              )}
+                            </div>
+                          </div>
+                        </div>
+
+                        <div className="flex items-start justify-center gap-2 border-t border-[#edf2ef] px-5 py-5 md:flex-col md:border-l md:border-t-0 md:px-4 md:py-6">
+                          <button
+                            type="button"
+                            onClick={() => navigate(`${roleCopy.profileRouteBase}/${pId}`)}
+                            className="h-[38px] flex-1 rounded-md bg-[#16845f] px-3 text-[12px] font-semibold text-white transition hover:bg-[#116d4e] md:w-full md:flex-none"
+                          >
+                            Send enquiry
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => navigate(`${roleCopy.profileRouteBase}/${pId}`)}
+                            className="h-[38px] flex-1 rounded-md border border-[#16845f] bg-white px-3 text-[12px] font-semibold text-[#18312b] transition hover:bg-[#edf7f2] md:w-full md:flex-none"
+                          >
+                            Profile
+                          </button>
+                          <p className="hidden items-center justify-center gap-1.5 rounded-full border border-[#b9dfce] bg-[#f1faf5] px-2.5 py-1 text-[10px] font-semibold text-[#18312b] md:flex">
+                            <span className="h-2 w-2 rounded-full bg-[#3fb67f]" /> Taking new clients
+                          </p>
                         </div>
                       </div>
 
-                      {/* Tags */}
-                      {tags.length > 0 && (
-                        <div className="flex flex-wrap gap-1.5 mb-3">
-                          {tags.slice(0, 3).map((t) => (
-                            <span key={t} className="rounded-full border border-border bg-muted px-2.5 py-0.5 text-xs text-foreground">
-                              {t}
-                            </span>
-                          ))}
-                        </div>
-                      )}
-
-                      {/* Footer */}
-                      <div className="mt-auto pt-3 border-t border-border flex items-center justify-between">
-                        <div className="flex items-center gap-2">
-                          <span className="text-xs text-muted-foreground">
-                            {getServiceModeLabel(provider.service_delivery_mode)}
-                          </span>
-                          {price > 0 && (
-                            <span className="text-sm font-semibold text-foreground">${price.toFixed(0)}</span>
-                          )}
-                        </div>
+                      <div className="border-t border-[#edf2ef] px-5 py-4 md:ml-[168px] md:px-0 md:pr-5">
+                        <p className="line-clamp-2 text-[12px] leading-[20px] text-[#18312b]">{biography}</p>
                         <button
+                          type="button"
                           onClick={() => navigate(`${roleCopy.profileRouteBase}/${pId}`)}
-                          className="rounded-lg bg-primary px-4 py-1.5 text-xs font-semibold text-white hover:opacity-90 transition"
+                          className="mt-1 text-[12px] font-medium text-[#16845f] hover:underline"
                         >
-                          View Profile
+                          See more →
                         </button>
                       </div>
-                    </div>
+                    </article>
                   );
                 })}
+              </div>
+            )}
+
+            {!loading && filteredProviders.length > visibleResults && (
+              <div className="mt-8 flex justify-center">
+                <button
+                  type="button"
+                  onClick={() => setVisibleResults((count) => count + 6)}
+                  className="rounded-lg border border-[#d0ddd7] bg-white px-6 py-3 text-sm font-semibold text-[#18312b] shadow-sm transition hover:border-[#16845f] hover:text-[#16845f]"
+                >
+                  {`Load more ${pluralWord.toLowerCase()}`}
+                </button>
               </div>
             )}
           </div>
