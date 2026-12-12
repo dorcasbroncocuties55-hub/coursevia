@@ -4,11 +4,19 @@ import { useNavigate } from "react-router-dom";
 import { motion, AnimatePresence } from "framer-motion";
 import { useAuth } from "@/contexts/AuthContext";
 import { supabase } from "@/integrations/supabase/client";
+import { addCartItem } from "@/lib/cart";
 import { Mic, MicOff, X, Send, ChevronDown, Volume2, Loader2 } from "lucide-react";
 
 type VoiceState = "idle" | "listening" | "thinking" | "speaking";
 type ChatMsg = { id: string; role: "user" | "ai"; text: string; cards?: Card[] };
-type Card = { title: string; sub?: string; href?: string; tag?: string };
+type Card = {
+  title: string;
+  sub?: string;
+  href?: string;
+  tag?: string;
+  action?: "book" | "cart";
+  cartItem?: { id: string; title: string; slug?: string; type: "course" | "video" | "booking"; price: number; creatorId?: string; image?: string | null };
+};
 type Ctx = { uid?: string; name?: string; role?: string; email?: string };
 type Result = { reply: string; nav?: string; action?: string; cards?: Card[] };
 
@@ -26,7 +34,7 @@ const browserSay = (text: string, onDone?: () => void) => {
   if (!("speechSynthesis" in window)) { onDone?.(); return; }
   window.speechSynthesis.cancel();
   const u = new SpeechSynthesisUtterance(text);
-  u.rate = 1.0; u.pitch = 1.05; u.volume = 1;
+  u.rate = 0.95; u.pitch = 1.05; u.volume = 1; u.lang = navigator.language || "en-US";
   const vs = window.speechSynthesis.getVoices();
   const v = vs.find(v => ["Samantha","Karen","Moira","Victoria","Google UK English Female"].some(n => v.name.includes(n)))
     || vs.find(v => v.lang.startsWith("en") && /female/i.test(v.name))
@@ -267,37 +275,117 @@ const think = async (text: string, ctx: Ctx): Promise<Result> => {
     const role = wantsTherapist ? "therapist" : wantsCreator ? "creator" : wantsCoach ? "coach" : null;
     const specialties = ["anxiety","depression","trauma","cbt","couples","family","addiction","grief","stress","ptsd","life","business","career","fitness","relationship","mindset","executive","leadership","parenting","nutrition","wellness","finance","technology","education","motivation","spirituality","productivity"];
     const specialty = specialties.find(s => q.includes(s));
-    const locMatch = q.match(/\bin\s+([a-z][a-z\s]{1,30}?)(?:\s+who|\s+that|\s+with|\s+for|$)/i);
-    const location = locMatch?.[1]?.trim();
-    const nameMatch = q.match(/(?:called|named|find|search for|look for)\s+([a-z][a-z\s]{1,30}?)(?:\s+who|\s+that|\s+in|\s+with|$)/i);
+
+    const countryNames = [
+      "afghanistan","albania","algeria","argentina","australia","austria","bangladesh","belgium","brazil","canada","china","denmark","egypt","france","germany","ghana","india","indonesia","ireland","italy","japan","kenya","malaysia","mexico","netherlands","nigeria","norway","pakistan","philippines","portugal","qatar","russia","saudi arabia","singapore","south africa","south korea","spain","sweden","switzerland","thailand","turkey","uganda","united arab emirates","united kingdom","united states","zambia","zimbabwe"
+    ];
+    const countryMatch = countryNames.find(country => q.includes(` ${country}`) || q.endsWith(country));
+
+    const cityMatch = q.match(/(?:in|from|around|near)\s+([a-z][a-z\s]{1,30}?)(?:\s+(?:who|that|with|for|offering|specializing|named|called)|$)/i);
+    const location = countryMatch || cityMatch?.[1]?.trim();
+
+    const nameMatch = q.match(/(?:named|called)\s+([a-z][a-z\s]{1,25}?)(?:\s+(?:in|from|who|that|offering|specializing|with)|$)/i);
     const nameQuery = nameMatch?.[1]?.trim();
+
+    const serviceMatch = q.match(/(?:offering|offers|service|specialty|specialising|specializing|for)\s+([a-z][a-z\s]{1,25}?)(?:\s+(?:in|from|near)|$)/i);
+    const serviceQuery = serviceMatch?.[1]?.trim() || specialty || undefined;
 
     if (role) {
       try {
         let dbq = supabase.from("profiles")
-          .select("user_id,full_name,headline,city,country,kyc_status,is_verified,booking_price,session_price,skills,service_delivery_mode")
+          .select("user_id,full_name,headline,city,country,kyc_status,is_verified,booking_price,session_price,skills,services_offered,languages,bio,service_delivery_mode,role,provider_type,account_type")
           .eq("onboarding_completed", true)
-          .eq("role", role)
+          .or(`role.eq.${role},provider_type.eq.${role},account_type.eq.${role}`)
           .limit(6);
-        if (location) dbq = dbq.ilike("country", `%${location}%`);
-        if (nameQuery && !specialty) dbq = dbq.ilike("full_name", `%${nameQuery}%`);
-        if (specialty) dbq = dbq.or(`skills.ilike.%${specialty}%,headline.ilike.%${specialty}%,bio.ilike.%${specialty}%`);
+        if (countryMatch) dbq = dbq.ilike("country", `%${countryMatch}%`);
+        if (!countryMatch && location) dbq = dbq.or(`city.ilike.%${location}%,country.ilike.%${location}%`);
+        if (nameQuery) dbq = dbq.ilike("full_name", `%${nameQuery}%`);
+        if (serviceQuery) dbq = dbq.or(`skills.ilike.%${serviceQuery}%,services_offered.ilike.%${serviceQuery}%,headline.ilike.%${serviceQuery}%,bio.ilike.%${serviceQuery}%`);
         const { data } = await dbq;
         if (data && data.length > 0) {
-          const cards = (data as any[]).map(p => ({ title: p.full_name || "Provider", sub: [p.city, p.country].filter(Boolean).join(", ") || p.headline || "", href: `/directory/${role}/${p.user_id}`, tag: (p.kyc_status === "approved" || p.is_verified) ? "Verified" : undefined }));
-          const label = specialty ? ` specializing in ${specialty}` : nameQuery ? ` named "${nameQuery}"` : "";
+          const cards = (data as any[]).map(p => ({ title: p.full_name || "Provider", sub: [p.city, p.country].filter(Boolean).join(", ") || p.headline || "", href: `/directory/${role}/${p.user_id}`, action: "book" as const, tag: (p.kyc_status === "approved" || p.is_verified) ? "Verified" : undefined }));
+          const label = serviceQuery ? ` offering ${serviceQuery}` : "";
+          const nameLabel = nameQuery ? ` named "${nameQuery}"` : "";
           const loc = location ? ` in ${location}` : "";
-          return { reply: `Found ${data.length} ${role}${data.length > 1 ? "s" : ""}${label}${loc}:`, nav: `/${role}s`, cards };
+          return { reply: `Found ${data.length} ${role}${data.length > 1 ? "s" : ""}${label}${nameLabel}${loc}:`, nav: `/${role}s`, cards };
         }
         return { reply: `No ${role}s found matching that. Taking you to the ${role} directory.`, nav: `/${role}s` };
       } catch { return { reply: `Taking you to the ${role} directory.`, nav: `/${role}s` }; }
     }
     if (wantsCourse) {
-      const keyword = q.replace(/find|search|look for|show me|i need|i want|get me|a |an |the |course|class|lesson|tutorial|learn/g, "").trim();
+      const courseCategories = [
+        "AI & Machine Learning", "Data Science", "Personal Development", "Health & Wellness",
+        "Photography", "Marketing", "Technology", "Development", "Business", "Design",
+        "Finance", "Music", "Language"
+      ];
+      const categoryMatch = courseCategories.find(category =>
+        q.includes(category.toLowerCase()) ||
+        (category === "Health & Wellness" && /health|wellness|fitness|mindfulness/.test(q)) ||
+        (category === "Personal Development" && /personal development|self improvement|self-help|mindset/.test(q)) ||
+        (category === "AI & Machine Learning" && /artificial intelligence|machine learning| ai |a\.i\./.test(` ${q} `))
+      );
+
+      const keyword = q
+        .replace(/^(find|search|look for|show me|i need|i want|get me)/gi, "")
+        .replace(/\b(course|courses|class|lesson|tutorial|learn|study|training|certificate|certification|category|categories|in|for|by)\b/gi, "")
+        .replace(categoryMatch ? new RegExp(categoryMatch.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), "gi") : /$^/, "")
+        .replace(/\s+/g, " ").trim();
+
       try {
-        const { data } = await supabase.from("content_items").select("id,title,description,price,content_type").or(`title.ilike.%${keyword}%,description.ilike.%${keyword}%`).eq("content_type", "course").limit(4);
-        if (data && data.length > 0) {
-          return { reply: `Found ${data.length} course${data.length > 1 ? "s" : ""}:`, cards: (data as any[]).map(c => ({ title: c.title, sub: c.price ? `$${c.price}` : "Free", href: `/courses/${c.id}` })), nav: "/courses" };
+        let courseQuery = supabase
+          .from("content_items" as any)
+          .select("id,title,slug,description,short_description,category,price,content_type,thumbnail_url,image_url,owner_id,creator_id,user_id")
+          .eq("content_type", "course")
+          .eq("is_published", true)
+          .limit(30);
+
+        if (keyword) courseQuery = courseQuery.or(`title.ilike.%${keyword}%,description.ilike.%${keyword}%,short_description.ilike.%${keyword}%`);
+        const { data: contentData } = await courseQuery;
+
+        let data = (contentData as any[] | null) || [];
+        if (categoryMatch) {
+          data = data.filter(course => {
+            const hay = `${course.title || ""} ${course.short_description || ""} ${course.description || ""} ${course.category || ""}`.toLowerCase();
+            return hay.includes(categoryMatch.toLowerCase()) ||
+              (categoryMatch === "Health & Wellness" && /health|wellness|fitness|mindfulness/.test(hay)) ||
+              (categoryMatch === "Personal Development" && /personal development|self improvement|self-help|mindset/.test(hay)) ||
+              (categoryMatch === "AI & Machine Learning" && /artificial intelligence|machine learning| ai /.test(` ${hay} `));
+          });
+        }
+
+        if (data.length === 0 && categoryMatch) {
+          const fallback = await supabase
+            .from("courses" as any)
+            .select("*")
+            .eq("status", "published")
+            .limit(30);
+          data = ((fallback.data as any[] | null) || []).filter(course => {
+            const hay = `${course.title || ""} ${course.short_description || ""} ${course.description || ""} ${course.category || ""}`.toLowerCase();
+            return hay.includes(categoryMatch.toLowerCase());
+          });
+        }
+
+        data = data.slice(0, 6);
+        if (data.length > 0) {
+          return {
+            reply: `Found ${data.length} ${categoryMatch ? `${categoryMatch} ` : ""}course${data.length > 1 ? "s" : ""}:`,
+            cards: (data as any[]).map(c => ({
+              title: c.title,
+              sub: c.price ? `$${c.price}` : "Free",
+              href: `/courses/${c.id}`,
+              action: "cart" as const,
+              cartItem: {
+                id: c.id,
+                title: c.title,
+                slug: c.slug,
+                type: "course" as const,
+                price: Number(c.price || 0),
+                creatorId: c.owner_id || c.creator_id || c.user_id,
+                image: c.thumbnail_url || c.image_url || null,
+              },
+            })),
+            nav: "/courses"
+          };
         }
       } catch {}
       return { reply: "Taking you to courses.", nav: "/courses" };
@@ -571,13 +659,40 @@ const VoiceAssistant = () => {
     recRef.current = null;
   }, []);
 
-  const startMic = useCallback(() => {
+  const startMic = useCallback(async () => {
     const SR = (window as any).SpeechRecognition || (window as any).webkitSpeechRecognition;
-    if (!SR) { setMicErr("Voice not supported. Use the text box below."); return; }
+    if (!SR) {
+      setMicErr("Voice listening is not supported in this browser. Use Chrome or Edge, or type your message below.");
+      return;
+    }
+    if (!(navigator as any).mediaDevices?.getUserMedia) {
+      setMicErr("Microphone access is unavailable. Open Coursevia over HTTPS or localhost.");
+      return;
+    }
+
     setMicErr(""); stopMic(); stopAudio();
+
+    try {
+      const permissionStream = await navigator.mediaDevices.getUserMedia({
+        audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true },
+      });
+      permissionStream.getTracks().forEach(track => track.stop());
+    } catch (err: any) {
+      if (err?.name === "NotAllowedError" || err?.name === "PermissionDeniedError") {
+        setMicErr("Microphone access denied. Allow mic in browser settings, then try again.");
+      } else {
+        setMicErr("Could not access the microphone. Check that it is connected and not used by another app.");
+      }
+      setVoiceState("idle");
+      return;
+    }
+
     finalRef.current = ""; setLiveText("");
     const rec = new SR();
-    rec.continuous = false; rec.interimResults = true; rec.lang = "en-US"; rec.maxAlternatives = 3;
+    rec.continuous = true;
+    rec.interimResults = true;
+    rec.lang = navigator.language || "en-US";
+    rec.maxAlternatives = 5;
     recRef.current = rec;
     rec.onstart = () => setVoiceState("listening");
     rec.onresult = (e: any) => {
@@ -587,9 +702,15 @@ const VoiceAssistant = () => {
         if (e.results[i].isFinal) final += t; else interim += t;
       }
       if (final) finalRef.current += ` ${final}`;
-      setLiveText((finalRef.current + interim).trim());
+      const transcript = (finalRef.current + interim).trim();
+      setLiveText(transcript);
+      if (transcript.length > 300) {
+        try { rec.stop(); } catch {}
+      };
     };
-    rec.onspeechend = () => { try { rec.stop(); } catch {} };
+    rec.onspeechend = () => {
+      try { rec.stop(); } catch {}
+    };
     rec.onend = () => {
       const spoken = finalRef.current.trim();
       setLiveText(""); finalRef.current = ""; recRef.current = null;
@@ -603,7 +724,12 @@ const VoiceAssistant = () => {
       else if (e.error !== "no-speech" && e.error !== "aborted") setMicErr(`Mic error: ${e.error}`);
       setVoiceState("idle");
     };
-    try { rec.start(); } catch (err: any) { setMicErr("Could not start mic: " + (err?.message || "")); setVoiceState("idle"); }
+    try {
+      rec.start();
+    } catch (err: any) {
+      setMicErr("Could not start microphone. Check browser permissions and try again.");
+      setVoiceState("idle");
+    }
   }, [stopMic, respond]);
 
   const handleMicTap = () => {
@@ -725,15 +851,43 @@ const VoiceAssistant = () => {
                         {m.cards && m.cards.length > 0 && (
                           <div className="ml-8 mt-2 space-y-1.5">
                             {m.cards.map((c, i) => (
-                              <button key={i} onClick={() => c.href && navigate(c.href)}
-                                className="w-full text-left px-3 py-2 rounded-xl flex items-center justify-between gap-2 transition-all hover:scale-[1.01]"
+                              <div key={i}
+                                className="w-full px-3 py-2 rounded-xl flex items-center justify-between gap-2"
                                 style={{ background: "rgba(16,185,129,0.1)", border: "1px solid rgba(16,185,129,0.2)" }}>
-                                <div>
-                                  <p className="text-xs font-semibold text-white">{c.title}</p>
-                                  {c.sub && <p className="text-[10px] mt-0.5" style={{ color: "rgba(255,255,255,0.5)" }}>{c.sub}</p>}
-                                </div>
-                                {c.tag && <span className="text-[9px] px-2 py-0.5 rounded-full font-bold shrink-0" style={{ background: "rgba(16,185,129,0.25)", color: G }}>{c.tag}</span>}
-                              </button>
+                                <button
+                                  type="button"
+                                  onClick={() => c.href && navigate(c.href)}
+                                  className="min-w-0 flex-1 text-left"
+                                >
+                                  <p className="text-xs font-semibold text-white truncate">{c.title}</p>
+                                  {c.sub && <p className="text-[10px] mt-0.5 truncate" style={{ color: "rgba(255,255,255,0.5)" }}>{c.sub}</p>}
+                                </button>
+                                {c.action === "book" && c.href && (
+                                  <button
+                                    type="button"
+                                    onClick={() => navigate(c.href!)}
+                                    className="shrink-0 rounded-lg px-2.5 py-1.5 text-[10px] font-bold text-white transition hover:brightness-110"
+                                    style={{ background: G }}
+                                  >
+                                    Book
+                                  </button>
+                                )}
+                                {c.action === "cart" && c.cartItem && (
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      addCartItem(c.cartItem!);
+                                      addMsg("ai", `${c.title} was added to your cart.`);
+                                      if (!muted) say(`${c.title} was added to your cart.`);
+                                    }}
+                                    className="shrink-0 rounded-lg px-2.5 py-1.5 text-[10px] font-bold text-white transition hover:brightness-110"
+                                    style={{ background: G }}
+                                  >
+                                    Add to cart
+                                  </button>
+                                )}
+                                {c.tag && !c.action && <span className="text-[9px] px-2 py-0.5 rounded-full font-bold shrink-0" style={{ background: "rgba(16,185,129,0.25)", color: G }}>{c.tag}</span>}
+                              </div>
                             ))}
                           </div>
                         )}
