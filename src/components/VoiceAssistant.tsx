@@ -1112,7 +1112,7 @@ const VoiceAssistant = () => {
                   </div>
 
                   {/* Text input */}
-                  <div className={`flex gap-2 ${miniMode ? "px-2 pb-2" : "px-3 pb-3"}`}
+                  <div className={`flex gap-2 ${miniMode ? "px-2 pb-2" : "px-3 pb-3"}`}>
                     <input
                       value={textInput}
                       onChange={e => setTextInput(e.target.value)}
