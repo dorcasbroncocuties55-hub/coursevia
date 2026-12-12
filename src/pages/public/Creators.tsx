@@ -13,28 +13,68 @@ const Creators = () => {
   const [query, setQuery] = useState("");
   const [topic, setTopic] = useState("All");
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState("");
 
   useEffect(() => {
     setLoading(true);
+    setLoadError("");
     supabase
       .from("profiles")
       .select("*")
-      .eq("role", "creator")
+      .or("role.eq.creator,provider_type.eq.creator,account_type.eq.creator")
       .eq("onboarding_completed", true)
       .order("created_at", { ascending: false })
-      .then(({ data }) => {
+      .then(({ data, error }) => {
+        if (error) setLoadError(error.message);
         setCreators(data || []);
         setLoading(false);
       });
   }, []);
 
   const filtered = useMemo(() => {
-    return creators.filter((c) => {
-      const hay = `${c.full_name || ""} ${c.profession || ""} ${c.headline || ""} ${c.bio || ""}`.toLowerCase();
-      return (
-        (!query.trim() || hay.includes(query.toLowerCase())) &&
-        (topic === "All" || hay.includes(topic.toLowerCase()))
-      );
+    const normalize = (value: unknown) =>
+      String(value || "")
+        .toLowerCase()
+        .trim()
+        .replace(/[_-]+/g, " ")
+        .replace(/[^a-z0-9\s&]+/g, " ")
+        .replace(/\s+/g, " ");
+
+    const searchTerms = normalize(query).split(" ").filter(Boolean);
+
+    return creators.filter((creator) => {
+      const skills = Array.isArray(creator.skills)
+        ? creator.skills.join(" ")
+        : typeof creator.skills === "string"
+          ? creator.skills
+          : "";
+
+      const haystack = normalize([
+        creator.full_name,
+        creator.profile_slug,
+        creator.profession,
+        creator.specialization,
+        creator.headline,
+        creator.bio,
+        creator.country,
+        creator.city,
+        skills,
+      ].filter(Boolean).join(" "));
+
+      const matchesQuery = searchTerms.every((term) => haystack.includes(term));
+      const topicAliases: Record<string, string[]> = {
+    Business: ["business", "entrepreneur", "career", "marketing"],
+    Education: ["education", "learning", "teaching", "academic"],
+    Technology: ["technology", "software", "tech", "coding", "data", "ai", "machine learning"],
+    Health: ["health", "wellness", "fitness", "medical", "mindfulness", "nutrition"],
+    Lifestyle: ["lifestyle", "motivation", "self development", "spirituality", "productivity", "personal growth"],
+    Finance: ["finance", "financial", "investment", "money", "trading", "accounting"],
+    Creative: ["creative", "design", "photography", "music", "art", "video", "content"],
+  };
+
+  const matchesTopic = topic === "All" || (topicAliases[topic] || [topic]).some((alias) => haystack.includes(normalize(alias)));
+
+      return matchesQuery && matchesTopic;
     });
   }, [creators, query, topic]);
 
@@ -155,7 +195,12 @@ const Creators = () => {
           </div>
         </div>
 
-        {loading ? (
+        {loadError ? (
+          <div className="rounded-3xl border-2 border-dashed border-red-200 bg-red-50 py-12 text-center">
+            <h3 className="text-lg font-semibold text-red-900">Unable to load creators</h3>
+            <p className="mt-2 text-sm text-red-700">{loadError}</p>
+          </div>
+        ) : loading ? (
           <div className="grid gap-6 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
             {[...Array(8)].map((_, i) => (
               <div key={i} className="animate-pulse rounded-3xl border border-slate-200 bg-white p-6">
