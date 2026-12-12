@@ -659,6 +659,7 @@ const VoiceAssistant = () => {
   const [minimized, setMinimized] = useState(false);
   const [voiceState, setVoiceState] = useState<VoiceState>("idle");
   const [assistantTab, setAssistantTab] = useState<"chat" | "explore" | "account">("chat");
+  const [miniMode, setMiniMode] = useState(false);
   const [msgs, setMsgs] = useState<ChatMsg[]>([]);
   const conversationRef = useRef<{
     topic: Ctx["topic"];
@@ -919,7 +920,7 @@ const VoiceAssistant = () => {
             initial={{ opacity: 0, y: 28, scale: 0.92 }} animate={{ opacity: 1, y: 0, scale: 1 }}
             exit={{ opacity: 0, y: 28, scale: 0.92 }} transition={{ type: "spring", stiffness: 300, damping: 28 }}
             className="fixed z-50"
-            style={{ bottom: 16, left: 16, width: "min(370px, calc(100vw - 32px))", borderRadius: 22, background: "linear-gradient(160deg,#0a1628 0%,#0d2137 60%,#071520 100%)", border: `1px solid rgba(16,185,129,0.2)`, boxShadow: `0 28px 72px rgba(0,0,0,0.55), 0 0 0 1px rgba(16,185,129,0.08)` }}
+            style={{ bottom: 16, left: 16, width: miniMode ? "min(310px, calc(100vw - 32px))" : "min(370px, calc(100vw - 32px))", borderRadius: 22, background: "linear-gradient(160deg,#0a1628 0%,#0d2137 60%,#071520 100%)", border: `1px solid rgba(16,185,129,0.2)`, boxShadow: `0 28px 72px rgba(0,0,0,0.55), 0 0 0 1px rgba(16,185,129,0.08)` }}
           >
             {/* Header */}
             <div className="flex items-center justify-between px-4 py-3" style={{ borderBottom: "1px solid rgba(255,255,255,0.07)" }}>
@@ -937,6 +938,15 @@ const VoiceAssistant = () => {
                 <button onClick={() => { setMuted(v => !v); if (!muted) stopAudio(); }} className="p-2 rounded-lg transition-colors" style={{ color: muted ? "#ef4444" : "rgba(255,255,255,0.4)" }} title={muted ? "Unmute" : "Mute"}>
                   <Volume2 size={14} />
                 </button>
+                <button
+                  onClick={() => setMiniMode(v => !v)}
+                  className="p-2 rounded-lg"
+                  style={{ color: miniMode ? G : "rgba(255,255,255,0.4)" }}
+                  title={miniMode ? "Expand assistant" : "Mini assistant"}
+                  aria-label={miniMode ? "Expand assistant" : "Mini assistant"}
+                >
+                  <span className="block h-3 w-3 rounded-sm border border-current" />
+                </button>
                 <button onClick={() => setMinimized(v => !v)} className="p-2 rounded-lg" style={{ color: "rgba(255,255,255,0.4)" }}>
                   <ChevronDown size={14} style={{ transform: minimized ? "rotate(180deg)" : "none", transition: "transform 0.2s" }} />
                 </button>
@@ -951,7 +961,7 @@ const VoiceAssistant = () => {
                 <motion.div initial={{ height: 0, opacity: 0 }} animate={{ height: "auto", opacity: 1 }} exit={{ height: 0, opacity: 0 }} transition={{ duration: 0.2 }} style={{ overflow: "hidden" }}>
 
                   {/* Assistant tabs */}
-                  <div className="grid grid-cols-3 px-3 pt-2" style={{ borderBottom: "1px solid rgba(255,255,255,0.07)" }}>
+                  <div className={`${miniMode ? "hidden" : "grid"} grid-cols-3 px-3 pt-2`} style={{ borderBottom: "1px solid rgba(255,255,255,0.07)" }}>
                     {(["chat", "explore", "account"] as const).map((tab) => (
                       <button
                         key={tab}
@@ -973,8 +983,8 @@ const VoiceAssistant = () => {
                     className="px-3 py-3 space-y-2.5 overflow-y-auto cv-scroll"
                     ref={msgsContainerRef}
                     style={{
-                      maxHeight: 260,
-                      minHeight: 80,
+                      maxHeight: miniMode ? 180 : 260,
+                      minHeight: miniMode ? 60 : 80,
                       overflowY: "auto",
                       WebkitOverflowScrolling: "touch",
                       overscrollBehavior: "contain",
@@ -1075,22 +1085,22 @@ const VoiceAssistant = () => {
                   {micErr && <div className="mx-3 mb-2 px-3 py-2 rounded-xl text-xs" style={{ background: "rgba(239,68,68,0.12)", color: "#fca5a5", border: "1px solid rgba(239,68,68,0.25)" }}>{micErr}</div>}
 
                   {/* Mic */}
-                  <div className="flex flex-col items-center gap-2 pt-3 pb-2" style={{ borderTop: "1px solid rgba(255,255,255,0.07)" }}>
+                  <div className={`flex flex-col items-center gap-2 ${miniMode ? "pt-2 pb-1" : "pt-3 pb-2"}`} style={{ borderTop: "1px solid rgba(255,255,255,0.07)" }}>
                     <div className="relative flex items-center justify-center">
                       {(voiceState === "listening" ? 3 : voiceState === "speaking" ? 2 : 0) > 0 && Array.from({ length: voiceState === "listening" ? 3 : 2 }).map((_, i) => (
                         <div key={i} className="absolute rounded-full animate-ping"
                           style={{ width: 56 + i * 24, height: 56 + i * 24, border: `1px solid ${voiceState === "listening" ? "rgba(239,68,68,0.4)" : "rgba(16,185,129,0.35)"}`, animationDelay: `${i * 0.35}s`, animationDuration: "1.6s" }} />
                       ))}
-                      <button onClick={handleMicTap} className="relative z-10 h-14 w-14 rounded-full flex items-center justify-center transition-all"
+                      <button onClick={handleMicTap} className={`relative z-10 rounded-full flex items-center justify-center transition-all ${miniMode ? "h-11 w-11" : "h-14 w-14"}`}
                         style={{ background: voiceState === "listening" ? "linear-gradient(135deg,#ef4444,#dc2626)" : voiceState === "speaking" ? `linear-gradient(135deg,${G},${DG})` : voiceState === "thinking" ? "linear-gradient(135deg,#f59e0b,#d97706)" : `linear-gradient(135deg,${G},${DG})`, transform: voiceState === "listening" ? "scale(1.1)" : "scale(1)", boxShadow: voiceState === "listening" ? "0 0 32px rgba(239,68,68,0.5)" : `0 8px 32px rgba(16,185,129,0.4)` }}>
                         {voiceState === "thinking" ? <Loader2 size={22} className="text-white animate-spin" /> : voiceState === "speaking" ? <Volume2 size={22} className="text-white" /> : voiceState === "listening" ? <MicOff size={22} className="text-white" /> : <Mic size={22} className="text-white" />}
                       </button>
                     </div>
-                    <p className="text-[10px] font-medium" style={{ color: `${G}99` }}>
+                    <p className={`font-medium ${miniMode ? "hidden" : "text-[10px]"}`} style={{ color: `${G}99` }}>
                       {voiceState === "listening" ? "Tap to stop" : voiceState === "speaking" ? "Tap to interrupt" : voiceState === "thinking" ? "Processing..." : "Tap to speak"}
                     </p>
                     {voiceState === "idle" && (
-                      <div className="flex flex-wrap gap-1.5 justify-center px-3">
+                      <div className={`flex flex-wrap gap-1.5 justify-center px-3 ${miniMode ? "hidden" : ""}`}>
                         {quickPrompts[assistantTab].map(cmd => (
                           <button key={cmd} onClick={() => respond(cmd)} className="text-[10px] px-2.5 py-1 rounded-full font-medium transition-all hover:scale-105 active:scale-95"
                             style={{ background: "rgba(16,185,129,0.12)", color: "#6ee7b7", border: "1px solid rgba(16,185,129,0.25)" }}>
@@ -1102,12 +1112,12 @@ const VoiceAssistant = () => {
                   </div>
 
                   {/* Text input */}
-                  <div className="px-3 pb-3 flex gap-2">
+                  <div className={`flex gap-2 ${miniMode ? "px-2 pb-2" : "px-3 pb-3"}`}
                     <input
                       value={textInput}
                       onChange={e => setTextInput(e.target.value)}
                       onKeyDown={e => e.key === "Enter" && handleTextSend()}
-                      placeholder="Or type your question..."
+                      placeholder={miniMode ? "Type a question..." : "Or type your question..."}
                       className="flex-1 text-xs px-3 py-2 rounded-xl outline-none"
                       style={{ background: "rgba(255,255,255,0.07)", color: "#e2e8f0", border: "1px solid rgba(255,255,255,0.1)", fontSize: 13 }}
                     />
