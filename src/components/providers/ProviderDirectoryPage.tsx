@@ -130,6 +130,24 @@ const ProviderDirectoryPage = ({ role }: Props) => {
     setSearchInput(pageCity || querySearch || "");
   }, [pageCountry, pageCity, querySearch]);
 
+  useEffect(() => {
+    if (searchMode !== "location" || searchInput || pageCountry || pageCity || querySearch) return;
+
+    let cancelled = false;
+    detectLocation().then((result) => {
+      if (cancelled) return;
+      if (result.inferredCity) {
+        setSearchInput(result.inferredCity);
+        setShowSuggestions(true);
+      } else if (result.inferredCountry) {
+        setSearchInput(result.inferredCountry);
+        setShowSuggestions(true);
+      }
+    });
+
+    return () => { cancelled = true; };
+  }, [searchMode, searchInput, pageCountry, pageCity, querySearch]);
+
   const countryScopedProviders = useMemo(() =>
     pageCountry ? filterProviders(providers, { selectedCountry: pageCountry }) : providers,
     [providers, pageCountry]);
@@ -241,6 +259,7 @@ const ProviderDirectoryPage = ({ role }: Props) => {
                             onClick={() => {
                               setSearchMode(mode);
                               setSearchInput("");
+                              setShowSuggestions(mode === "location");
                               setShowModeMenu(false);
                             }}
                             className={`flex w-full px-4 py-3 text-left text-sm font-medium ${searchMode === mode ? "bg-[#edf7f2] text-[#16845f]" : "text-[#18312b] hover:bg-[#f4faf7]"}`}
@@ -355,7 +374,6 @@ const ProviderDirectoryPage = ({ role }: Props) => {
                     )}
                   </div>
                 </div>
-              </div>
               </div>
 
               <div className="mt-6 flex items-center gap-10">

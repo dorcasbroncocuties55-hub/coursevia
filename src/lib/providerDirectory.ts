@@ -40,6 +40,7 @@ export type GeolocationResult = {
   ok: boolean;
   latitude?: number;
   longitude?: number;
+  inferredCity?: string;
   inferredCountry?: string;
   error?: string;
 };
@@ -462,12 +463,13 @@ export const detectLocation = async (): Promise<GeolocationResult> => {
     if (res.ok) {
       const data = await res.json();
       const countryName = data.country_name as string | undefined;
+      const cityName = data.city as string | undefined;
       if (countryName) {
         const match = DIRECTORY_COUNTRIES.find(c =>
           c.name.toLowerCase() === countryName.toLowerCase()
         );
         if (match) {
-          return { ok: true, inferredCountry: match.name };
+          return { ok: true, inferredCity: cityName, inferredCountry: match.name };
         }
       }
     }
@@ -480,7 +482,23 @@ export const detectLocation = async (): Promise<GeolocationResult> => {
     if (isSecure || isLocalhost) {
       const geoResult = await new Promise<GeolocationResult>((resolve) => {
         navigator.geolocation.getCurrentPosition(
-          (position) => resolve({ ok: true, latitude: position.coords.latitude, longitude: position.coords.longitude, inferredCountry: inferCountryFromBrowser() }),
+          async (position) => {
+            const latitude = position.coords.latitude;
+            const longitude = position.coords.longitude;
+            let inferredCity: string | undefined;
+
+            try {
+              const reverse = await fetch(`https://nominatim.openstreetmap.org/reverse?format=json&lat=${latitude}&lon=${longitude}&addressdetails=1`, {
+                headers: { "Accept-Language": navigator.language || "en", "User-Agent": "Coursevia/1.0" },
+              });
+              if (reverse.ok) {
+                const data = await reverse.json();
+                inferredCity = data.address?.city || data.address?.town || data.address?.village || data.address?.county;
+              }
+            } catch {}
+
+            resolve({ ok: true, latitude, longitude, inferredCity, inferredCountry: inferCountryFromBrowser() });
+          },
           (err) => {
             const inferredCountry = inferCountryFromBrowser();
             if (err.code === 1) return resolve({ ok: false, error: "Location permission denied.", inferredCountry });
