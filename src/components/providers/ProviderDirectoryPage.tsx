@@ -602,80 +602,105 @@ const ProviderDirectoryPage = ({ role }: Props) => {
           </div>
         </section>
       ) : (
-        <section className="bg-background border-b border-border">
-          <div className="mx-auto max-w-7xl px-6 py-14 lg:py-20">
-            <div className="max-w-2xl space-y-6">
-              <p className="text-sm font-semibold text-primary">{roleCopy.directoryLabel}</p>
-              <h1 className="text-4xl font-bold leading-tight text-foreground md:text-6xl">
-                Find a <span className="text-primary">{singularWord}</span>
+        <section className="overflow-hidden border-b border-[#e5ece8] bg-[#f4fbf8]">
+          <div className="relative mx-auto grid min-h-[390px] max-w-[1216px] items-stretch lg:grid-cols-[58%_42%]">
+            <div className="relative z-10 flex flex-col justify-center px-6 py-10 lg:px-0 lg:py-8">
+              <h1 className="max-w-[620px] text-[36px] font-bold leading-tight tracking-tight text-[#18312b] md:text-[40px]">
+                Find a <span className="text-[#16845f]">Coach</span> Near You
               </h1>
-              <p className="text-base text-muted-foreground max-w-lg">
-                {pageCountry
-                  ? `Browse verified ${pluralWord.toLowerCase()} in ${pageCountry}.`
-                  : `Connect with verified ${pluralWord.toLowerCase()} near you.`}{" "}
-                Compare profiles and book sessions instantly.
+              <p className="mt-4 max-w-[560px] text-[16px] leading-7 text-[#3f5d54]">
+                Find an independent coach. One ready to listen, challenge you, and help you make real progress.
               </p>
 
-              <div className="rounded-xl bg-white shadow-sm border border-border p-3">
-                <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
-                  <select
-                    value={selectedCountry}
-                    onChange={(e) => setSelectedCountry(e.target.value)}
-                    className="rounded-lg border border-border bg-background px-4 py-3 text-sm font-medium outline-none focus:border-primary transition sm:w-[200px]"
-                  >
-                    <option value="">All countries</option>
-                    {DIRECTORY_COUNTRIES.map((c) => (
-                      <option key={c.code} value={c.name}>{c.flag} {c.name}</option>
-                    ))}
-                  </select>
+              <div className="mt-7 max-w-[520px]">
+                <div className="flex flex-col gap-2 md:flex-row md:items-stretch">
+                  <div className="relative md:w-[130px]">
+                    <button
+                      type="button"
+                      onClick={() => setShowModeMenu((open) => !open)}
+                      aria-haspopup="listbox"
+                      aria-expanded={showModeMenu}
+                      className="flex h-[46px] w-full items-center justify-between rounded-md border border-[#18312b] bg-[#18312b] px-4 text-sm font-semibold text-white"
+                    >
+                      {searchMode === "location" ? "Location" : "Coach"}
+                      <ChevronRight className={`h-4 w-4 transition-transform ${showModeMenu ? "-rotate-90" : "rotate-90"}`} />
+                    </button>
+                    {showModeMenu && (
+                      <div className="absolute left-0 top-full z-[60] mt-1 w-[150px] overflow-hidden rounded-md border border-[#dfe8e3] bg-white shadow-lg">
+                        {(["location", "therapist"] as const).map((mode) => (
+                          <button
+                            key={mode}
+                            type="button"
+                            onClick={() => {
+                              setSearchMode(mode);
+                              setLocationDetectionHandled(true);
+                              setSearchInput("");
+                              setShowSuggestions(false);
+                              setShowModeMenu(false);
+                            }}
+                            className={`flex w-full px-4 py-3 text-left text-sm font-medium ${searchMode === mode ? "bg-[#edf7f2] text-[#16845f]" : "text-[#18312b] hover:bg-[#f4faf7]"}`}
+                          >
+                            {mode === "location" ? "Location" : "Coach"}
+                          </button>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+
                   <div className="relative flex-1">
-                    <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+                    <Search className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-[#789087]" />
                     <input
                       type="text"
                       value={searchInput}
-                      onChange={(e) => { setSearchInput(e.target.value); setShowSuggestions(true); }}
-                      onKeyDown={(e) => { if (e.key === "Enter") { clearSuggestions(); setShowSuggestions(false); handleSearch(); } if (e.key === "Escape") setShowSuggestions(false); }}
+                      onChange={(e) => {
+                        setLocationDetectionHandled(true);
+                        setSearchInput(e.target.value);
+                        setShowSuggestions(e.target.value.trim().length > 0);
+                      }}
                       onFocus={() => setShowSuggestions(true)}
                       onBlur={() => setTimeout(() => setShowSuggestions(false), 150)}
-                      placeholder="City, specialty, or name..."
-                      className="w-full rounded-lg border border-border bg-background py-3 pl-9 pr-4 text-sm outline-none focus:border-primary transition placeholder:text-muted-foreground"
+                      onKeyDown={(e) => { if (e.key === "Enter") handleSearch(); if (e.key === "Escape") setShowSuggestions(false); }}
+                      placeholder={searchMode === "location" ? "Search location" : "Coach name or specialty"}
+                      aria-label={searchMode === "location" ? "Search location" : "Coach name or specialty"}
+                      className="h-[46px] w-full rounded-md border border-[#dfe8e3] bg-white pl-10 pr-12 text-sm text-[#18312b] outline-none placeholder:text-[#71877f] focus:border-[#16845f]"
                       autoComplete="off"
                     />
+                    <button
+                      type="button"
+                      onClick={handleSearch}
+                      aria-label={searchMode === "location" ? "Search locations" : "Search coaches"}
+                      className="absolute right-1.5 top-1/2 flex h-9 w-9 -translate-y-1/2 items-center justify-center rounded-md bg-[#16845f] text-white transition hover:bg-[#116d4e]"
+                    >
+                      <Search className="h-4 w-4" />
+                    </button>
                   </div>
-                  <button
-                    onClick={handleSearch}
-                    className="rounded-lg bg-primary px-6 py-3 text-sm font-semibold text-white hover:opacity-90 transition"
-                  >
-                    Search
-                  </button>
                 </div>
               </div>
 
-              <div className="flex flex-wrap items-center gap-3">
-                <button
-                  onClick={handleNearby}
-                  disabled={geoLoading}
-                  className="inline-flex items-center gap-1.5 text-sm font-medium text-foreground hover:text-primary disabled:opacity-50 transition"
-                >
-                  <MapPin className="h-4 w-4 text-primary" />
-                  {geoLoading ? "Detecting..." : "Find nearby"}
-                </button>
-                <span className="text-muted-foreground text-xs">·</span>
-                <span className="text-xs text-muted-foreground">Free to search · No signup required</span>
+              <div className="mt-6 flex items-center gap-10">
+                <div>
+                  <p className="text-[28px] font-bold leading-none text-[#18312b]">{loading ? "..." : providers.length}</p>
+                  <p className="mt-2 text-[13px] leading-tight text-[#18312b]">coaches and practices</p>
+                  <p className="mt-2 text-[11px] text-[#71877f]">As of 12 December 2026</p>
+                </div>
+                <div className="h-16 w-px bg-[#d0ddd7]" />
+                <div>
+                  <p className="text-[28px] font-bold leading-none text-[#18312b]">{DIRECTORY_COUNTRIES.length}</p>
+                  <p className="mt-2 text-[13px] leading-tight text-[#18312b]">updated in the last 90 days</p>
+                </div>
               </div>
-              {geoError && <p className="text-sm text-red-600">{geoError}</p>}
+              {geoError && <p className="mt-3 text-sm text-red-600">{geoError}</p>}
+            </div>
 
-              <div className="flex flex-wrap gap-2 pt-2">
-                <span className="rounded-full border border-border bg-muted px-4 py-1.5 text-xs font-semibold text-foreground">
-                  {loading ? "..." : `${providers.length}+`} Providers
-                </span>
-                <span className="rounded-full border border-border bg-muted px-4 py-1.5 text-xs font-semibold text-foreground">
-                  {DIRECTORY_COUNTRIES.length} Countries
-                </span>
-                <span className="rounded-full border border-border bg-muted px-4 py-1.5 text-xs font-semibold text-foreground">
-                  24/7 Booking
-                </span>
+            <div className="group relative hidden min-h-[390px] overflow-hidden lg:flex lg:items-end lg:justify-end">
+              <div className="absolute inset-y-8 left-4 right-0">
+                <img
+                  src="/coach-directory-hero.png"
+                  alt="Confident coach in a goal-setting workspace"
+                  className="absolute inset-0 h-full w-full object-contain object-right-bottom"
+                />
               </div>
+              <div className="pointer-events-none absolute inset-0 bg-gradient-to-r from-[#f4fbf8] via-transparent to-transparent" />
             </div>
           </div>
         </section>
@@ -792,9 +817,9 @@ const ProviderDirectoryPage = ({ role }: Props) => {
                       key={pId}
                       className="overflow-hidden rounded-lg border border-[#dfe8e3] bg-white shadow-[0_1px_2px_rgba(24,49,43,0.04)]"
                     >
-                      <div className="grid min-h-[138px] md:grid-cols-[118px_minmax(0,1fr)_150px]">
-                        <div className="hidden items-start justify-center p-3 md:flex">
-                          <div className="h-[96px] w-[96px] overflow-hidden rounded-md border border-[#edf2ef] bg-[#f7faf8]">
+                      <div className="grid min-h-[128px] md:grid-cols-[112px_minmax(0,1fr)_150px]">
+                        <div className="hidden items-start justify-center p-2.5 md:flex">
+                          <div className="h-[86px] w-[86px] overflow-hidden rounded-md border border-[#edf2ef] bg-[#f7faf8]">
                             {provider.avatar_url ? (
                               <img src={provider.avatar_url} alt={name} className="h-full w-full object-cover" />
                             ) : (
@@ -805,16 +830,16 @@ const ProviderDirectoryPage = ({ role }: Props) => {
                           </div>
                         </div>
 
-                        <div className="min-w-0 px-5 py-3 md:px-0 md:py-4">
+                        <div className="min-w-0 px-5 py-3 md:px-0 md:py-3.5">
                           <div className="flex items-center gap-1.5">
-                            <h3 className="truncate text-[20px] font-bold leading-tight text-[#18312b]">{name}</h3>
+                            <h3 className="truncate text-[16px] font-bold leading-tight text-[#18312b]">{name}</h3>
                             {verified && <ShieldCheck className="h-5 w-5 shrink-0 text-[#16845f]" />}
                           </div>
-                          <p className="mt-1 text-[13px] font-medium text-[#18312b]">
+                          <p className="mt-0.5 text-[11px] font-medium text-[#18312b]">
                             {provider.headline || roleCopy.defaultHeadline}
                           </p>
 
-                          <div className="mt-2.5 grid gap-2 md:grid-cols-[minmax(0,1fr)_190px]">
+                          <div className="mt-2 grid gap-2 md:grid-cols-[minmax(0,1fr)_190px]">
                             <div className="space-y-1.5">
                               {specialties.slice(0, 3).map((specialty, index) => (
                                 <p key={specialty} className="flex items-start gap-2 text-[12px] leading-4 text-[#18312b]">
@@ -844,9 +869,19 @@ const ProviderDirectoryPage = ({ role }: Props) => {
                               )}
                             </div>
                           </div>
+                          <p className="mt-1.5 line-clamp-1 text-[10px] leading-4 text-[#557068]">
+                            {biography}
+                            <button
+                              type="button"
+                              onClick={() => navigate(`${roleCopy.profileRouteBase}/${pId}`)}
+                              className="ml-1 font-semibold text-[#16845f] hover:underline"
+                            >
+                              See more
+                            </button>
+                          </p>
                         </div>
 
-                        <div className="flex items-start justify-center gap-2 border-t border-[#edf2ef] px-5 py-3 md:flex-col md:border-l md:border-t-0 md:px-4 md:py-4">
+                        <div className="flex items-start justify-center gap-1.5 border-t border-[#edf2ef] px-5 py-2.5 md:flex-col md:border-l md:border-t-0 md:px-4 md:py-3">
                           <button
                             type="button"
                             onClick={() => navigate(`${roleCopy.profileRouteBase}/${pId}`)}
@@ -867,16 +902,7 @@ const ProviderDirectoryPage = ({ role }: Props) => {
                         </div>
                       </div>
 
-                      <div className="border-t border-[#edf2ef] px-5 py-2 md:ml-[118px] md:px-0 md:pr-5">
-                        <p className="line-clamp-2 text-[12px] leading-[20px] text-[#18312b]">{biography}</p>
-                        <button
-                          type="button"
-                          onClick={() => navigate(`${roleCopy.profileRouteBase}/${pId}`)}
-                          className="mt-1 text-[12px] font-medium text-[#16845f] hover:underline"
-                        >
-                          See more →
-                        </button>
-                      </div>
+
                     </article>
                   );
                 })}
