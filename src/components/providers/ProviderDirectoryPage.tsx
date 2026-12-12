@@ -899,33 +899,33 @@ const ProviderDirectoryPage = ({ role }: Props) => {
         ) : (
           /* ── HOME PAGE ── */
           <>
-            {/* Country grid — dark background */}
-            <section className="overflow-hidden rounded-lg" style={{ backgroundColor: "#111827" }}>
-              <div className="px-6 py-10 md:px-10 md:py-12">
-                <div className="mb-7">
-                  <p className="mb-1 text-xs font-semibold text-primary">Global Directory</p>
-                  <h2 className="text-2xl font-bold text-white">Browse by Country</h2>
-                  <p className="mt-1 text-sm text-gray-400">Find {pluralWord.toLowerCase()} in your region or explore worldwide</p>
-                </div>
+            {/* Country directory */}
+            <section className="overflow-hidden bg-[#17558f]">
+              <div className="mx-auto max-w-[1180px] px-6 py-10 md:px-10 md:py-11">
+                <h2 className="mx-auto max-w-[520px] text-center text-[28px] font-light leading-tight text-white md:text-[31px]">
+                  Find nearby <span className="font-bold">psychologists</span>
+                  <br />and <span className="font-bold">therapists</span>
+                </h2>
+
                 {countryStats.length ? (
-                  <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6">
-                    {countryStats.map((country) => (
+                  <div className="mt-8 grid grid-cols-3 gap-x-3 gap-y-4 sm:grid-cols-4 md:grid-cols-6 lg:grid-cols-12">
+                    {countryStats.slice(0, 24).map((country) => (
                       <button
                         key={country.code}
                         type="button"
                         onClick={() => goToCountry(country.name)}
-                        className="flex min-h-[46px] items-center gap-2 rounded-md border border-white/10 bg-white/[0.06] px-3 py-2 text-left transition hover:border-primary/60 hover:bg-white/10"
+                        aria-label={`Find therapists in ${country.name}`}
+                        className="group mx-auto flex h-[82px] w-full max-w-[82px] flex-col items-center justify-center rounded-md bg-white px-2 text-center shadow-[0_1px_2px_rgba(15,61,101,0.12)] transition hover:-translate-y-0.5 hover:shadow-md"
                       >
-                        <span className="shrink-0 text-xl">{country.flag}</span>
-                        <span className="min-w-0 flex-1">
-                          <span className="block truncate text-xs font-semibold text-white">{country.name}</span>
-                          <span className="mt-0.5 block text-[10px] text-gray-400">{country.count} {country.count === 1 ? singularWord.toLowerCase() : pluralWord.toLowerCase()}</span>
+                        <span className="mb-2 text-[25px] leading-none">{country.flag}</span>
+                        <span className="w-full truncate text-[11px] leading-tight text-[#18312b]" title={country.name}>
+                          {country.name === "United States" ? "United..." : country.name === "United Arab Emirates" ? "United Arab..." : country.name === "United Kingdom" ? "United..." : country.name}
                         </span>
                       </button>
                     ))}
                   </div>
                 ) : (
-                  <p className="text-sm text-gray-400">No country locations have been added by providers yet.</p>
+                  <p className="mt-8 text-center text-sm text-white/70">No country locations have been added by providers yet.</p>
                 )}
               </div>
             </section>
