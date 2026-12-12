@@ -979,46 +979,56 @@ const ProviderDirectoryPage = ({ role }: Props) => {
             </section>
 
             {/* FAQ */}
-            <section className="mt-16 grid gap-10 lg:grid-cols-2">
-              <div>
-                <h2 className="text-2xl font-bold text-foreground mb-2">Find {pluralWord} Anywhere</h2>
-                <p className="text-sm text-muted-foreground mb-5">
-                  Search by country, city, specialty, or availability. All profiles are structured consistently so you can compare before booking.
-                </p>
-                <div className="flex flex-wrap gap-2">
-                  {DIRECTORY_COUNTRIES.slice(0, 18).map((c) => (
-                    <button
-                      key={c.code}
-                      onClick={() => goToCountry(c.name)}
-                      className="text-xs font-semibold text-primary hover:underline"
-                    >
-                      {c.code}
-                    </button>
-                  ))}
-                </div>
-              </div>
-
-              <div>
-                <h2 className="text-2xl font-bold text-foreground mb-4">Common Questions</h2>
-                <div className="space-y-2">
-                  {FAQ_ITEMS(singularWord).map((item, i) => (
-                    <div key={i} className="rounded-lg border border-border bg-white overflow-hidden">
+            <section className="mt-16 rounded-lg border border-[#dfe8e3] bg-[#f7faf8] px-6 py-8 md:px-10 md:py-10">
+              <div className="grid gap-8 lg:grid-cols-[300px_minmax(0,1fr)] lg:gap-12">
+                <div>
+                  <p className="mb-2 text-xs font-semibold text-[#16845f]">Frequently asked questions</p>
+                  <h2 className="text-2xl font-bold leading-tight text-[#18312b] md:text-3xl">
+                    Find {pluralWord} anywhere
+                  </h2>
+                  <p className="mt-3 max-w-sm text-sm leading-6 text-[#557068]">
+                    Search by country, city, specialty, or availability. Compare profiles before booking.
+                  </p>
+                  <div className="mt-5 flex flex-wrap gap-1.5">
+                    {DIRECTORY_COUNTRIES.filter((country) =>
+                      countryStats.some((option) => normalizeText(option.name) === normalizeText(country.name))
+                    ).slice(0, 12).map((country) => (
                       <button
-                        className="flex w-full items-center justify-between gap-3 px-4 py-3.5 text-left"
-                        onClick={() => setOpenFaq(openFaq === i ? null : i)}
+                        key={country.code}
+                        type="button"
+                        onClick={() => goToCountry(country.name)}
+                        className="rounded-md border border-[#dfe8e3] bg-white px-2.5 py-1.5 text-[11px] font-semibold text-[#18312b] transition hover:border-[#16845f] hover:text-[#16845f]"
                       >
-                        <span className="text-sm font-medium text-foreground">{item.q}</span>
-                        <ChevronRight
-                          className={`h-4 w-4 shrink-0 text-primary transition-transform ${openFaq === i ? "rotate-90" : ""}`}
-                        />
+                        {country.flag} {country.name}
                       </button>
-                      {openFaq === i && (
-                        <div className="px-4 pb-4 border-t border-border pt-3">
-                          <p className="text-xs leading-relaxed text-muted-foreground">{item.a}</p>
-                        </div>
-                      )}
-                    </div>
-                  ))}
+                    ))}
+                  </div>
+                </div>
+
+                <div className="divide-y divide-[#dfe8e3] border-y border-[#dfe8e3]">
+                  {FAQ_ITEMS(singularWord).map((item, i) => {
+                    const isOpen = openFaq === i;
+                    return (
+                      <div key={i} className="bg-transparent">
+                        <button
+                          type="button"
+                          aria-expanded={isOpen}
+                          className="flex w-full items-center justify-between gap-4 py-4 text-left"
+                          onClick={() => setOpenFaq(isOpen ? null : i)}
+                        >
+                          <span className="text-sm font-semibold text-[#18312b]">{item.q}</span>
+                          <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full border border-[#cfe0d7] text-[#16845f]">
+                            <ChevronRight className={`h-4 w-4 transition-transform duration-200 ${isOpen ? "rotate-90" : ""}`} />
+                          </span>
+                        </button>
+                        {isOpen && (
+                          <div className="pb-4 pr-10">
+                            <p className="text-sm leading-6 text-[#557068]">{item.a}</p>
+                          </div>
+                        )}
+                      </div>
+                    );
+                  })}
                 </div>
               </div>
             </section>
