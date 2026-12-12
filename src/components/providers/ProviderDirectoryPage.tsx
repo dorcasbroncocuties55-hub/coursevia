@@ -142,6 +142,7 @@ const ProviderDirectoryPage = ({ role }: Props) => {
 
   useEffect(() => {
     setSelectedCountry(pageCountry);
+    setLocationDetectionHandled(true);
     setSearchInput(pageCity || querySearch || "");
   }, [pageCountry, pageCity, querySearch]);
 
@@ -450,7 +451,7 @@ const ProviderDirectoryPage = ({ role }: Props) => {
                               setSearchMode(mode);
                               setLocationDetectionHandled(true);
                               setSearchInput("");
-                              setShowSuggestions(mode === "location");
+                              setShowSuggestions(false);
                               setShowModeMenu(false);
                             }}
                             className={`flex w-full px-4 py-3 text-left text-sm font-medium ${searchMode === mode ? "bg-[#edf7f2] text-[#16845f]" : "text-[#18312b] hover:bg-[#f4faf7]"}`}
@@ -469,7 +470,7 @@ const ProviderDirectoryPage = ({ role }: Props) => {
                       onChange={(e) => {
                         setLocationDetectionHandled(true);
                         setSearchInput(e.target.value);
-                        setShowSuggestions(true);
+                        setShowSuggestions(e.target.value.trim().length > 0);
                       }}
                       onFocus={() => setShowSuggestions(true)}
                       onBlur={() => setTimeout(() => setShowSuggestions(false), 150)}
