@@ -602,7 +602,7 @@ const ProviderDirectoryPage = ({ role }: Props) => {
           </div>
         </section>
       ) : (
-        <section className="overflow-hidden border-b border-[#e5ece8] bg-[#f4fbf8]">
+        <section className="relative left-1/2 right-1/2 -ml-[50vw] -mr-[50vw] w-screen overflow-hidden border-b border-[#e5ece8] bg-[#f4fbf8]">
           <div className="relative mx-auto grid min-h-[390px] max-w-[1216px] items-stretch lg:grid-cols-[58%_42%]">
             <div className="relative z-10 flex flex-col justify-center px-6 py-10 lg:px-0 lg:py-8">
               <h1 className="max-w-[620px] text-[36px] font-bold leading-tight tracking-tight text-[#18312b] md:text-[40px]">
@@ -1029,8 +1029,8 @@ const ProviderDirectoryPage = ({ role }: Props) => {
             </section>
 
             {/* FAQ */}
-            <section className="mt-16 rounded-lg border border-[#dfe8e3] bg-[#f7faf8] px-6 py-8 md:px-10 md:py-10">
-              <div className="grid gap-8 lg:grid-cols-[300px_minmax(0,1fr)] lg:gap-12">
+            <section className="relative left-1/2 right-1/2 -ml-[50vw] -mr-[50vw] mt-16 w-screen border-y border-[#dfe8e3] bg-[#f7faf8]">
+              <div className="mx-auto grid max-w-[1216px] gap-8 px-6 py-10 md:px-10 md:py-12 lg:grid-cols-[300px_minmax(0,1fr)] lg:gap-12">
                 <div>
                   <p className="mb-2 text-xs font-semibold text-[#16845f]">Frequently asked questions</p>
                   <h2 className="text-2xl font-bold leading-tight text-[#18312b] md:text-3xl">
