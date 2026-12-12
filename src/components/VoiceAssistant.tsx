@@ -767,7 +767,12 @@ const VoiceAssistant = () => {
     const result = await think(text, getCtx());
     addMsg("ai", result.reply, result.cards);
     setVoiceState("speaking");
-    if (result.nav) setTimeout(() => navigate(result.nav!), 700);
+    if (result.nav) {
+      const normalizedNav = result.nav === "/coachs" || result.nav === "/coach-directory"
+        ? "/coaches"
+        : result.nav;
+      setTimeout(() => navigate(normalizedNav), 700);
+    }
     if (muted) { setVoiceState("idle"); if (result.action === "close") setTimeout(() => setOpen(false), 400); return; }
     await say(result.reply, () => {
       setVoiceState("idle");

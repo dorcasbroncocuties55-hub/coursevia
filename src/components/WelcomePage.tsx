@@ -43,7 +43,7 @@ const roleConfig = {
       { icon: Briefcase, title: "Earnings Dashboard", desc: "Monitor your income" }
     ],
     cta: "Start Coaching",
-    redirectTo: "/coach-directory"
+    redirectTo: "/coaches"
   },
   creator: {
     icon: PenTool,
