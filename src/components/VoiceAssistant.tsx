@@ -303,7 +303,16 @@ const think = async (text: string, ctx: Ctx): Promise<Result> => {
         if (serviceQuery) dbq = dbq.or(`skills.ilike.%${serviceQuery}%,services_offered.ilike.%${serviceQuery}%,headline.ilike.%${serviceQuery}%,bio.ilike.%${serviceQuery}%`);
         const { data } = await dbq;
         if (data && data.length > 0) {
-          const cards = (data as any[]).map(p => ({ title: p.full_name || "Provider", sub: [p.city, p.country].filter(Boolean).join(", ") || p.headline || "", href: `/directory/${role}/${p.user_id}`, action: "book" as const, tag: (p.kyc_status === "approved" || p.is_verified) ? "Verified" : undefined }));
+          const cards = (data as any[]).map(p => {
+            const profileRole = role === "therapist" ? "therapists" : "coaches";
+            return {
+              title: p.full_name || "Provider",
+              sub: [p.city, p.country].filter(Boolean).join(", ") || p.headline || "",
+              href: `/directory/${profileRole}/${p.user_id}`,
+              action: "book" as const,
+              tag: (p.kyc_status === "approved" || p.is_verified) ? "Verified" : undefined,
+            };
+          });
           const label = serviceQuery ? ` offering ${serviceQuery}` : "";
           const nameLabel = nameQuery ? ` named "${nameQuery}"` : "";
           const loc = location ? ` in ${location}` : "";
@@ -540,6 +549,16 @@ const think = async (text: string, ctx: Ctx): Promise<Result> => {
     return { reply: `Sign up, select ${r} during onboarding, complete your profile, and finish KYC verification. You will appear in the directory once verified.`, nav: "/signup" };
   }
 
+  if (/\b(explain|tell me|what can|how do|how does|help me understand|teach me)\b/.test(q) && /\b(coursevia|platform|website|site|feature|features|directory|booking|checkout|cart|account|role|provider|learner|course|coach|therapist|creator)\b/.test(q)) {
+    if (/\b(coach|coaches|coaching)\b/.test(q)) return { reply: "Coursevia coaches offer 1-on-1 or group coaching across areas such as career, business, fitness, mindset, and relationships. Open the coach directory, compare profiles, choose a service, and book a session.", nav: "/coaches" };
+    if (/\b(therapist|therapists|therapy|counsell)\b/.test(q)) return { reply: "Coursevia therapists offer structured support through online or in-person sessions. You can browse verified profiles, compare specialties and service modes, open a profile, and select a session to book.", nav: "/therapists" };
+    if (/\b(course|courses|learn|study|category)\b/.test(q)) return { reply: "Courses are organized learning videos and classes. Search by title or category, open a course, preview it, add it to your cart, and complete checkout. Your purchased content appears in your learning account.", nav: "/courses" };
+    if (/\b(cart|checkout|payment)\b/.test(q)) return { reply: "The cart holds courses and videos you want to purchase. Open Cart, review the items and quantities, then continue to secure checkout.", nav: "/cart" };
+    if (/\b(booking|session|appointment)\b/.test(q)) return { reply: "A booking is a scheduled coach or therapist session. Choose a provider and service, select a date and delivery mode, then confirm and pay if required. Your confirmation and details appear in My Bookings.", nav: "/dashboard/bookings" };
+    if (/\b(creator|upload|publish|video)\b/.test(q)) return { reply: "Creators can publish courses and premium videos from the creator dashboard. Learners can browse, preview, purchase, and watch available content. Creators manage uploads, earnings, payouts, and bank details from their dashboard.", nav: ctx.role === "creator" ? "/creator/dashboard" : "/creators" };
+    if (/\b(account|profile|dashboard|role)\b/.test(q)) return { reply: "Coursevia accounts can access courses and directories as learners, or provide coaching, therapy, or creator content. Dashboard links and permissions change based on your selected role. You can edit profile details and complete verification from settings.", nav: ctx.role === "learner" ? "/dashboard" : rp("/dashboard", "/coach/dashboard", "/therapist/dashboard", "/creator/dashboard") };
+  }
+
   if (/^(thanks|thank you|thx|ty|great|perfect|awesome|cool|nice|wonderful|brilliant)\b/.test(q)) return { reply: "You're welcome! Anything else I can help with?" };
   if (/\b(stop|close|bye|goodbye|dismiss|exit|quit|done|that's all|no thanks)\b/.test(q)) return { reply: "Goodbye! Tap the mic anytime.", action: "close" };
 
@@ -554,7 +573,27 @@ const think = async (text: string, ctx: Ctx): Promise<Result> => {
   // Bare keyword fallback
   for (const [kws, path, reply] of navMap) { if (kws.some(k => q.includes(k))) return { reply, nav: path }; }
 
-  return { reply: `I'm not sure I understood that. Could you rephrase? For example: "find me a life coach", "show my bookings", "take me to pricing", or "what's my wallet balance".` };
+  if (/\b(what.*can.*do|what.*help|help.*with|how.*use|where.*find|which.*page|explain.*coursevia|features|platform|site)\b/.test(q)) {
+    return {
+      reply: "I can explain every major part of Coursevia, find coaches or therapists by country/city/name/service, search courses by category, add courses to cart, open provider profiles, check bookings or wallet, and guide you through signup, verification, payments, refunds, payouts, and dashboards. Tell me what you want to understand or do.",
+      cards: [
+        { title: "Explore coaches", sub: "Search providers and services", href: "/coaches" },
+        { title: "Explore therapists", sub: "Find therapy support", href: "/therapists" },
+        { title: "Browse courses", sub: "Search categories and add to cart", href: "/courses" },
+        { title: "Open my dashboard", sub: "Bookings, wallet, profile and settings", href: rp("/dashboard", "/coach/dashboard", "/therapist/dashboard", "/creator/dashboard") },
+      ]
+    };
+  }
+
+  return {
+    reply: "I may not have matched that exactly. You can ask me about coaches, therapists, courses, cart checkout, bookings, account roles, payments, refunds, KYC, wallets, payouts, or which page to open.",
+    cards: [
+      { title: "Find a coach", sub: "Open coach directory", href: "/coaches" },
+      { title: "Find a therapist", sub: "Open therapist directory", href: "/therapists" },
+      { title: "Browse courses", sub: "Search by title or category", href: "/courses" },
+      { title: "Get help", sub: "Open support center", href: "/help" },
+    ]
+  };
 };
 
 // ── Component ─────────────────────────────────────────────────────────────────
@@ -564,6 +603,7 @@ const VoiceAssistant = () => {
   const [open, setOpen] = useState(false);
   const [minimized, setMinimized] = useState(false);
   const [voiceState, setVoiceState] = useState<VoiceState>("idle");
+  const [assistantTab, setAssistantTab] = useState<"chat" | "explore" | "account">("chat");
   const [msgs, setMsgs] = useState<ChatMsg[]>([]);
   const [liveText, setLiveText] = useState("");
   const [textInput, setTextInput] = useState("");
@@ -757,7 +797,11 @@ const VoiceAssistant = () => {
   const handleClose = () => { stopMic(); stopAudio(); setVoiceState("idle"); setOpen(false); setMsgs([]); };
 
   const G = "#10b981"; const DG = "#059669";
-  const quickBtns = ["Find a coach", "Find a therapist", "Browse courses", "My bookings", "My wallet", "Open dashboard"];
+  const quickPrompts = {
+    chat: ["Help me find support", "Find a coach near me", "Find a therapist in my country"],
+    explore: ["Browse courses", "Find business courses", "Find therapists", "Find coaches"],
+    account: ["My bookings", "My wallet", "Open dashboard", "Check my account"],
+  };
 
   return (
     <>
@@ -819,6 +863,24 @@ const VoiceAssistant = () => {
               {!minimized && (
                 <motion.div initial={{ height: 0, opacity: 0 }} animate={{ height: "auto", opacity: 1 }} exit={{ height: 0, opacity: 0 }} transition={{ duration: 0.2 }} style={{ overflow: "hidden" }}>
 
+                  {/* Assistant tabs */}
+                  <div className="grid grid-cols-3 px-3 pt-2" style={{ borderBottom: "1px solid rgba(255,255,255,0.07)" }}>
+                    {(["chat", "explore", "account"] as const).map((tab) => (
+                      <button
+                        key={tab}
+                        type="button"
+                        onClick={() => setAssistantTab(tab)}
+                        className="pb-2 text-[11px] font-semibold capitalize transition"
+                        style={{
+                          color: assistantTab === tab ? G : "rgba(255,255,255,0.48)",
+                          borderBottom: assistantTab === tab ? `2px solid ${G}` : "2px solid transparent",
+                        }}
+                      >
+                        {tab}
+                      </button>
+                    ))}
+                  </div>
+
                   {/* Messages */}
                   <div
                     className="px-3 py-3 space-y-2.5 overflow-y-auto cv-scroll"
@@ -834,7 +896,20 @@ const VoiceAssistant = () => {
                     onWheel={e => e.stopPropagation()}
                     onTouchMove={e => e.stopPropagation()}
                   >
-                    {msgs.length === 0 && <p className="text-center text-xs py-8" style={{ color: "rgba(16,185,129,0.35)" }}>Tap the mic or type below</p>}
+                    {msgs.length === 0 && (
+                      <div className="px-1 py-3">
+                        <p className="text-sm font-bold text-white">
+                          {assistantTab === "chat" ? "How can I help?" : assistantTab === "explore" ? "Explore Coursevia" : "Your account"}
+                        </p>
+                        <p className="mt-1 text-[10px] leading-relaxed" style={{ color: "rgba(255,255,255,0.52)" }}>
+                          {assistantTab === "chat"
+                            ? "Ask for a coach or therapist, find a course, manage a booking, or add something to your cart."
+                            : assistantTab === "explore"
+                              ? "Search providers and courses by name, location, specialty, category, and service."
+                              : "Check bookings, wallet balance, subscription, verification, and your dashboard."}
+                        </p>
+                      </div>
+                    )}
                     {msgs.map(m => (
                       <div key={m.id}>
                         <div className={`flex gap-2 ${m.role === "user" ? "flex-row-reverse" : ""}`}>
@@ -929,7 +1004,7 @@ const VoiceAssistant = () => {
                     </p>
                     {voiceState === "idle" && (
                       <div className="flex flex-wrap gap-1.5 justify-center px-3">
-                        {quickBtns.map(cmd => (
+                        {quickPrompts[assistantTab].map(cmd => (
                           <button key={cmd} onClick={() => respond(cmd)} className="text-[10px] px-2.5 py-1 rounded-full font-medium transition-all hover:scale-105 active:scale-95"
                             style={{ background: "rgba(16,185,129,0.12)", color: "#6ee7b7", border: "1px solid rgba(16,185,129,0.25)" }}>
                             {cmd}
