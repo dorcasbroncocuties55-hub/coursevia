@@ -114,6 +114,8 @@ const ProviderDirectoryPage = ({ role }: Props) => {
   const [geoError, setGeoError] = useState("");
   const [searchInput, setSearchInput] = useState(pageCity || querySearch || "");
   const [selectedCountry, setSelectedCountry] = useState(pageCountry);
+  const [searchMode, setSearchMode] = useState<"location" | "therapist">("location");
+  const [showModeMenu, setShowModeMenu] = useState(false);
   const [serviceModeFilter, setServiceModeFilter] = useState<"all" | "online" | "in_person">("all");
   const [openFaq, setOpenFaq] = useState<number | null>(null);
   const [showSuggestions, setShowSuggestions] = useState(false);
@@ -154,13 +156,37 @@ const ProviderDirectoryPage = ({ role }: Props) => {
 
   const handleSearch = () => {
     const q = searchInput.trim();
-    if (selectedCountry && q) {
-      const m = cityOptions.find((c) => normalizeText(c.name) === normalizeText(q));
-      if (m) { navigate(`${roleCopy.routeBase}/${countryToSlug(selectedCountry)}/${m.slug}`); return; }
-      navigate(`${roleCopy.routeBase}/${countryToSlug(selectedCountry)}?q=${encodeURIComponent(q)}`); return;
+
+    if (searchMode === "location") {
+      if (q) {
+        const exactCity = cityOptions.find((c) => normalizeText(c.name) === normalizeText(q));
+        if (exactCity) {
+          const provider = countryScopedProviders.find((p) => cityToSlug(p.city) === exactCity.slug);
+          if (provider?.country) {
+            navigate(`${roleCopy.routeBase}/${countryToSlug(provider.country)}/${exactCity.slug}`);
+            return;
+          }
+        }
+
+        const exactCountry = DIRECTORY_COUNTRIES.find((c) =>
+          normalizeText(c.name) === normalizeText(q) || normalizeText(c.code) === normalizeText(q)
+        );
+        if (exactCountry) {
+          navigate(`${roleCopy.routeBase}/${countryToSlug(exactCountry.name)}`);
+          return;
+        }
+
+        navigate(`${roleCopy.routeBase}/results?q=${encodeURIComponent(q)}&search=location`);
+        return;
+      }
+      navigate(roleCopy.routeBase);
+      return;
     }
-    if (selectedCountry) { goToCountry(selectedCountry); return; }
-    if (q) { navigate(`${roleCopy.routeBase}/results?q=${encodeURIComponent(q)}`); return; }
+
+    if (q) {
+      navigate(`${roleCopy.routeBase}/results?q=${encodeURIComponent(q)}&search=therapist`);
+      return;
+    }
     navigate(roleCopy.routeBase);
   };
 
@@ -183,118 +209,184 @@ const ProviderDirectoryPage = ({ role }: Props) => {
 
       {/* ── HERO ── */}
       {isTherapist ? (
-        <section className="border-b border-border bg-[#eef8f3]">
-          <div className="mx-auto grid min-h-[470px] max-w-7xl items-stretch lg:grid-cols-[58%_42%]">
-            <div className="flex flex-col justify-center px-6 py-12 lg:px-10 lg:py-14">
-              <p className="mb-4 text-sm font-semibold text-[#16845f]">Psychologists, counsellors &amp; therapists</p>
-              <h1 className="max-w-xl text-5xl font-bold leading-[1.05] tracking-tight text-[#18312b] md:text-6xl">
-                Find a Therapist
-                <span className="block text-[#16845f]">Near You</span>
+        <section className="border-b border-[#e5ece8] bg-[#f4fbf8] overflow-hidden">
+          <div className="relative mx-auto grid min-h-[390px] max-w-[1216px] items-stretch lg:grid-cols-[58%_42%]">
+            <div className="relative z-10 flex flex-col justify-center px-6 py-10 lg:px-0 lg:py-8">
+              <h1 className="max-w-[620px] text-[36px] font-bold leading-tight tracking-tight text-[#18312b] md:text-[40px]">
+                Find a <span className="text-[#16845f]">Therapist</span> Near You
               </h1>
-              <p className="mt-5 max-w-xl text-base leading-7 text-[#557068] md:text-lg">
-                Connect with trusted mental health professionals and book online or in-person sessions that fit your life.
+              <p className="mt-4 max-w-[560px] text-[16px] leading-7 text-[#3f5d54]">
+                Find an independent therapist. One free to listen, adapt to you, and help you make real progress.
               </p>
 
-              <div className="mt-8 max-w-2xl rounded-lg border border-[#d6e7df] bg-white p-2 shadow-[0_12px_35px_rgba(24,49,43,0.08)]">
-                <div className="flex flex-col gap-2 md:flex-row md:items-center">
-                  <select
-                    value={selectedCountry}
-                    onChange={(e) => setSelectedCountry(e.target.value)}
-                    aria-label="Country"
-                    className="h-12 rounded-md border border-[#dfe8e3] bg-white px-4 text-sm font-medium text-[#18312b] outline-none focus:border-[#16845f] md:w-[210px]"
-                  >
-                    <option value="">All countries</option>
-                    {DIRECTORY_COUNTRIES.map((c) => (
-                      <option key={c.code} value={c.name}>{c.flag} {c.name}</option>
-                    ))}
-                  </select>
-                  <div className="relative flex-1">
-                    <Search className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-[#789087]" />
-                    <input
-                      type="text"
-                      value={searchInput}
-                      onChange={(e) => { setSearchInput(e.target.value); setShowSuggestions(true); }}
-                      onKeyDown={(e) => { if (e.key === "Enter") { clearSuggestions(); setShowSuggestions(false); handleSearch(); } if (e.key === "Escape") setShowSuggestions(false); }}
-                      onFocus={() => setShowSuggestions(true)}
-                      onBlur={() => setTimeout(() => setShowSuggestions(false), 150)}
-                      placeholder="City, specialty, or name"
-                      aria-label="City, specialty, or therapist name"
-                      className="h-12 w-full rounded-md border border-[#dfe8e3] bg-white pl-10 pr-4 text-sm text-[#18312b] outline-none placeholder:text-[#8a9b95] focus:border-[#16845f]"
-                      autoComplete="off"
-                    />
-                    {showSuggestions && suggestions.length > 0 && (
-                      <div className="absolute left-0 top-full z-50 mt-1 w-full overflow-hidden rounded-md border border-[#dfe8e3] bg-white shadow-lg">
-                        {suggestions.map((s, i) => (
+              <div className="mt-7 max-w-[520px]">
+                <div className="flex flex-col gap-2 md:flex-row md:items-stretch">
+                  <div className="relative md:w-[130px]">
+                    <button
+                      type="button"
+                      onClick={() => setShowModeMenu((open) => !open)}
+                      aria-haspopup="listbox"
+                      aria-expanded={showModeMenu}
+                      className="flex h-[46px] w-full items-center justify-between rounded-md border border-[#18312b] bg-[#18312b] px-4 text-sm font-semibold text-white"
+                    >
+                      {searchMode === "location" ? "Location" : "Therapist"}
+                      <ChevronRight className={`h-4 w-4 transition-transform ${showModeMenu ? "-rotate-90" : "rotate-90"}`} />
+                    </button>
+                    {showModeMenu && (
+                      <div className="absolute left-0 top-full z-[60] mt-1 w-[150px] overflow-hidden rounded-md border border-[#dfe8e3] bg-white shadow-lg">
+                        {(["location", "therapist"] as const).map((mode) => (
                           <button
-                            key={i}
+                            key={mode}
                             type="button"
-                            onMouseDown={(e) => e.preventDefault()}
                             onClick={() => {
-                              setSearchInput(s.city);
-                              if (s.country && !selectedCountry) {
-                                const match = DIRECTORY_COUNTRIES.find(c => c.name.toLowerCase() === s.country.toLowerCase());
-                                if (match) setSelectedCountry(match.name);
-                              }
-                              clearSuggestions();
-                              setShowSuggestions(false);
+                              setSearchMode(mode);
+                              setSearchInput("");
+                              setShowModeMenu(false);
                             }}
-                            className="flex w-full items-center gap-2 border-b border-[#edf2ef] px-4 py-3 text-left last:border-0 hover:bg-[#f4faf7]"
+                            className={`flex w-full px-4 py-3 text-left text-sm font-medium ${searchMode === mode ? "bg-[#edf7f2] text-[#16845f]" : "text-[#18312b] hover:bg-[#f4faf7]"}`}
                           >
-                            <MapPin size={14} className="shrink-0 text-[#16845f]" />
-                            <span className="text-sm text-[#18312b]">{s.label}</span>
+                            {mode === "location" ? "Location" : "Therapist"}
                           </button>
                         ))}
                       </div>
                     )}
                   </div>
-                  <button
-                    onClick={handleSearch}
-                    className="h-12 rounded-md bg-[#16845f] px-7 text-sm font-semibold text-white transition hover:bg-[#116d4e]"
-                  >
-                    Search
-                  </button>
+                  <div className="relative flex-1">
+                    <Search className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-[#789087]" />
+                    <input
+                      type="text"
+                      value={searchInput}
+                      onChange={(e) => {
+                        setSearchInput(e.target.value);
+                        setShowSuggestions(true);
+                      }}
+                      onFocus={() => setShowSuggestions(true)}
+                      onBlur={() => setTimeout(() => setShowSuggestions(false), 150)}
+                      onKeyDown={(e) => { if (e.key === "Enter") handleSearch(); if (e.key === "Escape") setShowSuggestions(false); }}
+                      placeholder={searchMode === "location" ? "Search location" : "Therapist name or specialty"}
+                      aria-label={searchMode === "location" ? "Search location" : "Therapist name or specialty"}
+                      className="h-[46px] w-full rounded-md border border-[#dfe8e3] bg-white pl-10 pr-12 text-sm text-[#18312b] outline-none placeholder:text-[#71877f] focus:border-[#16845f]"
+                      autoComplete="off"
+                    />
+                    <button
+                      type="button"
+                      onClick={handleSearch}
+                      aria-label={searchMode === "location" ? "Search locations" : "Search therapists"}
+                      className="absolute right-1.5 top-1/2 flex h-9 w-9 -translate-y-1/2 items-center justify-center rounded-md bg-[#16845f] text-white transition hover:bg-[#116d4e]"
+                    >
+                      <Search className="h-4 w-4" />
+                    </button>
+
+                    {showSuggestions && searchInput.trim().length > 0 && (
+                      <div className="absolute left-0 top-full z-50 mt-1 w-full overflow-hidden rounded-md border border-[#dfe8e3] bg-white shadow-lg">
+                        {searchMode === "location" ? (() => {
+                          const term = normalizeText(searchInput);
+                          const locations = new Map<string, { label: string; city: string; country: string }>();
+
+                          providers.forEach((provider) => {
+                            if (provider.country && normalizeText(provider.country).includes(term)) {
+                              locations.set(provider.country, { label: provider.country, city: "", country: provider.country });
+                            }
+                            if (provider.city && normalizeText(provider.city).includes(term)) {
+                              const label = `${provider.city}, ${provider.country || ""}`.replace(/, $/, "");
+                              locations.set(label, { label, city: provider.city, country: provider.country || "" });
+                            }
+                          });
+
+                          DIRECTORY_COUNTRIES.forEach((country) => {
+                            if (normalizeText(country.name).includes(term) || normalizeText(country.code).includes(term)) {
+                              locations.set(country.name, { label: country.name, city: "", country: country.name });
+                            }
+                          });
+
+                          const matches = Array.from(locations.values()).slice(0, 6);
+                          return matches.length > 0 ? matches.map((location) => (
+                            <button
+                              key={location.label}
+                              type="button"
+                              onMouseDown={(event) => event.preventDefault()}
+                              onClick={() => {
+                                setShowSuggestions(false);
+                                if (location.city) {
+                                  navigate(`${roleCopy.routeBase}/${countryToSlug(location.country)}/${cityToSlug(location.city)}`);
+                                } else {
+                                  navigate(`${roleCopy.routeBase}/${countryToSlug(location.country)}`);
+                                }
+                              }}
+                              className="flex w-full items-center gap-2 border-b border-[#edf2ef] px-4 py-3 text-left last:border-0 hover:bg-[#f4faf7]"
+                            >
+                              <MapPin size={14} className="shrink-0 text-[#16845f]" />
+                              <span className="text-sm text-[#18312b]">{location.label}</span>
+                            </button>
+                          )) : <p className="px-4 py-3 text-sm text-[#71877f]">No matching locations</p>;
+                        })() : (() => {
+                          const term = normalizeText(searchInput);
+                          const matches = providers.filter((provider) => {
+                            const skills = Array.isArray(provider.skills) ? provider.skills.join(" ") : provider.skills || "";
+                            return normalizeText(`${provider.full_name || ""} ${provider.display_name || ""} ${provider.headline || ""} ${skills}`).includes(term);
+                          }).slice(0, 6);
+
+                          return matches.length > 0 ? matches.map((provider) => {
+                            const name = provider.full_name || provider.display_name || provider.username || "Therapist";
+                            return (
+                              <button
+                                key={provider.user_id || provider.id || name}
+                                type="button"
+                                onMouseDown={(event) => event.preventDefault()}
+                                onClick={() => navigate(`${roleCopy.profileRouteBase}/${provider.user_id || provider.id}`)}
+                                className="flex w-full items-center gap-3 border-b border-[#edf2ef] px-4 py-3 text-left last:border-0 hover:bg-[#f4faf7]"
+                              >
+                                {provider.avatar_url ? (
+                                  <img src={provider.avatar_url} alt="" className="h-8 w-8 rounded-full object-cover" />
+                                ) : (
+                                  <span className="flex h-8 w-8 items-center justify-center rounded-full bg-[#edf7f2] text-xs font-bold text-[#16845f]">
+                                    {name.charAt(0).toUpperCase()}
+                                  </span>
+                                )}
+                                <span className="min-w-0">
+                                  <span className="block truncate text-sm font-medium text-[#18312b]">{name}</span>
+                                  {provider.headline && <span className="block truncate text-xs text-[#71877f]">{provider.headline}</span>}
+                                </span>
+                              </button>
+                            );
+                          }) : <p className="px-4 py-3 text-sm text-[#71877f]">No matching therapists</p>;
+                        })()}
+                      </div>
+                    )}
+                  </div>
                 </div>
               </div>
+              </div>
 
-              <div className="mt-5 flex flex-wrap items-center gap-5 text-sm">
-                <button
-                  onClick={handleNearby}
-                  disabled={geoLoading}
-                  className="inline-flex items-center gap-2 font-semibold text-[#18312b] transition hover:text-[#16845f] disabled:opacity-50"
-                >
-                  <MapPin className="h-4 w-4 text-[#16845f]" />
-                  {geoLoading ? "Detecting..." : "Use my location"}
-                </button>
-                <span className="text-[#8a9b95]">·</span>
-                <span className="text-[#71877f]">Free to search · No signup required</span>
+              <div className="mt-6 flex items-center gap-10">
+                <div>
+                  <p className="text-[28px] font-bold leading-none text-[#18312b]">10,765</p>
+                  <p className="mt-2 text-[13px] leading-tight text-[#18312b]">therapists and practices</p>
+                  <p className="mt-2 text-[11px] text-[#71877f]">As of 12 December 2026</p>
+                </div>
+                <div className="h-16 w-px bg-[#d0ddd7]" />
+                <div>
+                  <p className="text-[28px] font-bold leading-none text-[#18312b]">3,706</p>
+                  <p className="mt-2 text-[13px] leading-tight text-[#18312b]">updated in the last 90 days</p>
+                </div>
               </div>
               {geoError && <p className="mt-3 text-sm text-red-600">{geoError}</p>}
-
-              <div className="mt-7 flex items-center gap-8 border-t border-[#d6e7df] pt-5">
-                <div>
-                  <p className="text-xl font-bold text-[#18312b]">10,765+</p>
-                  <p className="mt-0.5 text-xs text-[#71877f]">Verified therapists</p>
-                </div>
-                <div className="h-9 w-px bg-[#d6e7df]" />
-                <div>
-                  <p className="text-xl font-bold text-[#18312b]">3,706+</p>
-                  <p className="mt-0.5 text-xs text-[#71877f]">Active locations</p>
-                </div>
-              </div>
             </div>
 
-            <div className="group relative hidden min-h-[470px] overflow-hidden lg:block">
-              <img
-                src={illustration}
-                alt="Serene wellness and meditation setting"
-                className="absolute inset-0 h-full w-full object-cover object-center transition-opacity duration-700 group-hover:opacity-0"
-              />
-              <img
-                src="/therapist-directory-avatar-hover.png"
-                alt="Wellness professional in a calm fitness pose"
-                className="absolute inset-0 h-full w-full scale-105 object-cover object-center opacity-0 transition-all duration-700 group-hover:scale-100 group-hover:opacity-100"
-              />
-              <div className="pointer-events-none absolute inset-0 bg-gradient-to-r from-[#eef8f3] via-transparent to-transparent" />
+            <div className="group relative hidden min-h-[390px] overflow-hidden lg:flex lg:items-end lg:justify-end">
+              <div className="absolute inset-y-8 left-4 right-0">
+                <img
+                  src={illustration}
+                  alt="Serene wellness and meditation setting"
+                  className="absolute inset-0 h-full w-full object-contain object-right-bottom transition-opacity duration-700 group-hover:opacity-0"
+                />
+                <img
+                  src="/therapist-directory-avatar-hover.png"
+                  alt="Wellness professional in a calm fitness pose"
+                  className="absolute inset-0 h-full w-full scale-105 object-contain object-right-bottom opacity-0 transition-all duration-700 group-hover:scale-100 group-hover:opacity-100"
+                />
+              </div>
+              <div className="pointer-events-none absolute inset-0 bg-gradient-to-r from-[#f4fbf8] via-transparent to-transparent" />
             </div>
           </div>
         </section>
