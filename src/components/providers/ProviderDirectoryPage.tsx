@@ -182,109 +182,201 @@ const ProviderDirectoryPage = ({ role }: Props) => {
       <Navbar />
 
       {/* ── HERO ── */}
-      <section className="bg-background border-b border-border">
-        <div className="mx-auto max-w-7xl px-6 py-14 lg:py-20">
-          <div className="max-w-2xl space-y-6">
-            <p className="text-sm font-semibold text-primary">{roleCopy.directoryLabel}</p>
-            <h1 className="text-4xl font-bold leading-tight text-foreground md:text-6xl">
-              Find a <span className="text-primary">{singularWord}</span>
-            </h1>
-            <p className="text-base text-muted-foreground max-w-lg">
-              {pageCountry
-                ? `Browse verified ${pluralWord.toLowerCase()} in ${pageCountry}.`
-                : `Connect with verified ${pluralWord.toLowerCase()} near you.`}{" "}
-              Compare profiles and book sessions instantly.
-            </p>
+      {isTherapist ? (
+        <section className="border-b border-border bg-[#eef8f3]">
+          <div className="mx-auto grid min-h-[470px] max-w-7xl items-stretch lg:grid-cols-[58%_42%]">
+            <div className="flex flex-col justify-center px-6 py-12 lg:px-10 lg:py-14">
+              <p className="mb-4 text-sm font-semibold text-[#16845f]">Psychologists, counsellors &amp; therapists</p>
+              <h1 className="max-w-xl text-5xl font-bold leading-[1.05] tracking-tight text-[#18312b] md:text-6xl">
+                Find a Therapist
+                <span className="block text-[#16845f]">Near You</span>
+              </h1>
+              <p className="mt-5 max-w-xl text-base leading-7 text-[#557068] md:text-lg">
+                Connect with trusted mental health professionals and book online or in-person sessions that fit your life.
+              </p>
 
-            {/* Search card */}
-            <div className="rounded-xl bg-white shadow-sm border border-border p-3">
-              <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
-                <select
-                  value={selectedCountry}
-                  onChange={(e) => setSelectedCountry(e.target.value)}
-                  className="rounded-lg border border-border bg-background px-4 py-3 text-sm font-medium outline-none focus:border-primary transition sm:w-[200px]"
-                >
-                  <option value="">All countries</option>
-                  {DIRECTORY_COUNTRIES.map((c) => (
-                    <option key={c.code} value={c.name}>{c.flag} {c.name}</option>
-                  ))}
-                </select>
-                <div className="relative flex-1">
-                  <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
-                  <input
-                    type="text"
-                    value={searchInput}
-                    onChange={(e) => { setSearchInput(e.target.value); setShowSuggestions(true); }}
-                    onKeyDown={(e) => { if (e.key === "Enter") { clearSuggestions(); setShowSuggestions(false); handleSearch(); } if (e.key === "Escape") setShowSuggestions(false); }}
-                    onFocus={() => setShowSuggestions(true)}
-                    onBlur={() => setTimeout(() => setShowSuggestions(false), 150)}
-                    placeholder="City, specialty, or name..."
-                    className="w-full rounded-lg border border-border bg-background py-3 pl-9 pr-4 text-sm outline-none focus:border-primary transition placeholder:text-muted-foreground"
-                    autoComplete="off"
-                  />
-                  {showSuggestions && suggestions.length > 0 && (
-                    <div className="absolute left-0 top-full z-50 mt-1 w-full rounded-lg border border-border bg-white shadow-lg overflow-hidden">
-                      {suggestions.map((s, i) => (
-                        <button
-                          key={i}
-                          type="button"
-                          onMouseDown={(e) => e.preventDefault()}
-                          onClick={() => {
-                            setSearchInput(s.city);
-                            if (s.country && !selectedCountry) {
-                              const match = DIRECTORY_COUNTRIES.find(c => c.name.toLowerCase() === s.country.toLowerCase());
-                              if (match) setSelectedCountry(match.name);
-                            }
-                            clearSuggestions();
-                            setShowSuggestions(false);
-                          }}
-                          className="flex w-full items-center gap-2 px-4 py-3 text-left hover:bg-muted transition border-b border-border last:border-0"
-                        >
-                          <MapPin size={14} className="text-primary shrink-0" />
-                          <span className="text-sm text-foreground">{s.label}</span>
-                        </button>
-                      ))}
-                    </div>
-                  )}
+              <div className="mt-8 max-w-2xl rounded-lg border border-[#d6e7df] bg-white p-2 shadow-[0_12px_35px_rgba(24,49,43,0.08)]">
+                <div className="flex flex-col gap-2 md:flex-row md:items-center">
+                  <select
+                    value={selectedCountry}
+                    onChange={(e) => setSelectedCountry(e.target.value)}
+                    aria-label="Country"
+                    className="h-12 rounded-md border border-[#dfe8e3] bg-white px-4 text-sm font-medium text-[#18312b] outline-none focus:border-[#16845f] md:w-[210px]"
+                  >
+                    <option value="">All countries</option>
+                    {DIRECTORY_COUNTRIES.map((c) => (
+                      <option key={c.code} value={c.name}>{c.flag} {c.name}</option>
+                    ))}
+                  </select>
+                  <div className="relative flex-1">
+                    <Search className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-[#789087]" />
+                    <input
+                      type="text"
+                      value={searchInput}
+                      onChange={(e) => { setSearchInput(e.target.value); setShowSuggestions(true); }}
+                      onKeyDown={(e) => { if (e.key === "Enter") { clearSuggestions(); setShowSuggestions(false); handleSearch(); } if (e.key === "Escape") setShowSuggestions(false); }}
+                      onFocus={() => setShowSuggestions(true)}
+                      onBlur={() => setTimeout(() => setShowSuggestions(false), 150)}
+                      placeholder="City, specialty, or name"
+                      aria-label="City, specialty, or therapist name"
+                      className="h-12 w-full rounded-md border border-[#dfe8e3] bg-white pl-10 pr-4 text-sm text-[#18312b] outline-none placeholder:text-[#8a9b95] focus:border-[#16845f]"
+                      autoComplete="off"
+                    />
+                    {showSuggestions && suggestions.length > 0 && (
+                      <div className="absolute left-0 top-full z-50 mt-1 w-full overflow-hidden rounded-md border border-[#dfe8e3] bg-white shadow-lg">
+                        {suggestions.map((s, i) => (
+                          <button
+                            key={i}
+                            type="button"
+                            onMouseDown={(e) => e.preventDefault()}
+                            onClick={() => {
+                              setSearchInput(s.city);
+                              if (s.country && !selectedCountry) {
+                                const match = DIRECTORY_COUNTRIES.find(c => c.name.toLowerCase() === s.country.toLowerCase());
+                                if (match) setSelectedCountry(match.name);
+                              }
+                              clearSuggestions();
+                              setShowSuggestions(false);
+                            }}
+                            className="flex w-full items-center gap-2 border-b border-[#edf2ef] px-4 py-3 text-left last:border-0 hover:bg-[#f4faf7]"
+                          >
+                            <MapPin size={14} className="shrink-0 text-[#16845f]" />
+                            <span className="text-sm text-[#18312b]">{s.label}</span>
+                          </button>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                  <button
+                    onClick={handleSearch}
+                    className="h-12 rounded-md bg-[#16845f] px-7 text-sm font-semibold text-white transition hover:bg-[#116d4e]"
+                  >
+                    Search
+                  </button>
                 </div>
+              </div>
+
+              <div className="mt-5 flex flex-wrap items-center gap-5 text-sm">
                 <button
-                  onClick={handleSearch}
-                  className="rounded-lg bg-primary px-6 py-3 text-sm font-semibold text-white hover:opacity-90 transition"
+                  onClick={handleNearby}
+                  disabled={geoLoading}
+                  className="inline-flex items-center gap-2 font-semibold text-[#18312b] transition hover:text-[#16845f] disabled:opacity-50"
                 >
-                  Search
+                  <MapPin className="h-4 w-4 text-[#16845f]" />
+                  {geoLoading ? "Detecting..." : "Use my location"}
                 </button>
+                <span className="text-[#8a9b95]">·</span>
+                <span className="text-[#71877f]">Free to search · No signup required</span>
+              </div>
+              {geoError && <p className="mt-3 text-sm text-red-600">{geoError}</p>}
+
+              <div className="mt-7 flex items-center gap-8 border-t border-[#d6e7df] pt-5">
+                <div>
+                  <p className="text-xl font-bold text-[#18312b]">10,765+</p>
+                  <p className="mt-0.5 text-xs text-[#71877f]">Verified therapists</p>
+                </div>
+                <div className="h-9 w-px bg-[#d6e7df]" />
+                <div>
+                  <p className="text-xl font-bold text-[#18312b]">3,706+</p>
+                  <p className="mt-0.5 text-xs text-[#71877f]">Active locations</p>
+                </div>
               </div>
             </div>
 
-            <div className="flex flex-wrap items-center gap-3">
-              <button
-                onClick={handleNearby}
-                disabled={geoLoading}
-                className="inline-flex items-center gap-1.5 text-sm font-medium text-foreground hover:text-primary disabled:opacity-50 transition"
-              >
-                <MapPin className="h-4 w-4 text-primary" />
-                {geoLoading ? "Detecting..." : "Find nearby"}
-              </button>
-              <span className="text-muted-foreground text-xs">·</span>
-              <span className="text-xs text-muted-foreground">Free to search · No signup required</span>
-            </div>
-            {geoError && <p className="text-sm text-red-600">{geoError}</p>}
-
-            {/* Stats pills */}
-            <div className="flex flex-wrap gap-2 pt-2">
-              <span className="rounded-full border border-border bg-muted px-4 py-1.5 text-xs font-semibold text-foreground">
-                {loading ? "..." : `${providers.length}+`} Providers
-              </span>
-              <span className="rounded-full border border-border bg-muted px-4 py-1.5 text-xs font-semibold text-foreground">
-                {DIRECTORY_COUNTRIES.length} Countries
-              </span>
-              <span className="rounded-full border border-border bg-muted px-4 py-1.5 text-xs font-semibold text-foreground">
-                24/7 Booking
-              </span>
+            <div className="group relative hidden min-h-[470px] overflow-hidden lg:block">
+              <img
+                src={illustration}
+                alt="Serene wellness and meditation setting"
+                className="absolute inset-0 h-full w-full object-cover object-center transition-opacity duration-700 group-hover:opacity-0"
+              />
+              <img
+                src="/therapist-directory-avatar-hover.png"
+                alt="Wellness professional in a calm fitness pose"
+                className="absolute inset-0 h-full w-full scale-105 object-cover object-center opacity-0 transition-all duration-700 group-hover:scale-100 group-hover:opacity-100"
+              />
+              <div className="pointer-events-none absolute inset-0 bg-gradient-to-r from-[#eef8f3] via-transparent to-transparent" />
             </div>
           </div>
-        </div>
-      </section>
+        </section>
+      ) : (
+        <section className="bg-background border-b border-border">
+          <div className="mx-auto max-w-7xl px-6 py-14 lg:py-20">
+            <div className="max-w-2xl space-y-6">
+              <p className="text-sm font-semibold text-primary">{roleCopy.directoryLabel}</p>
+              <h1 className="text-4xl font-bold leading-tight text-foreground md:text-6xl">
+                Find a <span className="text-primary">{singularWord}</span>
+              </h1>
+              <p className="text-base text-muted-foreground max-w-lg">
+                {pageCountry
+                  ? `Browse verified ${pluralWord.toLowerCase()} in ${pageCountry}.`
+                  : `Connect with verified ${pluralWord.toLowerCase()} near you.`}{" "}
+                Compare profiles and book sessions instantly.
+              </p>
+
+              <div className="rounded-xl bg-white shadow-sm border border-border p-3">
+                <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
+                  <select
+                    value={selectedCountry}
+                    onChange={(e) => setSelectedCountry(e.target.value)}
+                    className="rounded-lg border border-border bg-background px-4 py-3 text-sm font-medium outline-none focus:border-primary transition sm:w-[200px]"
+                  >
+                    <option value="">All countries</option>
+                    {DIRECTORY_COUNTRIES.map((c) => (
+                      <option key={c.code} value={c.name}>{c.flag} {c.name}</option>
+                    ))}
+                  </select>
+                  <div className="relative flex-1">
+                    <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+                    <input
+                      type="text"
+                      value={searchInput}
+                      onChange={(e) => { setSearchInput(e.target.value); setShowSuggestions(true); }}
+                      onKeyDown={(e) => { if (e.key === "Enter") { clearSuggestions(); setShowSuggestions(false); handleSearch(); } if (e.key === "Escape") setShowSuggestions(false); }}
+                      onFocus={() => setShowSuggestions(true)}
+                      onBlur={() => setTimeout(() => setShowSuggestions(false), 150)}
+                      placeholder="City, specialty, or name..."
+                      className="w-full rounded-lg border border-border bg-background py-3 pl-9 pr-4 text-sm outline-none focus:border-primary transition placeholder:text-muted-foreground"
+                      autoComplete="off"
+                    />
+                  </div>
+                  <button
+                    onClick={handleSearch}
+                    className="rounded-lg bg-primary px-6 py-3 text-sm font-semibold text-white hover:opacity-90 transition"
+                  >
+                    Search
+                  </button>
+                </div>
+              </div>
+
+              <div className="flex flex-wrap items-center gap-3">
+                <button
+                  onClick={handleNearby}
+                  disabled={geoLoading}
+                  className="inline-flex items-center gap-1.5 text-sm font-medium text-foreground hover:text-primary disabled:opacity-50 transition"
+                >
+                  <MapPin className="h-4 w-4 text-primary" />
+                  {geoLoading ? "Detecting..." : "Find nearby"}
+                </button>
+                <span className="text-muted-foreground text-xs">·</span>
+                <span className="text-xs text-muted-foreground">Free to search · No signup required</span>
+              </div>
+              {geoError && <p className="text-sm text-red-600">{geoError}</p>}
+
+              <div className="flex flex-wrap gap-2 pt-2">
+                <span className="rounded-full border border-border bg-muted px-4 py-1.5 text-xs font-semibold text-foreground">
+                  {loading ? "..." : `${providers.length}+`} Providers
+                </span>
+                <span className="rounded-full border border-border bg-muted px-4 py-1.5 text-xs font-semibold text-foreground">
+                  {DIRECTORY_COUNTRIES.length} Countries
+                </span>
+                <span className="rounded-full border border-border bg-muted px-4 py-1.5 text-xs font-semibold text-foreground">
+                  24/7 Booking
+                </span>
+              </div>
+            </div>
+          </div>
+        </section>
+      )}
 
       <div className="mx-auto max-w-7xl px-6 py-12">
         {error && <div className="mb-6 rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">{error}</div>}
