@@ -380,7 +380,7 @@ const ProviderDirectoryPage = ({ role }: Props) => {
     }
 
     if (q) {
-      navigate(`${roleCopy.routeBase}/results?q=${encodeURIComponent(q)}&search=therapist`);
+      navigate(`${roleCopy.routeBase}/results?q=${encodeURIComponent(q)}&search=${isTherapist ? "therapist" : "coach"}`);
       return;
     }
     navigate(roleCopy.routeBase);
@@ -673,6 +673,82 @@ const ProviderDirectoryPage = ({ role }: Props) => {
                     >
                       <Search className="h-4 w-4" />
                     </button>
+
+                    {showSuggestions && searchInput.trim().length > 0 && (
+                      <div className="absolute left-0 top-full z-50 mt-1 w-full overflow-hidden rounded-md border border-[#dfe8e3] bg-white shadow-lg">
+                        {searchMode === "location" ? (() => {
+                          const term = normalizeText(searchInput);
+                          const locations = new Map<string, { label: string; city: string; country: string }>();
+
+                          providers.forEach((provider) => {
+                            if (provider.country && normalizeText(provider.country).includes(term)) {
+                              locations.set(provider.country, { label: provider.country, city: "", country: provider.country });
+                            }
+                            if (provider.city && normalizeText(provider.city).includes(term)) {
+                              const label = `${provider.city}, ${provider.country || ""}`.replace(/, $/, "");
+                              locations.set(label, { label, city: provider.city, country: provider.country || "" });
+                            }
+                          });
+
+                          DIRECTORY_COUNTRIES.forEach((country) => {
+                            if (normalizeText(country.name).includes(term) || normalizeText(country.code).includes(term)) {
+                              locations.set(country.name, { label: country.name, city: "", country: country.name });
+                            }
+                          });
+
+                          return Array.from(locations.values()).slice(0, 6).map((location) => (
+                            <button
+                              key={location.label}
+                              type="button"
+                              onMouseDown={(event) => event.preventDefault()}
+                              onClick={() => {
+                                setShowSuggestions(false);
+                                if (location.city) {
+                                  navigate(`${roleCopy.routeBase}/${countryToSlug(location.country)}/${cityToSlug(location.city)}`);
+                                } else {
+                                  navigate(`${roleCopy.routeBase}/${countryToSlug(location.country)}`);
+                                }
+                              }}
+                              className="flex w-full items-center gap-2 border-b border-[#edf2ef] px-4 py-3 text-left last:border-0 hover:bg-[#f4faf7]"
+                            >
+                              <MapPin size={14} className="shrink-0 text-[#16845f]" />
+                              <span className="text-sm text-[#18312b]">{location.label}</span>
+                            </button>
+                          ));
+                        })() : (() => {
+                          const term = normalizeText(searchInput);
+                          const matches = providers.filter((provider) => {
+                            const skills = Array.isArray(provider.skills) ? provider.skills.join(" ") : provider.skills || "";
+                            return normalizeText(`${provider.full_name || ""} ${provider.display_name || ""} ${provider.headline || ""} ${skills}`).includes(term);
+                          }).slice(0, 6);
+
+                          return matches.length > 0 ? matches.map((provider) => {
+                            const name = provider.full_name || provider.display_name || provider.username || "Coach";
+                            return (
+                              <button
+                                key={provider.user_id || provider.id || name}
+                                type="button"
+                                onMouseDown={(event) => event.preventDefault()}
+                                onClick={() => navigate(`${roleCopy.profileRouteBase}/${provider.user_id || provider.id}`)}
+                                className="flex w-full items-center gap-3 border-b border-[#edf2ef] px-4 py-3 text-left last:border-0 hover:bg-[#f4faf7]"
+                              >
+                                {provider.avatar_url ? (
+                                  <img src={provider.avatar_url} alt="" className="h-8 w-8 rounded-full object-cover" />
+                                ) : (
+                                  <span className="flex h-8 w-8 items-center justify-center rounded-full bg-[#edf7f2] text-xs font-bold text-[#16845f]">
+                                    {name.charAt(0).toUpperCase()}
+                                  </span>
+                                )}
+                                <span className="min-w-0">
+                                  <span className="block truncate text-sm font-medium text-[#18312b]">{name}</span>
+                                  {provider.headline && <span className="block truncate text-xs text-[#71877f]">{provider.headline}</span>}
+                                </span>
+                              </button>
+                            );
+                          }) : <p className="px-4 py-3 text-sm text-[#71877f]">No matching coaches</p>;
+                        })()}
+                      </div>
+                    )}
                   </div>
                 </div>
               </div>
