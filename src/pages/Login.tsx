@@ -15,6 +15,29 @@ const GoogleIcon = () => (
   </svg>
 );
 
+const loginQuotes = [
+  {
+    text: "Education is the most powerful weapon which you can use to change the world.",
+    author: "Nelson Mandela",
+  },
+  {
+    text: "The beautiful thing about learning is that no one can take it away from you.",
+    author: "B.B. King",
+  },
+  {
+    text: "Live as if you were to die tomorrow. Learn as if you were to live forever.",
+    author: "Mahatma Gandhi",
+  },
+  {
+    text: "An investment in knowledge pays the best interest.",
+    author: "Benjamin Franklin",
+  },
+  {
+    text: "The capacity to learn is a gift; the ability to learn is a skill; the willingness to learn is a choice.",
+    author: "Brian Herbert",
+  },
+];
+
 const Login = () => {
   const navigate = useNavigate();
   const location = useLocation();
@@ -28,6 +51,7 @@ const Login = () => {
   const [forceShow, setForceShow] = useState(false);
   const [greeting, setGreeting] = useState('');
   const [currentTime, setCurrentTime] = useState('');
+  const [quoteIndex, setQuoteIndex] = useState(0);
   const redirectingRef = useRef(false);
 
   useEffect(() => {
@@ -62,6 +86,13 @@ const Login = () => {
     const interval = setInterval(updateGreeting, 60000);
     return () => clearInterval(interval);
   }, []);
+
+  useEffect(() => {
+    const interval = setInterval(() => {
+      setQuoteIndex(current => (current + 1) % loginQuotes.length);
+    }, 5000);
+    return () => clearInterval(interval);
+  }, [quoteIndex]);
 
   const getDestination = () => {
     if (typeof location.state?.from === "string") return location.state.from;
@@ -303,11 +334,25 @@ const Login = () => {
           </div>
 
           {/* Quote */}
-          <div className="mt-10 border-l-4 border-white/60 pl-6 py-2">
-            <p className="text-lg italic text-white/95">
-              "Education is the most powerful weapon which you can use to change the world."
-            </p>
-            <p className="text-sm text-white/70 mt-2">— Nelson Mandela</p>
+          <div className="mt-10 border-l-4 border-white/60 pl-6 py-2" aria-live="polite">
+            <div key={quoteIndex} className="animate-in fade-in slide-in-from-bottom-2 duration-500">
+              <p className="text-lg italic text-white/95">
+                "{loginQuotes[quoteIndex].text}"
+              </p>
+              <p className="text-sm text-white/70 mt-2">— {loginQuotes[quoteIndex].author}</p>
+            </div>
+            <div className="flex gap-1.5 mt-4" aria-label="Quote position">
+              {loginQuotes.map((_, index) => (
+                <button
+                  key={index}
+                  type="button"
+                  onClick={() => setQuoteIndex(index)}
+                  aria-label={`Show quote ${index + 1}`}
+                  aria-current={index === quoteIndex ? "true" : undefined}
+                  className={`h-1.5 rounded-full transition-all ${index === quoteIndex ? "w-6 bg-white" : "w-1.5 bg-white/40 hover:bg-white/70"}`}
+                />
+              ))}
+            </div>
           </div>
         </div>
       </div>

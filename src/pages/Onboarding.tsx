@@ -1124,20 +1124,9 @@ const Onboarding = () => {
       setSaveProgress("Starting onboarding completion...");
       console.log("✅ Loading state set to true");
 
-      // Get authenticated user
-      console.log("🔐 Getting authenticated user...");
-      const { data: { user: authUser }, error: authError } = await Promise.race([
-        supabase.auth.getUser(),
-        new Promise((_, reject) =>
-          setTimeout(() => reject(new Error('Auth timeout after 10s')), 10000)
-        )
-      ]).catch(err => {
-        console.error("Auth error or timeout:", err);
-        return { data: { user: null }, error: err };
-      });
-
-      if (authError || !authUser?.id) {
-        console.error("Auth error:", authError);
+      // AuthContext already verified this session. Avoid an unnecessary getUser network call.
+      const authUser = user;
+      if (!authUser?.id) {
         toast.error("Authentication failed. Please try logging in again.");
         setLoading(false);
         return;
