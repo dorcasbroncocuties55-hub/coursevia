@@ -17,7 +17,18 @@ type Card = {
   action?: "book" | "cart";
   cartItem?: { id: string; title: string; slug?: string; type: "course" | "video" | "booking"; price: number; creatorId?: string; image?: string | null };
 };
-type Ctx = { uid?: string; name?: string; role?: string; email?: string };
+type Ctx = {
+  uid?: string;
+  name?: string;
+  role?: string;
+  email?: string;
+  history?: ChatMsg[];
+  topic?: "coach" | "therapist" | "course" | "account" | "booking" | "payment" | "general";
+  location?: string;
+  nameQuery?: string;
+  serviceQuery?: string;
+  categoryQuery?: string;
+};
 type Result = { reply: string; nav?: string; action?: string; cards?: Card[] };
 
 // ── ElevenLabs + browser TTS fallback ────────────────────────────────────────
@@ -259,7 +270,14 @@ const think = async (text: string, ctx: Ctx): Promise<Result> => {
 
   if (/^(hi|hello|hey|good\s*(morning|afternoon|evening)|howdy|yo)\b/.test(q)) {
     const n = ctx.name?.split(" ")[0] || "";
-    return { reply: `Hey${n ? ` ${n}` : ""}! I'm Coursevia AI. I can search coaches, therapists, creators and courses, check your account, navigate anywhere, and answer any question. What do you need?` };
+    return {
+      reply: `Hey${n ? ` ${n}` : ""}! I’m Coursevia AI, part guide, part coach, part therapist? I mean not a substitute for one 😄. I can find support, courses, or answers. What are we sorting today?`,
+      cards: [
+        { title: "Find a coach", sub: "Build a plan and move forward", href: "/coaches" },
+        { title: "Find a therapist", sub: "Get professional support", href: "/therapists" },
+        { title: "Browse courses", sub: "Learn something useful", href: "/courses" },
+      ]
+    };
   }
   if (q.includes("what can you do") || q.includes("capabilities") || q.includes("how do you work")) {
     return { reply: "I can search coaches, therapists, creators and courses by name or specialty. I can check your bookings, wallet, payments, subscription and KYC. I can navigate any page and answer questions about Coursevia.", cards: [{ title: "Find a coach" }, { title: "Find a therapist" }, { title: "Browse courses" }, { title: "My account" }] };
@@ -268,11 +286,15 @@ const think = async (text: string, ctx: Ctx): Promise<Result> => {
   const wantsCoach = /\b(coach|coaching|mentor|trainer|life coach|business coach|career coach|executive|leadership|mindset|fitness coach|relationship coach|parenting coach)\b/.test(q);
   const wantsTherapist = /\b(therapist|therapy|counsell|psycholog|mental health|emotional|wellness|psychiatr|cbt|cognitive|anxiety|depression|trauma|grief|stress|ptsd|couples therapy|family therapy)\b/.test(q);
   const wantsCreator = /\b(creator|instructor|content maker|teacher|educator|video creator)\b/.test(q);
-  const wantsCourse = /\b(course|class|lesson|tutorial|learn|study|training|programme|program|certification|certificate)\b/.test(q);
-  const isSearch = /\b(find|search|look for|show|need|want|get|recommend|suggest|who|where|any|looking for|seeking|i want to|i need|can you find|help me find|discover|browse)\b/.test(q);
+  const wantsCourse = /\b(course|courses|class|lesson|tutorial|learn|study|training|programme|program|certification|certificate|category|categories)\b/.test(q);
+  const isSearch = /\b(find|search|look for|show|need|want|get|recommend|suggest|who|where|any|looking for|seeking|i want to|i need|can you find|help me find|discover|browse|more|another)\b/.test(q);
 
-  if (isSearch && (wantsCoach || wantsTherapist || wantsCreator || wantsCourse)) {
-    const role = wantsTherapist ? "therapist" : wantsCreator ? "creator" : wantsCoach ? "coach" : null;
+  const effectiveCoach = wantsCoach || (!wantsTherapist && !wantsCourse && ctx.topic === "coach" && /^(show|find|search|more|another|in |near |from |by |that|it)/.test(q));
+  const effectiveTherapist = wantsTherapist || (!wantsCoach && !wantsCourse && ctx.topic === "therapist" && /^(show|find|search|more|another|in |near |from |by |that|it)/.test(q));
+  const effectiveCourse = wantsCourse || (ctx.topic === "course" && /^(show|find|search|more|another|add|cart|category|by)/.test(q));
+
+  if (isSearch && (effectiveCoach || effectiveTherapist || wantsCreator || effectiveCourse)) {
+    const role = effectiveTherapist ? "therapist" : wantsCreator ? "creator" : effectiveCoach ? "coach" : null;
     const specialties = ["anxiety","depression","trauma","cbt","couples","family","addiction","grief","stress","ptsd","life","business","career","fitness","relationship","mindset","executive","leadership","parenting","nutrition","wellness","finance","technology","education","motivation","spirituality","productivity"];
     const specialty = specialties.find(s => q.includes(s));
 
@@ -559,7 +581,40 @@ const think = async (text: string, ctx: Ctx): Promise<Result> => {
     if (/\b(account|profile|dashboard|role)\b/.test(q)) return { reply: "Coursevia accounts can access courses and directories as learners, or provide coaching, therapy, or creator content. Dashboard links and permissions change based on your selected role. You can edit profile details and complete verification from settings.", nav: ctx.role === "learner" ? "/dashboard" : rp("/dashboard", "/coach/dashboard", "/therapist/dashboard", "/creator/dashboard") };
   }
 
-  if (/^(thanks|thank you|thx|ty|great|perfect|awesome|cool|nice|wonderful|brilliant)\b/.test(q)) return { reply: "You're welcome! Anything else I can help with?" };
+  if (/\b(gist|summary|summarize|summarise|brief|short|quick|plain language|simple|make it short|give me gist|in short)\b/.test(q)) {
+    const topic = ctx.topic || "general";
+    const summaryMap: Record<string, string> = {
+      coach: "In short: Coursevia has coach profiles. Search by location or name, open a coach, choose a service, pick a session time, and book.",
+      therapist: "In short: Coursevia has therapist profiles. Search by location or name, compare specialties and service modes, open a profile, and book a session.",
+      course: "In short: Browse courses by title or category, open one, preview it if available, add it to cart, and complete checkout.",
+      booking: "In short: Choose a coach or therapist, select a service and time, confirm the booking mode, and complete payment if required.",
+      payment: "In short: Add courses or session bookings to the cart or checkout, review the charge, pay securely, and check payments or wallet for records.",
+      account: "In short: Sign in, open your dashboard, complete your profile, and use role-specific tools for learning, coaching, therapy, or creating.",
+      general: "In short: Coursevia lets you learn through courses, book coaches or therapists, create content, manage payments and bookings, and use account dashboards.",
+    };
+    return {
+      reply: summaryMap[topic] || summaryMap.general,
+      cards: [
+        { title: "Give me more detail", sub: "Explain the full process", href: "/help" },
+        { title: "Browse coaches", sub: "Open coach directory", href: "/coaches" },
+        { title: "Browse courses", sub: "Open course categories", href: "/courses" },
+      ],
+    };
+  }
+
+  if (/\b(motivat|confidence|goal|stuck|procrastinat|discipline|focus|productive|burnout|overwhelmed|stressed|anxious|sad|lonely|relationship|career change)\b/.test(q) && /\b(what do i do|help|advice|coach|therapist|talk|support|feeling|feel|gimme|give me)\b/.test(q)) {
+    const coachTone = /\b(goal|stuck|procrastinat|discipline|focus|productive|career|motivat|confidence)\b/.test(q);
+    if (coachTone) {
+      return { reply: "Small step, clear target. Pick one thing you can finish in the next 25 minutes, remove the dramatic music, and do it. You can sort the bigger goal after momentum shows up. If you want accountability, I can find a coach or help you browse coaching sessions." , cards: [{ title: "Find a coach", sub: "Get structure and accountability", href: "/coaches" }] };
+    }
+    return { reply: "That sounds heavy, and you do not have to carry every part of it alone. Try naming what feels hardest, take one slow breath, and choose the smallest safe next step. If this is persistent or feels unsafe, please contact a qualified therapist or local emergency support.", cards: [{ title: "Find a therapist", sub: "Connect with professional support", href: "/therapists" }, { title: "Open support", sub: "Get platform help", href: "/help" }] };
+  }
+
+  if (/\b(joke|funny|make me laugh|bored|chat|gist|talk about|tell me something)\b/.test(q)) {
+    return { reply: "Coursevia is like a gym, but for goals and brains. You do not need to become a different person overnight. You just need to show up, do one useful rep, and stop negotiating with the couch. 😄" };
+  }
+
+  if (/^(thanks|thank you|thx|ty|great|perfect|awesome|cool|nice|wonderful|brilliant)\b/.test(q)) return { reply: "You’re welcome. I’ll keep the pep talk, but only if you keep the action plan 😄" };
   if (/\b(stop|close|bye|goodbye|dismiss|exit|quit|done|that's all|no thanks)\b/.test(q)) return { reply: "Goodbye! Tap the mic anytime.", action: "close" };
 
   // Smart intent matching — understands meaning not just keywords
@@ -605,6 +660,13 @@ const VoiceAssistant = () => {
   const [voiceState, setVoiceState] = useState<VoiceState>("idle");
   const [assistantTab, setAssistantTab] = useState<"chat" | "explore" | "account">("chat");
   const [msgs, setMsgs] = useState<ChatMsg[]>([]);
+  const conversationRef = useRef<{
+    topic: Ctx["topic"];
+    location?: string;
+    nameQuery?: string;
+    serviceQuery?: string;
+    categoryQuery?: string;
+  }>({ topic: "general" });
   const [liveText, setLiveText] = useState("");
   const [textInput, setTextInput] = useState("");
   const [micErr, setMicErr] = useState("");
@@ -677,11 +739,31 @@ const VoiceAssistant = () => {
     name: profile?.full_name || user?.email?.split("@")[0],
     role: (primaryRole || profile?.role || "learner") as string,
     email: user?.email,
-  }), [user, profile, primaryRole]);
+    history: msgs.slice(-12),
+    topic: conversationRef.current.topic,
+    location: conversationRef.current.location,
+    nameQuery: conversationRef.current.nameQuery,
+    serviceQuery: conversationRef.current.serviceQuery,
+    categoryQuery: conversationRef.current.categoryQuery,
+  }), [user, profile, primaryRole, msgs]);
 
   const respond = useCallback(async (text: string) => {
     addMsg("user", text);
     setVoiceState("thinking");
+
+    const lower = text.toLowerCase();
+    if (/\b(therapist|therapy|counsell|psycholog)\b/.test(lower)) conversationRef.current.topic = "therapist";
+    else if (/\b(coach|coaching|mentor|trainer)\b/.test(lower)) conversationRef.current.topic = "coach";
+    else if (/\b(course|courses|class|lesson|category)\b/.test(lower)) conversationRef.current.topic = "course";
+    else if (/\b(book|booking|session|appointment)\b/.test(lower)) conversationRef.current.topic = "booking";
+    else if (/\b(payment|cart|checkout|wallet|refund)\b/.test(lower)) conversationRef.current.topic = "payment";
+
+    const locationMatch = lower.match(/\b(?:in|from|near|around)\s+([a-z][a-z\s]{1,30}?)(?:\s+(?:who|that|with|for|offering|specializing)|$)/i);
+    if (locationMatch?.[1]) conversationRef.current.location = locationMatch[1].trim();
+
+    const categoryMatch = lower.match(/\b(business|development|design|marketing|finance|health|wellness|music|photography|technology|language|ai|data science)\b/i);
+    if (categoryMatch?.[1]) conversationRef.current.categoryQuery = categoryMatch[1].trim();
+
     const result = await think(text, getCtx());
     addMsg("ai", result.reply, result.cards);
     setVoiceState("speaking");
@@ -798,7 +880,7 @@ const VoiceAssistant = () => {
 
   const G = "#10b981"; const DG = "#059669";
   const quickPrompts = {
-    chat: ["Help me find support", "Find a coach near me", "Find a therapist in my country"],
+    chat: ["Give me the gist", "Help me find support", "Explain Coursevia", "Find a coach near me", "Find a therapist in my country"],
     explore: ["Browse courses", "Find business courses", "Find therapists", "Find coaches"],
     account: ["My bookings", "My wallet", "Open dashboard", "Check my account"],
   };
