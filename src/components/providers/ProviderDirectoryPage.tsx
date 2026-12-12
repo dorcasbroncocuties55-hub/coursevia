@@ -114,7 +114,7 @@ const ProviderDirectoryPage = ({ role }: Props) => {
   const [geoError, setGeoError] = useState("");
   const [searchInput, setSearchInput] = useState(pageCity || querySearch || "");
   const [selectedCountry, setSelectedCountry] = useState(pageCountry);
-  const [searchMode, setSearchMode] = useState<"location" | "therapist">("location");
+  const [searchMode, setSearchMode] = useState<"location" | "provider">("location");
   const [showModeMenu, setShowModeMenu] = useState(false);
   const [serviceModeFilter, setServiceModeFilter] = useState<"all" | "online" | "in_person">("all");
   const [openFaq, setOpenFaq] = useState<number | null>(null);
@@ -443,7 +443,7 @@ const ProviderDirectoryPage = ({ role }: Props) => {
                     </button>
                     {showModeMenu && (
                       <div className="absolute left-0 top-full z-[60] mt-1 w-[150px] overflow-hidden rounded-md border border-[#dfe8e3] bg-white shadow-lg">
-                        {(["location", "therapist"] as const).map((mode) => (
+                        {(["location", "provider"] as const).map((mode) => (
                           <button
                             key={mode}
                             type="button"
@@ -456,7 +456,7 @@ const ProviderDirectoryPage = ({ role }: Props) => {
                             }}
                             className={`flex w-full px-4 py-3 text-left text-sm font-medium ${searchMode === mode ? "bg-[#edf7f2] text-[#16845f]" : "text-[#18312b] hover:bg-[#f4faf7]"}`}
                           >
-                            {mode === "location" ? "Location" : "Therapist"}
+                            {mode === "location" ? "Location" : singularWord}
                           </button>
                         ))}
                       </div>
@@ -627,7 +627,7 @@ const ProviderDirectoryPage = ({ role }: Props) => {
                     </button>
                     {showModeMenu && (
                       <div className="absolute left-0 top-full z-[60] mt-1 w-[150px] overflow-hidden rounded-md border border-[#dfe8e3] bg-white shadow-lg">
-                        {(["location", "therapist"] as const).map((mode) => (
+                        {(["location", "provider"] as const).map((mode) => (
                           <button
                             key={mode}
                             type="button"

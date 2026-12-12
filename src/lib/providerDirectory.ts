@@ -338,7 +338,7 @@ export const loadProviders = async (type: ProviderRole): Promise<ProviderDirecto
       .from("profiles")
       .select("*")
       .eq("onboarding_completed", true)
-      .or(`role.eq.${type},provider_type.eq.${type}`)
+      .or(`role.eq.${type},provider_type.eq.${type},account_type.eq.${type}`)
       .order("updated_at", { ascending: false });
 
     if (error) {
