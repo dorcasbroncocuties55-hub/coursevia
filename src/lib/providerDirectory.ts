@@ -29,6 +29,11 @@ export type Provider = {
   calendar_mode?: string | null;
   skills?: string[] | string | null;
   languages?: string[] | string | null;
+  services_offered?: string[] | string | null;
+  works_with?: string[] | string | null;
+  gender?: string | null;
+  identity?: string[] | string | null;
+  pronouns?: string | null;
 };
 
 export type ProviderDirectoryResult = {

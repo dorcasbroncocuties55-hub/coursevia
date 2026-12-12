@@ -14,7 +14,7 @@ import {
   countryToSlug,
 } from "@/lib/providerDirectory";
 import { getServiceModeLabel } from "@/lib/providerModes";
-import { ChevronRight, MapPin, Search, ShieldCheck, ArrowRight } from "lucide-react";
+import { ChevronRight, MapPin, Search, ShieldCheck, ArrowRight, X, RotateCcw, Video, Users } from "lucide-react";
 
 const normalizeText = (v?: string | null) =>
   (v || "").toLowerCase().trim().replace(/[_-]+/g, " ").replace(/\s+/g, " ");
@@ -120,6 +120,13 @@ const ProviderDirectoryPage = ({ role }: Props) => {
   const [openFaq, setOpenFaq] = useState<number | null>(null);
   const [showSuggestions, setShowSuggestions] = useState(false);
   const [visibleResults, setVisibleResults] = useState(6);
+  const [showAdvancedSearch, setShowAdvancedSearch] = useState(false);
+  const [advancedMeeting, setAdvancedMeeting] = useState<"all" | "online" | "in_person">("all");
+  const [advancedServices, setAdvancedServices] = useState<string[]>([]);
+  const [advancedSpecialties, setAdvancedSpecialties] = useState<string[]>([]);
+  const [advancedLanguages, setAdvancedLanguages] = useState<string[]>([]);
+  const [advancedIdentities, setAdvancedIdentities] = useState<string[]>([]);
+  const [advancedWorksWith, setAdvancedWorksWith] = useState<string[]>([]);
   const { suggestions, clear: clearSuggestions } = useLocationAutocomplete(searchInput, selectedCountry);
 
   useEffect(() => {
@@ -133,7 +140,16 @@ const ProviderDirectoryPage = ({ role }: Props) => {
 
   useEffect(() => {
     setVisibleResults(6);
-  }, [pageCountry, pageCity, querySearch, serviceModeFilter]);
+  }, [pageCountry, pageCity, querySearch, serviceModeFilter, advancedServices, advancedSpecialties, advancedLanguages, advancedMeeting, advancedIdentities, advancedWorksWith]);
+
+  useEffect(() => {
+    if (!showAdvancedSearch) return;
+    const handleEscape = (event: KeyboardEvent) => {
+      if (event.key === "Escape") setShowAdvancedSearch(false);
+    };
+    document.addEventListener("keydown", handleEscape);
+    return () => document.removeEventListener("keydown", handleEscape);
+  }, [showAdvancedSearch]);
 
   useEffect(() => {
     if (searchMode !== "location" || searchInput || pageCountry || pageCity || querySearch) return;
@@ -163,6 +179,57 @@ const ProviderDirectoryPage = ({ role }: Props) => {
     return Array.from(map.entries()).map(([slug, name]) => ({ slug, name })).sort((a, b) => a.name.localeCompare(b.name));
   }, [countryScopedProviders]);
 
+  const providerOptions = useMemo(() => {
+    const countValues = (field: "skills" | "languages") => {
+      const counts = new Map<string, number>();
+      providers.forEach((provider) => {
+        const values = Array.isArray(provider[field])
+          ? provider[field]
+          : typeof provider[field] === "string"
+            ? provider[field].split(/[,;]/)
+            : [];
+        values.forEach((value) => {
+          const label = String(value).trim();
+          if (label) counts.set(label, (counts.get(label) || 0) + 1);
+        });
+      });
+      return Array.from(counts.entries())
+        .map(([label, count]) => ({ label, count }))
+        .sort((a, b) => b.count - a.count || a.label.localeCompare(b.label));
+    };
+
+    const countProviderValues = (field: "services_offered" | "works_with" | "gender" | "identity" | "pronouns") => {
+      const counts = new Map<string, number>();
+      providers.forEach((provider) => {
+        const raw = provider[field];
+        const values = Array.isArray(raw)
+          ? raw
+          : typeof raw === "string"
+            ? raw.split(/[,;]/)
+            : [];
+        values.forEach((value) => {
+          const label = String(value).trim();
+          if (label) counts.set(label, (counts.get(label) || 0) + 1);
+        });
+      });
+      return Array.from(counts.entries())
+        .map(([label, count]) => ({ label, count }))
+        .sort((a, b) => b.count - a.count || a.label.localeCompare(b.label));
+    };
+
+    return {
+      services: countProviderValues("services_offered").length ? countProviderValues("services_offered") : countValues("skills"),
+      specialties: countValues("skills"),
+      languages: countValues("languages"),
+      identities: countProviderValues("identity").length
+        ? countProviderValues("identity")
+        : countProviderValues("gender").length
+          ? countProviderValues("gender")
+          : countProviderValues("pronouns"),
+      worksWith: countProviderValues("works_with"),
+    };
+  }, [providers]);
+
   const filteredProviders = useMemo(() => {
     let r = [...countryScopedProviders];
     if (pageCity) r = r.filter((p) => normalizeText(p.city) === normalizeText(pageCity) || cityToSlug(p.city) === cityToSlug(pageCity));
@@ -171,8 +238,61 @@ const ProviderDirectoryPage = ({ role }: Props) => {
       const m = normalizeText(p.service_delivery_mode);
       return serviceModeFilter === "online" ? m.includes("online") || m === "both" : m.includes("person") || m === "both";
     });
+
+    if (advancedServices.length) {
+      r = r.filter((provider) => {
+        const services = Array.isArray(provider.services_offered)
+          ? provider.services_offered
+          : typeof provider.services_offered === "string"
+            ? provider.services_offered.split(/[,;]/)
+            : Array.isArray(provider.skills)
+              ? provider.skills
+              : typeof provider.skills === "string"
+                ? provider.skills.split(/[,;]/)
+                : [];
+        return advancedServices.some((service) => services.some((value) => normalizeText(value) === normalizeText(service)));
+      });
+    }
+
+    if (advancedSpecialties.length) {
+      r = r.filter((provider) => {
+        const skills = Array.isArray(provider.skills) ? provider.skills : typeof provider.skills === "string" ? provider.skills.split(/[,;]/) : [];
+        return advancedSpecialties.some((specialty) => skills.some((skill) => normalizeText(skill) === normalizeText(specialty)));
+      });
+    }
+
+    if (advancedLanguages.length) {
+      r = r.filter((provider) => {
+        const languages = Array.isArray(provider.languages) ? provider.languages : typeof provider.languages === "string" ? provider.languages.split(/[,;]/) : [];
+        return advancedLanguages.some((language) => languages.some((value) => normalizeText(value) === normalizeText(language)));
+      });
+    }
+
+    if (advancedMeeting !== "all") {
+      r = r.filter((provider) => {
+        const mode = normalizeText(provider.service_delivery_mode);
+        return advancedMeeting === "online"
+          ? mode.includes("online") || mode === "both"
+          : mode.includes("person") || mode === "both";
+      });
+    }
+
+    if (advancedIdentities.length) {
+      r = r.filter((provider) => {
+        const identities = Array.isArray(provider.identity) ? provider.identity : typeof provider.identity === "string" ? provider.identity.split(/[,;]/) : [provider.gender, provider.pronouns].filter(Boolean);
+        return advancedIdentities.some((identity) => identities.some((value) => normalizeText(value) === normalizeText(identity)));
+      });
+    }
+
+    if (advancedWorksWith.length) {
+      r = r.filter((provider) => {
+        const worksWith = Array.isArray(provider.works_with) ? provider.works_with : typeof provider.works_with === "string" ? provider.works_with.split(/[,;]/) : [];
+        return advancedWorksWith.some((audience) => worksWith.some((value) => normalizeText(value) === normalizeText(audience)));
+      });
+    }
+
     return r;
-  }, [countryScopedProviders, pageCity, querySearch, serviceModeFilter]);
+  }, [countryScopedProviders, pageCity, querySearch, serviceModeFilter, advancedServices, advancedSpecialties, advancedLanguages, advancedMeeting, advancedIdentities, advancedWorksWith]);
 
   const goToCountry = (name: string) => navigate(`${roleCopy.routeBase}/${countryToSlug(name)}`);
   const goToCity = (cName: string, cityName: string) => navigate(`${roleCopy.routeBase}/${countryToSlug(cName)}/${cityToSlug(cityName)}`);
@@ -211,6 +331,20 @@ const ProviderDirectoryPage = ({ role }: Props) => {
       return;
     }
     navigate(roleCopy.routeBase);
+  };
+
+  const toggleAdvancedValue = (value: string, values: string[], setter: (next: string[]) => void) => {
+    setter(values.includes(value) ? values.filter((item) => item !== value) : [...values, value]);
+  };
+
+  const resetAdvancedSearch = () => {
+    setAdvancedMeeting("all");
+    setServiceModeFilter("all");
+    setAdvancedServices([]);
+    setAdvancedSpecialties([]);
+    setAdvancedLanguages([]);
+    setAdvancedIdentities([]);
+    setAdvancedWorksWith([]);
   };
 
   const handleNearby = async () => {
@@ -531,6 +665,16 @@ const ProviderDirectoryPage = ({ role }: Props) => {
                       {m === "all" ? "All" : m === "online" ? "Online" : "In-Person"}
                     </button>
                   ))}
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setAdvancedMeeting(serviceModeFilter);
+                      setShowAdvancedSearch(true);
+                    }}
+                    className="rounded-full border border-border bg-background px-4 py-2 text-xs font-semibold text-foreground transition hover:border-primary"
+                  >
+                    Advanced search
+                  </button>
                 </div>
               </div>
 
@@ -788,6 +932,200 @@ const ProviderDirectoryPage = ({ role }: Props) => {
           </>
         )}
       </div>
+
+      {showAdvancedSearch && (
+        <div
+          className="fixed inset-0 z-[100] flex items-center justify-center bg-[#18312b]/55 p-3 backdrop-blur-[2px]"
+          onMouseDown={(event) => {
+            if (event.target === event.currentTarget) setShowAdvancedSearch(false);
+          }}
+        >
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="advanced-search-title"
+            className="flex max-h-[82vh] w-full max-w-[620px] flex-col overflow-hidden rounded-lg bg-white shadow-2xl"
+          >
+            <div className="flex shrink-0 items-start justify-between border-b border-[#e5ece8] px-6 py-5">
+              <div>
+                <h2 id="advanced-search-title" className="text-xl font-bold text-[#18312b]">Advanced search</h2>
+                <p className="mt-1 text-xs text-[#557068]">
+                  {loading ? "Loading providers..." : `${filteredProviders.length} ${pluralWord.toLowerCase()} found`}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowAdvancedSearch(false)}
+                aria-label="Close advanced search"
+                className="flex h-8 w-8 items-center justify-center rounded-md text-[#18312b] transition hover:bg-[#edf7f2]"
+              >
+                <X className="h-5 w-5" />
+              </button>
+            </div>
+
+            <div className="min-h-0 flex-1 overflow-y-auto px-6 py-5">
+              <section>
+                <h3 className="mb-3 text-sm font-semibold text-[#18312b]">Meeting preference</h3>
+                <div className="grid grid-cols-2 gap-3">
+                  {([
+                    { value: "online", label: "Online", icon: Video },
+                    { value: "in_person", label: "In-person", icon: Users },
+                  ] as const).map((option) => {
+                    const Icon = option.icon;
+                    const active = advancedMeeting === option.value;
+                    return (
+                      <button
+                        key={option.value}
+                        type="button"
+                        onClick={() => setAdvancedMeeting(active ? "all" : option.value)}
+                        className={`flex h-[88px] flex-col items-center justify-center rounded-md border text-sm font-semibold transition ${active ? "border-[#16845f] bg-[#edf7f2] text-[#16845f]" : "border-[#dfe8e3] bg-white text-[#18312b] hover:border-[#16845f]/60"}`}
+                      >
+                        <Icon className="mb-2 h-5 w-5" />
+                        {option.label}
+                        <span className={`mt-2 h-4 w-4 rounded border ${active ? "border-[#16845f] bg-[#16845f]" : "border-[#cbd7d1] bg-white"}`} />
+                      </button>
+                    );
+                  })}
+                </div>
+              </section>
+
+              <div className="my-5 h-px bg-[#edf2ef]" />
+
+              <section>
+                <h3 className="mb-3 text-sm font-semibold text-[#18312b]">Services</h3>
+                <div className="grid gap-2 md:grid-cols-2">
+                  {providerOptions.services.slice(0, 12).map((option) => {
+                    const active = advancedServices.includes(option.label);
+                    return (
+                      <button
+                        key={option.label}
+                        type="button"
+                        onClick={() => toggleAdvancedValue(option.label, advancedServices, setAdvancedServices)}
+                        className={`flex h-12 items-center justify-between rounded-md border px-3 text-left text-xs transition ${active ? "border-[#16845f] bg-[#edf7f2]" : "border-[#dfe8e3] bg-white hover:border-[#16845f]/60"}`}
+                      >
+                        <span className="flex min-w-0 items-center gap-2">
+                          <span className={`h-4 w-4 shrink-0 rounded border ${active ? "border-[#16845f] bg-[#16845f]" : "border-[#cbd7d1] bg-white"}`} />
+                          <span className="truncate text-[#18312b]">{option.label}</span>
+                        </span>
+                        <span className="ml-2 shrink-0 text-[11px] text-[#557068]">({option.count})</span>
+                      </button>
+                    );
+                  })}
+                </div>
+              </section>
+
+              <div className="my-5 h-px bg-[#edf2ef]" />
+
+              <section>
+                <h3 className="mb-3 text-sm font-semibold text-[#18312b]">Specialties</h3>
+                <div className="flex flex-wrap gap-2">
+                  {providerOptions.specialties.slice(0, 18).map((option) => {
+                    const active = advancedSpecialties.includes(option.label);
+                    return (
+                      <button
+                        key={option.label}
+                        type="button"
+                        onClick={() => toggleAdvancedValue(option.label, advancedSpecialties, setAdvancedSpecialties)}
+                        className={`rounded-full border px-3 py-2 text-xs transition ${active ? "border-[#16845f] bg-[#16845f] text-white" : "border-[#dfe8e3] bg-white text-[#18312b] hover:border-[#16845f]"}`}
+                      >
+                        {option.label} <span className={active ? "text-white/80" : "text-[#557068]"}>({option.count})</span>
+                      </button>
+                    );
+                  })}
+                </div>
+              </section>
+
+              <div className="my-5 h-px bg-[#edf2ef]" />
+
+              {providerOptions.identities.length > 0 && (
+                <>
+                  <section>
+                    <h3 className="mb-3 text-sm font-semibold text-[#18312b]">Identity</h3>
+                    <div className="flex flex-wrap gap-2">
+                      {providerOptions.identities.slice(0, 14).map((option) => {
+                        const active = advancedIdentities.includes(option.label);
+                        return (
+                          <button
+                            key={option.label}
+                            type="button"
+                            onClick={() => toggleAdvancedValue(option.label, advancedIdentities, setAdvancedIdentities)}
+                            className={`rounded-full border px-3 py-2 text-xs transition ${active ? "border-[#16845f] bg-[#16845f] text-white" : "border-[#dfe8e3] bg-white text-[#18312b] hover:border-[#16845f]"}`}
+                          >
+                            {option.label} <span className={active ? "text-white/80" : "text-[#557068]"}>({option.count})</span>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </section>
+                  <div className="my-5 h-px bg-[#edf2ef]" />
+                </>
+              )}
+
+              {providerOptions.worksWith.length > 0 && (
+                <>
+                  <section>
+                    <h3 className="mb-3 text-sm font-semibold text-[#18312b]">Works with</h3>
+                    <div className="flex flex-wrap gap-2">
+                      {providerOptions.worksWith.slice(0, 14).map((option) => {
+                        const active = advancedWorksWith.includes(option.label);
+                        return (
+                          <button
+                            key={option.label}
+                            type="button"
+                            onClick={() => toggleAdvancedValue(option.label, advancedWorksWith, setAdvancedWorksWith)}
+                            className={`rounded-full border px-3 py-2 text-xs transition ${active ? "border-[#16845f] bg-[#16845f] text-white" : "border-[#dfe8e3] bg-white text-[#18312b] hover:border-[#16845f]"}`}
+                          >
+                            {option.label} <span className={active ? "text-white/80" : "text-[#557068]"}>({option.count})</span>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </section>
+                  <div className="my-5 h-px bg-[#edf2ef]" />
+                </>
+              )}
+
+              <section>
+                <h3 className="mb-3 text-sm font-semibold text-[#18312b]">Language</h3>
+                {providerOptions.languages.length ? (
+                  <select
+                    value={advancedLanguages[0] || ""}
+                    onChange={(event) => setAdvancedLanguages(event.target.value ? [event.target.value] : [])}
+                    className="h-12 w-full rounded-md border border-[#dfe8e3] bg-white px-3 text-sm text-[#18312b] outline-none focus:border-[#16845f]"
+                  >
+                    <option value="">Select preferred language</option>
+                    {providerOptions.languages.map((option) => (
+                      <option key={option.label} value={option.label}>{option.label} ({option.count})</option>
+                    ))}
+                  </select>
+                ) : (
+                  <p className="text-xs text-[#71877f]">No language data has been added to provider profiles.</p>
+                )}
+              </section>
+            </div>
+
+            <div className="flex shrink-0 gap-3 border-t border-[#e5ece8] bg-white px-6 py-4">
+              <button
+                type="button"
+                onClick={resetAdvancedSearch}
+                className="flex h-12 flex-1 items-center justify-center gap-2 rounded-md border border-[#dfe8e3] text-sm font-semibold text-[#18312b] hover:bg-[#f4faf7]"
+              >
+                <RotateCcw className="h-4 w-4" /> Reset
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setServiceModeFilter(advancedMeeting);
+                  setShowAdvancedSearch(false);
+                }}
+                className="flex h-12 flex-1 items-center justify-center gap-2 rounded-md bg-[#16845f] text-sm font-semibold text-white hover:bg-[#116d4e]"
+              >
+                <Search className="h-4 w-4" /> Apply filters ({filteredProviders.length})
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
 
       <Footer />
     </div>
