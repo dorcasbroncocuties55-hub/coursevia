@@ -687,19 +687,14 @@ const ProviderDirectoryPage = ({ role }: Props) => {
         {/* ── RESULTS PAGE ── */}
         {isResultsPage ? (
           <div>
-            <button
-              onClick={() => navigate(roleCopy.routeBase)}
-              className="mb-4 inline-flex items-center gap-1.5 text-xs font-medium text-muted-foreground hover:text-primary transition"
-            >
-              ← Back to {pluralWord}
-            </button>
-
             {/* Heading + filters */}
-            <div className="mb-6">
+            <div className="mb-5">
               <div className="mb-4 flex flex-wrap items-end justify-between gap-3">
                 <div>
-                  <h2 className="text-[24px] font-bold leading-tight text-[#18312b] md:text-[26px]">{headingPrimary}</h2>
-                  <p className="mt-1 text-xs text-muted-foreground">
+                  <h2 className="text-[18px] font-bold leading-tight text-[#18312b] md:text-[20px]">
+                    {pageCountry ? `${pluralWord} and practices` : headingPrimary}
+                  </h2>
+                  <p className="mt-1 text-[11px] text-muted-foreground">
                     {loading ? "Loading..." : (
                       <><span className="font-semibold text-primary">{filteredProviders.length}</span> {filteredProviders.length === 1 ? "result" : "results"} found</>
                     )}
@@ -710,7 +705,7 @@ const ProviderDirectoryPage = ({ role }: Props) => {
                     <button
                       key={m}
                       onClick={() => setServiceModeFilter(m)}
-                      className={`rounded-full px-3 py-1.5 text-xs font-semibold transition border ${
+                      className={`rounded-md px-3 py-1.5 text-xs font-semibold transition border ${
                         serviceModeFilter === m
                           ? "bg-primary text-white border-primary"
                           : "bg-background text-foreground border-border hover:border-primary"
@@ -730,7 +725,7 @@ const ProviderDirectoryPage = ({ role }: Props) => {
                       setAdvancedWorksWith(appliedWorksWith);
                       setShowAdvancedSearch(true);
                     }}
-                    className="rounded-full border border-border bg-background px-3 py-1.5 text-xs font-semibold text-foreground transition hover:border-primary"
+                    className="rounded-md border border-border bg-background px-3 py-1.5 text-xs font-semibold text-foreground transition hover:border-primary"
                   >
                     Advanced search
                   </button>
@@ -797,9 +792,9 @@ const ProviderDirectoryPage = ({ role }: Props) => {
                       key={pId}
                       className="overflow-hidden rounded-lg border border-[#dfe8e3] bg-white shadow-[0_1px_2px_rgba(24,49,43,0.04)]"
                     >
-                      <div className="grid min-h-[158px] md:grid-cols-[168px_minmax(0,1fr)_150px]">
+                      <div className="grid min-h-[138px] md:grid-cols-[118px_minmax(0,1fr)_150px]">
                         <div className="hidden items-start justify-center p-3 md:flex">
-                          <div className="h-[132px] w-[132px] overflow-hidden rounded-md border border-[#edf2ef] bg-[#f7faf8]">
+                          <div className="h-[96px] w-[96px] overflow-hidden rounded-md border border-[#edf2ef] bg-[#f7faf8]">
                             {provider.avatar_url ? (
                               <img src={provider.avatar_url} alt={name} className="h-full w-full object-cover" />
                             ) : (
@@ -810,7 +805,7 @@ const ProviderDirectoryPage = ({ role }: Props) => {
                           </div>
                         </div>
 
-                        <div className="min-w-0 px-5 py-4 md:px-0 md:py-5">
+                        <div className="min-w-0 px-5 py-3 md:px-0 md:py-4">
                           <div className="flex items-center gap-1.5">
                             <h3 className="truncate text-[20px] font-bold leading-tight text-[#18312b]">{name}</h3>
                             {verified && <ShieldCheck className="h-5 w-5 shrink-0 text-[#16845f]" />}
@@ -819,7 +814,7 @@ const ProviderDirectoryPage = ({ role }: Props) => {
                             {provider.headline || roleCopy.defaultHeadline}
                           </p>
 
-                          <div className="mt-4 grid gap-2 md:grid-cols-[minmax(0,1fr)_190px]">
+                          <div className="mt-2.5 grid gap-2 md:grid-cols-[minmax(0,1fr)_190px]">
                             <div className="space-y-1.5">
                               {specialties.slice(0, 3).map((specialty, index) => (
                                 <p key={specialty} className="flex items-start gap-2 text-[12px] leading-4 text-[#18312b]">
@@ -851,7 +846,7 @@ const ProviderDirectoryPage = ({ role }: Props) => {
                           </div>
                         </div>
 
-                        <div className="flex items-start justify-center gap-2 border-t border-[#edf2ef] px-5 py-4 md:flex-col md:border-l md:border-t-0 md:px-4 md:py-5">
+                        <div className="flex items-start justify-center gap-2 border-t border-[#edf2ef] px-5 py-3 md:flex-col md:border-l md:border-t-0 md:px-4 md:py-4">
                           <button
                             type="button"
                             onClick={() => navigate(`${roleCopy.profileRouteBase}/${pId}`)}
@@ -872,7 +867,7 @@ const ProviderDirectoryPage = ({ role }: Props) => {
                         </div>
                       </div>
 
-                      <div className="border-t border-[#edf2ef] px-5 py-3 md:ml-[168px] md:px-0 md:pr-5">
+                      <div className="border-t border-[#edf2ef] px-5 py-2 md:ml-[118px] md:px-0 md:pr-5">
                         <p className="line-clamp-2 text-[12px] leading-[20px] text-[#18312b]">{biography}</p>
                         <button
                           type="button"
