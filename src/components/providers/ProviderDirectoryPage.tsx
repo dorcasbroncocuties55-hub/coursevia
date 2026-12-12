@@ -127,6 +127,7 @@ const ProviderDirectoryPage = ({ role }: Props) => {
   const [advancedLanguages, setAdvancedLanguages] = useState<string[]>([]);
   const [advancedIdentities, setAdvancedIdentities] = useState<string[]>([]);
   const [advancedWorksWith, setAdvancedWorksWith] = useState<string[]>([]);
+  const [locationDetectionHandled, setLocationDetectionHandled] = useState(false);
   const [appliedMeeting, setAppliedMeeting] = useState<"all" | "online" | "in_person">("all");
   const [appliedServices, setAppliedServices] = useState<string[]>([]);
   const [appliedSpecialties, setAppliedSpecialties] = useState<string[]>([]);
@@ -158,8 +159,9 @@ const ProviderDirectoryPage = ({ role }: Props) => {
   }, [showAdvancedSearch]);
 
   useEffect(() => {
-    if (searchMode !== "location" || searchInput || pageCountry || pageCity || querySearch) return;
+    if (locationDetectionHandled || searchMode !== "location" || searchInput || pageCountry || pageCity || querySearch) return;
 
+    setLocationDetectionHandled(true);
     let cancelled = false;
     detectLocation().then((result) => {
       if (cancelled) return;
@@ -173,7 +175,7 @@ const ProviderDirectoryPage = ({ role }: Props) => {
     });
 
     return () => { cancelled = true; };
-  }, [searchMode, searchInput, pageCountry, pageCity, querySearch]);
+  }, [locationDetectionHandled, searchMode, searchInput, pageCountry, pageCity, querySearch]);
 
   const countryScopedProviders = useMemo(() =>
     pageCountry ? filterProviders(providers, { selectedCountry: pageCountry }) : providers,
@@ -446,6 +448,7 @@ const ProviderDirectoryPage = ({ role }: Props) => {
                             type="button"
                             onClick={() => {
                               setSearchMode(mode);
+                              setLocationDetectionHandled(true);
                               setSearchInput("");
                               setShowSuggestions(mode === "location");
                               setShowModeMenu(false);
@@ -464,6 +467,7 @@ const ProviderDirectoryPage = ({ role }: Props) => {
                       type="text"
                       value={searchInput}
                       onChange={(e) => {
+                        setLocationDetectionHandled(true);
                         setSearchInput(e.target.value);
                         setShowSuggestions(true);
                       }}
@@ -900,7 +904,7 @@ const ProviderDirectoryPage = ({ role }: Props) => {
           /* ── HOME PAGE ── */
           <>
             {/* Country directory */}
-            <section className="overflow-hidden bg-[#17558f]">
+            <section className="relative left-1/2 right-1/2 -ml-[50vw] -mr-[50vw] w-screen overflow-hidden bg-[#17558f]">
               <div className="mx-auto max-w-[1180px] px-6 py-10 md:px-10 md:py-11">
                 <h2 className="mx-auto max-w-[520px] text-center text-[28px] font-light leading-tight text-white md:text-[31px]">
                   Find nearby <span className="font-bold">psychologists</span>
