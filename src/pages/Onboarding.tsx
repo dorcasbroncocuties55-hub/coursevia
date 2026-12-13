@@ -982,6 +982,15 @@ const Onboarding = () => {
 
   const uploadAvatar = async (userId: string, retryCount = 0) => {
     if (!avatarFile) return null;
+    if (!session?.access_token) {
+      throw new Error("Your login session expired. Please sign in again.");
+    }
+
+    const supabaseUrl = import.meta.env.VITE_SUPABASE_URL;
+    const publishableKey = import.meta.env.VITE_SUPABASE_ANON_KEY;
+    if (!supabaseUrl || !publishableKey) {
+      throw new Error("Supabase project configuration is missing.");
+    }
 
     const extension = avatarFile.name.split(".").pop() || "jpg";
     const safeExtension = extension.toLowerCase();
@@ -989,22 +998,37 @@ const Onboarding = () => {
       .toString(36)
       .slice(2)}.${safeExtension}`;
     const filePath = `${userId}/${fileName}`;
+    const encodedFilePath = filePath.split("/").map(encodeURIComponent).join("/");
 
     try {
-      const { error } = await supabase.storage
-        .from("avatars")
-        .upload(filePath, avatarFile, {
-          cacheControl: "3600",
-          upsert: true,
-        });
+      const uploadUrl = new URL(
+        `/storage/v1/object/avatars/${encodedFilePath}`,
+        supabaseUrl
+      );
+      const uploadResponse = await fetch(uploadUrl, {
+        method: "POST",
+        headers: {
+          apikey: publishableKey,
+          Authorization: `Bearer ${session.access_token}`,
+          "Content-Type": avatarFile.type || "application/octet-stream",
+          "cache-control": "max-age=3600",
+          "x-upsert": "true",
+        },
+        body: avatarFile,
+      });
 
-      if (error) throw error;
+      if (!uploadResponse.ok) {
+        const responseBody = await uploadResponse.text();
+        throw new Error(
+          `Avatar upload failed (${uploadResponse.status}): ${responseBody || uploadResponse.statusText}`
+        );
+      }
 
-      const { data: publicUrlData } = supabase.storage
-        .from("avatars")
-        .getPublicUrl(filePath);
-
-      return publicUrlData.publicUrl;
+      const publicUrl = new URL(
+        `/storage/v1/object/public/avatars/${encodedFilePath}`,
+        supabaseUrl
+      );
+      return publicUrl.toString();
     } catch (error) {
       // Retry up to 3 times with exponential backoff
       if (retryCount < 3) {
@@ -1152,36 +1176,14 @@ const Onboarding = () => {
       if (avatarFile) {
         setSaveProgress("Uploading required profile photo...");
         console.log("☁️ Uploading required profile photo...");
-        let avatarUploadTimer: number | undefined;
-        const avatarUploadPromise = uploadAvatar(authUser.id).then(
-          (url) => ({ status: "uploaded" as const, url }),
-          (error: unknown) => ({ status: "error" as const, error })
-        );
-        const avatarUploadOutcome = await Promise.race([
-          avatarUploadPromise,
-          new Promise<{ status: "pending" }>((resolve) => {
-            avatarUploadTimer = window.setTimeout(
-              () => resolve({ status: "pending" }),
-              20000
-            );
-          }),
-        ]);
-        if (avatarUploadTimer !== undefined) {
+        const avatarUploadTimer = window.setTimeout(() => {
+          console.warn("⏳ Avatar upload is taking over 20 seconds; still waiting for Supabase Storage.");
+        }, 20000);
+        try {
+          avatarUrl = await uploadAvatar(authUser.id);
+        } finally {
           window.clearTimeout(avatarUploadTimer);
         }
-
-        if (avatarUploadOutcome.status === "error") {
-          throw new Error(
-            `Required profile photo upload failed: ${avatarUploadOutcome.error instanceof Error ? avatarUploadOutcome.error.message : String(avatarUploadOutcome.error)}`
-          );
-        }
-        if (avatarUploadOutcome.status === "pending") {
-          throw new Error(
-            "The required profile photo upload is still pending. Onboarding was not completed; please retry when your connection is stable."
-          );
-        }
-
-        avatarUrl = avatarUploadOutcome.url;
       }
       if (!avatarUrl) {
         throw new Error("Please upload your required profile photo before finishing onboarding.");
