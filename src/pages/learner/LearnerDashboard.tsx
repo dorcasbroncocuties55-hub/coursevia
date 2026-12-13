@@ -223,10 +223,15 @@ function useUpcomingSessions(userId: string | undefined) {
 // ── Main Component ────────────────────────────────────────────────────────────
 export default function LearnerDashboard() {
   const { user, profile } = useAuth();
-  const { data: stats, loading: loadingStats, error: statsError } = useDashboardStats(user?.id);
-  const { data: inProgressCourses, loading: loadingCourses, error: coursesError } = useInProgressCourses(user?.id);
-  const { data: upcomingSessions, loading: loadingSessions, error: sessionsError } = useUpcomingSessions(user?.id);
+  const { data: stats, loading: loadingStats, error: statsError, refetch: refetchStats } = useDashboardStats(user?.id);
+  const { data: inProgressCourses, loading: loadingCourses, error: coursesError, refetch: refetchCourses } = useInProgressCourses(user?.id);
+  const { data: upcomingSessions, loading: loadingSessions, error: sessionsError, refetch: refetchSessions } = useUpcomingSessions(user?.id);
   const dashboardError = statsError || coursesError || sessionsError;
+  const retryDashboard = () => {
+    refetchStats();
+    refetchCourses();
+    refetchSessions();
+  };
 
   const firstName = profile?.full_name?.split(" ")[0] || "Learner";
 
@@ -234,8 +239,11 @@ export default function LearnerDashboard() {
     <div style={{ minHeight: "100vh", background: "#FAFAFA", padding: "32px 24px" }}>
       <div style={{ maxWidth: 1200, margin: "0 auto" }}>
         {dashboardError && (
-          <div role="alert" style={{ marginBottom: 20, padding: 14, border: "1px solid #FCA5A5", borderRadius: 8, background: "#FEF2F2", color: "#991B1B", fontSize: 14 }}>
+          <div role="alert" style={{ marginBottom: 20, padding: 14, border: "1px solid #FCA5A5", borderRadius: 8, background: "#FEF2F2", color: "#991B1B", fontSize: 14, display: "flex", justifyContent: "space-between", alignItems: "center", gap: 12 }}>
             Some dashboard details could not load: {dashboardError}
+            <button type="button" onClick={retryDashboard} style={{ border: "1px solid #991B1B", borderRadius: 6, background: "#fff", color: "#991B1B", padding: "6px 10px", cursor: "pointer", flexShrink: 0 }}>
+              Retry
+            </button>
           </div>
         )}
         {/* ── Header ── */}

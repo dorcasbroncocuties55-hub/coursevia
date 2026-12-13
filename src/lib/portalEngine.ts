@@ -26,12 +26,27 @@ export function useAsync<T>(fn: () => Promise<T | null>, deps: any[]): AsyncStat
 
   useEffect(() => {
     let cancelled = false;
+    let timeoutId: ReturnType<typeof setTimeout>;
     setLoading(true);
-    fn()
+    const request = Promise.resolve().then(fn);
+    const timeout = new Promise<never>((_, reject) => {
+      timeoutId = setTimeout(
+        () => reject(new Error("Dashboard data request timed out after 15 seconds.")),
+        15000
+      );
+    });
+
+    Promise.race([request, timeout])
       .then(d => { if (!cancelled) { setData(d); setError(null); } })
       .catch(e => { if (!cancelled) { setError(e?.message || "Unknown error"); } })
-      .finally(() => { if (!cancelled) setLoading(false); });
-    return () => { cancelled = true; };
+      .finally(() => {
+        clearTimeout(timeoutId);
+        if (!cancelled) setLoading(false);
+      });
+    return () => {
+      cancelled = true;
+      clearTimeout(timeoutId);
+    };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [...deps, tick]);
 
