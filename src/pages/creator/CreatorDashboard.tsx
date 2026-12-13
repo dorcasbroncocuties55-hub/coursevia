@@ -62,6 +62,10 @@ export default function CreatorDashboard() {
         timeoutPromise
       ]) as any;
 
+      const failedRequest = [dashboardData, enrollmentData, coursesData]
+        .find(result => result.error);
+      if (failedRequest) throw failedRequest.error;
+
       console.log('📊 Dashboard data:', dashboardData);
       console.log('👥 Enrollment data:', enrollmentData);
       console.log('📚 Courses data:', coursesData);

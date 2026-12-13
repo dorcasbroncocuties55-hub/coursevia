@@ -57,10 +57,11 @@ const DAYS = ["Mon", "Tue", "Wed", "Thu", "Fri"];
 
 export default function TherapistDashboard() {
   const { user, profile } = useAuth();
-  const { data: todayBookings, loading: loadingToday } = useTodayBookings(user?.id);
-  const { data: allBookings } = useProviderBookings(user?.id);
-  const { data: wallet } = useWallet(user?.id);
-  const { data: convs } = useConversations(user?.id);
+  const { data: todayBookings, loading: loadingToday, error: todayError } = useTodayBookings(user?.id, "therapist");
+  const { data: allBookings, error: bookingsError } = useProviderBookings(user?.id, "therapist");
+  const { data: wallet, error: walletError } = useWallet(user?.id);
+  const { data: convs, error: conversationsError } = useConversations(user?.id);
+  const dashboardError = todayError || bookingsError || walletError || conversationsError;
 
   const firstName = profile?.full_name?.split(" ")[0] || "Doctor";
   const unreadCount = (convs || []).filter(c => (c.unread_count ?? 0) > 0).length;
@@ -82,6 +83,7 @@ export default function TherapistDashboard() {
 
   return (
     <TherapistLayout>
+      {dashboardError && <p role="alert" style={{ color: "#991B1B", background: "#FEF2F2", padding: 12, borderRadius: 8, marginBottom: 16 }}>Some dashboard details could not load: {dashboardError}</p>}
       {/* ── Header ── */}
       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", marginBottom: 28, flexWrap: "wrap", gap: 12 }}>
         <div>

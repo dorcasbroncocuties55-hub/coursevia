@@ -81,12 +81,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const syncingRef = useRef(false);
   const lastSyncedUserIdRef = useRef<string | null>(null);
   const initialSessionHandledRef = useRef(false);
+  const completedOnboardingProfilesRef = useRef(new Map<string, Profile>());
 
   const clearAuthState = () => {
     setSession(null);
     setUser(null);
     setProfile(null);
     setRoles([]);
+    completedOnboardingProfilesRef.current.clear();
     lastSyncedUserIdRef.current = null;
   };
 
@@ -119,11 +121,24 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       }
 
       logSupabaseError("fetchProfile error:", error);
+      const locallyCompletedProfile = completedOnboardingProfilesRef.current.get(userId);
+      if (locallyCompletedProfile) {
+        setProfile(locallyCompletedProfile);
+        return locallyCompletedProfile;
+      }
       setProfile(null);
       return null;
     }
 
-    const nextProfile = (data as Profile | null) ?? null;
+    const fetchedProfile = (data as Profile | null) ?? null;
+    const locallyCompletedProfile = completedOnboardingProfilesRef.current.get(userId);
+    const nextProfile = locallyCompletedProfile
+      ? {
+          ...(fetchedProfile ?? {}),
+          ...locallyCompletedProfile,
+          onboarding_completed: true,
+        }
+      : fetchedProfile;
     setProfile(nextProfile);
     return nextProfile;
   };
@@ -420,9 +435,18 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       "user_id" | "full_name" | "avatar_url" | "onboarding_completed" | "email" | "role"
     >
   ) => {
+    const nextCompletedProfile: Profile = {
+      ...(profile ?? {}),
+      ...completedProfile,
+      onboarding_completed: true,
+    };
+    completedOnboardingProfilesRef.current.set(
+      nextCompletedProfile.user_id,
+      nextCompletedProfile
+    );
     setProfile((currentProfile) => ({
       ...(currentProfile ?? {}),
-      ...completedProfile,
+      ...nextCompletedProfile,
     }));
 
     if (completedProfile.role) {

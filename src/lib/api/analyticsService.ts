@@ -36,10 +36,11 @@ export async function getCreatorDashboardStats(
     if (!user) throw new Error("User not authenticated");
 
     // Simple queries only - get courses first
-    const { data: courseStats } = await supabase
+    const { data: courseStats, error: courseStatsError } = await supabase
       .from('courses')
       .select('id, status, average_rating')
       .eq('creator_id', user.id);
+    if (courseStatsError) throw courseStatsError;
 
     if (!courseStats || courseStats.length === 0) {
       return {
@@ -67,10 +68,11 @@ export async function getCreatorDashboardStats(
       : 0;
 
     // Get enrollments - this is the main query
-    const { data: enrollments } = await supabase
+    const { data: enrollments, error: enrollmentError } = await supabase
       .from('course_enrollments')
       .select('student_id, status, amount_paid, enrolled_at')
       .in('course_id', courseIds);
+    if (enrollmentError) throw enrollmentError;
 
     const uniqueStudents = new Set(enrollments?.map(e => e.student_id) || []).size;
     const activeStudents = enrollments?.filter(e => e.status === 'active').length || 0;

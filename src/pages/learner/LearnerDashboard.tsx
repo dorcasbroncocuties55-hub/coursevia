@@ -75,30 +75,33 @@ function useDashboardStats(userId: string | undefined) {
     if (!userId) return { totalEnrolled: 0, completedCourses: 0, upcomingSessions: 0, totalSpent: 0 };
 
     // Get enrolled courses
-    const { data: enrollments } = await supabase
+    const { data: enrollments, error: enrollmentError } = await supabase
       .from("course_enrollments")
       .select("id, status")
-      .eq("user_id", userId);
+      .eq("student_id", userId);
+    if (enrollmentError) throw enrollmentError;
 
     const totalEnrolled = enrollments?.length || 0;
     const completedCourses = enrollments?.filter(e => e.status === "completed").length || 0;
 
     // Get upcoming sessions
-    const { data: bookings } = await supabase
+    const { data: bookings, error: bookingError } = await supabase
       .from("bookings")
       .select("id")
       .eq("learner_id", userId)
       .gte("scheduled_at", new Date().toISOString())
       .eq("status", "confirmed");
+    if (bookingError) throw bookingError;
 
     const upcomingSessions = bookings?.length || 0;
 
     // Get total spent
-    const { data: payments } = await supabase
+    const { data: payments, error: paymentError } = await supabase
       .from("payments")
       .select("amount")
       .eq("user_id", userId)
       .eq("status", "completed");
+    if (paymentError) throw paymentError;
 
     const totalSpent = payments?.reduce((sum, p) => sum + (p.amount || 0), 0) || 0;
 
@@ -119,7 +122,7 @@ function useInProgressCourses(userId: string | undefined) {
   return useAsync<InProgressCourse[]>(async () => {
     if (!userId) return [];
 
-    const { data: enrollments } = await supabase
+    const { data: enrollments, error: enrollmentError } = await supabase
       .from("course_enrollments")
       .select(`
         id,
@@ -128,12 +131,13 @@ function useInProgressCourses(userId: string | undefined) {
           id,
           title,
           thumbnail_url,
-          lessons:course_lessons (id)
+          lessons (id)
         )
       `)
-      .eq("user_id", userId)
+      .eq("student_id", userId)
       .eq("status", "active")
       .limit(3);
+    if (enrollmentError) throw enrollmentError;
 
     if (!enrollments) return [];
 
@@ -143,12 +147,13 @@ function useInProgressCourses(userId: string | undefined) {
         const totalLessons = course.lessons?.length || 0;
 
         // Get completed lessons
-        const { data: progress } = await supabase
+        const { data: progress, error: progressError } = await supabase
           .from("lesson_progress")
           .select("id")
-          .eq("user_id", userId)
-          .eq("course_id", course.id)
+          .eq("student_id", userId)
+          .eq("enrollment_id", enrollment.id)
           .eq("status", "completed");
+        if (progressError) throw progressError;
 
         const completedLessons = progress?.length || 0;
         const progressPercent = totalLessons > 0 ? Math.round((completedLessons / totalLessons) * 100) : 0;
@@ -182,7 +187,7 @@ function useUpcomingSessions(userId: string | undefined) {
   return useAsync<UpcomingSession[]>(async () => {
     if (!userId) return [];
 
-    const { data: bookings } = await supabase
+    const { data: bookings, error: bookingError } = await supabase
       .from("bookings")
       .select(`
         id,
@@ -199,6 +204,7 @@ function useUpcomingSessions(userId: string | undefined) {
       .eq("status", "confirmed")
       .order("scheduled_at", { ascending: true })
       .limit(3);
+    if (bookingError) throw bookingError;
 
     if (!bookings) return [];
 
@@ -217,15 +223,21 @@ function useUpcomingSessions(userId: string | undefined) {
 // ── Main Component ────────────────────────────────────────────────────────────
 export default function LearnerDashboard() {
   const { user, profile } = useAuth();
-  const { data: stats, loading: loadingStats } = useDashboardStats(user?.id);
-  const { data: inProgressCourses, loading: loadingCourses } = useInProgressCourses(user?.id);
-  const { data: upcomingSessions, loading: loadingSessions } = useUpcomingSessions(user?.id);
+  const { data: stats, loading: loadingStats, error: statsError } = useDashboardStats(user?.id);
+  const { data: inProgressCourses, loading: loadingCourses, error: coursesError } = useInProgressCourses(user?.id);
+  const { data: upcomingSessions, loading: loadingSessions, error: sessionsError } = useUpcomingSessions(user?.id);
+  const dashboardError = statsError || coursesError || sessionsError;
 
   const firstName = profile?.full_name?.split(" ")[0] || "Learner";
 
   return (
     <div style={{ minHeight: "100vh", background: "#FAFAFA", padding: "32px 24px" }}>
       <div style={{ maxWidth: 1200, margin: "0 auto" }}>
+        {dashboardError && (
+          <div role="alert" style={{ marginBottom: 20, padding: 14, border: "1px solid #FCA5A5", borderRadius: 8, background: "#FEF2F2", color: "#991B1B", fontSize: 14 }}>
+            Some dashboard details could not load: {dashboardError}
+          </div>
+        )}
         {/* ── Header ── */}
         <div style={{ marginBottom: 32 }}>
           <h1 style={{ fontFamily: "Inter,sans-serif", fontWeight: 700, fontSize: 28, color: D, margin: 0 }}>

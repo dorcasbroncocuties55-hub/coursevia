@@ -127,44 +127,76 @@ export function useWallet(userId: string | undefined): AsyncState<Wallet> {
 
 // ── useBookings (provider side) ───────────────────────────────────────────────
 // For therapist/coach: coach_id = their user_id
-export function useProviderBookings(providerId: string | undefined): AsyncState<Booking[]> {
+type ProviderRole = "coach" | "therapist";
+
+async function loadProviderBookings(
+  providerId: string | undefined,
+  providerRole: ProviderRole,
+  start?: string,
+  end?: string
+): Promise<Booking[]> {
+  if (!providerId) return [];
+
+  let providerRecordId = providerId;
+  if (providerRole === "therapist") {
+    const { data: therapistProfile, error: therapistProfileError } = await supabase
+      .from("therapist_profiles")
+      .select("id")
+      .eq("user_id", providerId)
+      .maybeSingle();
+    if (therapistProfileError) throw therapistProfileError;
+    if (!therapistProfile) return [];
+    providerRecordId = therapistProfile.id;
+  }
+
+  const serviceJoin = providerRole === "therapist"
+    ? "service:therapist_services(service_name, price)"
+    : "service:coach_services(title, price)";
+  let query: any = supabase
+    .from("bookings")
+    .select(`*, learner:profiles!bookings_learner_id_fkey(full_name, avatar_url, email), ${serviceJoin}`)
+    .eq(providerRole === "therapist" ? "therapist_id" as never : "coach_id", providerRecordId);
+
+  if (start) query = query.gte("scheduled_at", start);
+  if (end) query = query.lte("scheduled_at", end);
+
+  const { data, error } = await query.order("scheduled_at", { ascending: true });
+  if (error) throw error;
+
+  return ((data || []) as any[]).map((booking) => ({
+    ...booking,
+    duration_minutes: booking.duration_minutes ?? booking.duration,
+    meeting_url: booking.meeting_url ?? booking.meeting_link ?? null,
+    service: booking.service
+      ? {
+          ...booking.service,
+          title: booking.service.title ?? booking.service.service_name ?? "Session",
+        }
+      : null,
+  })) as Booking[];
+}
+
+export function useProviderBookings(
+  providerId: string | undefined,
+  providerRole: ProviderRole = "coach"
+): AsyncState<Booking[]> {
   return useAsync<Booking[]>(async () => {
-    if (!providerId) return [];
-    const { data, error } = await supabase
-      .from("bookings")
-      .select(`
-        *,
-        learner:profiles!bookings_learner_id_fkey(full_name, avatar_url, email),
-        service:coach_services(title, price)
-      `)
-      .eq("coach_id", providerId)
-      .order("scheduled_at", { ascending: true });
-    if (error) throw error;
-    return (data || []) as unknown as Booking[];
-  }, [providerId]);
+    return loadProviderBookings(providerId, providerRole);
+  }, [providerId, providerRole]);
 }
 
 // ── useTodayBookings ──────────────────────────────────────────────────────────
-export function useTodayBookings(providerId: string | undefined): AsyncState<Booking[]> {
+export function useTodayBookings(
+  providerId: string | undefined,
+  providerRole: ProviderRole = "coach"
+): AsyncState<Booking[]> {
   return useAsync<Booking[]>(async () => {
     if (!providerId) return [];
     const today = new Date();
     const start = new Date(today.setHours(0, 0, 0, 0)).toISOString();
     const end = new Date(today.setHours(23, 59, 59, 999)).toISOString();
-    const { data, error } = await supabase
-      .from("bookings")
-      .select(`
-        *,
-        learner:profiles!bookings_learner_id_fkey(full_name, avatar_url, email),
-        service:coach_services(title, price)
-      `)
-      .eq("coach_id", providerId)
-      .gte("scheduled_at", start)
-      .lte("scheduled_at", end)
-      .order("scheduled_at", { ascending: true });
-    if (error) throw error;
-    return (data || []) as unknown as Booking[];
-  }, [providerId]);
+    return loadProviderBookings(providerId, providerRole, start, end);
+  }, [providerId, providerRole]);
 }
 
 // ── useConversations ──────────────────────────────────────────────────────────
@@ -173,8 +205,8 @@ export function useConversations(userId: string | undefined): AsyncState<Convers
     if (!userId) return [];
     const { data, error } = await supabase
       .from("messages")
-      .select("conversation_id, sender_id, content, created_at")
-      .or(`sender_id.eq.${userId}`)
+      .select("conversation_id, sender_id, receiver_id, content, created_at")
+      .or(`sender_id.eq.${userId},receiver_id.eq.${userId}`)
       .order("created_at", { ascending: false });
     if (error) throw error;
     // Group by conversation_id — deduplicate

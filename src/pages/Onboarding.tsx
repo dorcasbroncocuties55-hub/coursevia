@@ -518,8 +518,6 @@ const withTimeout = async <T,>(
   ]);
 };
 
-const getDashboardRoute = (role: RoleOption) => roleToDashboardPath(role);
-
 const Onboarding = () => {
   const navigate = useNavigate();
   const { user, session, profile, completeOnboarding, loading: authLoading } = useAuth();
@@ -1465,10 +1463,7 @@ const Onboarding = () => {
       setSaveProgress("Redirecting to dashboard...");
       console.log("🎉 All saves completed successfully!");
 
-      toast.success("Welcome to Coursevia!");
-
-      // Set flag for welcome banner
-      sessionStorage.setItem('just_onboarded', 'true');
+      sessionStorage.setItem("onboarding_welcome_pending", "true");
 
       // Clear loading state
       setLoading(false);
@@ -1476,14 +1471,8 @@ const Onboarding = () => {
 
       console.log("🔄 About to redirect...");
 
-      // Redirect to dashboard
-      const dashboardRoute = getDashboardRoute(finalRole);
-      console.log("🎯 Dashboard route:", dashboardRoute);
-
-      setTimeout(() => {
-        console.log("🚀 Executing redirect...");
-        navigate(dashboardRoute, { replace: true });
-      }, 1000);
+      console.log("🎯 Navigating to the welcome page");
+      navigate("/welcome", { replace: true });
 
     } catch (error: any) {
       console.error("💥 Onboarding completion failed:", error);

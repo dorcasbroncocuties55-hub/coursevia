@@ -17,6 +17,7 @@ import {
 import { supabase } from '@/integrations/supabase/client';
 import { useNavigate } from 'react-router-dom';
 import { toast } from 'sonner';
+import { roleToDashboardPath } from '@/lib/authRoles';
 
 const roleConfig = {
   learner: {
@@ -117,10 +118,12 @@ const WelcomePage = () => {
         setUserProfile(profile);
         setUserRole(profile.role);
         
-        // If onboarding is already completed, redirect to appropriate page
-        if (profile.onboarding_completed) {
-          const config = roleConfig[profile.role as keyof typeof roleConfig];
-          navigate(config?.redirectTo || '/dashboard');
+        const welcomePending =
+          sessionStorage.getItem('onboarding_welcome_pending') === 'true';
+
+        // Show the welcome page once after onboarding; otherwise skip it for returning users.
+        if (profile.onboarding_completed && !welcomePending) {
+          navigate(roleToDashboardPath(profile.role), { replace: true });
           return;
         }
       }
@@ -139,21 +142,18 @@ const WelcomePage = () => {
       const { data: { user } } = await supabase.auth.getUser();
       
       if (user) {
-        // Update onboarding_completed status
-        const { error } = await supabase
-          .from('profiles')
-          .update({ onboarding_completed: true })
-          .eq('user_id', user.id);
+        if (!userProfile?.onboarding_completed) {
+          const { error } = await supabase
+            .from('profiles')
+            .update({ onboarding_completed: true })
+            .eq('user_id', user.id);
 
-        if (error) {
-          throw error;
+          if (error) throw error;
         }
 
+        sessionStorage.removeItem('onboarding_welcome_pending');
         toast.success('Welcome to CourseVia! Your account is ready.');
-        
-        // Redirect based on role
-        const config = roleConfig[userRole as keyof typeof roleConfig];
-        navigate(config?.redirectTo || '/dashboard');
+        navigate(roleToDashboardPath(userRole), { replace: true });
       }
     } catch (error: any) {
       console.error('Error completing onboarding:', error);
