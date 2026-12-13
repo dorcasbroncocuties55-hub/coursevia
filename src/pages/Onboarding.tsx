@@ -522,7 +522,7 @@ const getDashboardRoute = (role: RoleOption) => roleToDashboardPath(role);
 
 const Onboarding = () => {
   const navigate = useNavigate();
-  const { user, profile, refreshProfile, refreshRoles, refreshAll, loading: authLoading } = useAuth();
+  const { user, session, profile, refreshProfile, refreshRoles, refreshAll, loading: authLoading } = useAuth();
 
   // Prevent double-redirect when window.location.replace() is already in flight
   const redirectingRef = useRef(false);
@@ -1212,28 +1212,43 @@ const Onboarding = () => {
       const profileSaveTimeout = window.setTimeout(() => {
         console.warn("⏳ Profile save is still pending after 20 seconds.");
       }, 20000);
-      let profileError;
 
       try {
-        const profileSaveResult = await supabase
-          .from("profiles")
-          .upsert(profileData, { onConflict: "user_id" });
-        profileError = profileSaveResult.error;
+        const supabaseUrl = import.meta.env.VITE_SUPABASE_URL;
+        const publishableKey = import.meta.env.VITE_SUPABASE_ANON_KEY;
+        if (!session?.access_token || !supabaseUrl || !publishableKey) {
+          throw new Error("Supabase session or project configuration is missing.");
+        }
+
+        const profileSaveUrl = new URL("/rest/v1/profiles", supabaseUrl);
+        profileSaveUrl.searchParams.set("on_conflict", "user_id");
+        const profileResponse = await fetch(profileSaveUrl, {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            apikey: publishableKey,
+            Authorization: `Bearer ${session.access_token}`,
+            Prefer: "resolution=merge-duplicates,return=minimal",
+          },
+          body: JSON.stringify(profileData),
+        });
+
+        if (!profileResponse.ok) {
+          const responseBody = await profileResponse.text();
+          console.error("Profile save HTTP error:", {
+            status: profileResponse.status,
+            statusText: profileResponse.statusText,
+            body: responseBody,
+            elapsedMs: Date.now() - profileSaveStartedAt,
+          });
+          throw new Error(
+            `Failed to save profile (${profileResponse.status}): ${responseBody || profileResponse.statusText}`
+          );
+        }
       } finally {
         window.clearTimeout(profileSaveTimeout);
       }
 
-      if (profileError) {
-        console.error("Profile save error:", {
-          message: profileError.message,
-          code: profileError.code,
-          details: profileError.details,
-          hint: profileError.hint,
-          status: profileError.status,
-          elapsedMs: Date.now() - profileSaveStartedAt,
-        });
-        throw new Error(`Failed to save profile: ${profileError.message}`);
-      }
       console.log(
         "✅ Profile saved successfully in",
         Date.now() - profileSaveStartedAt,
