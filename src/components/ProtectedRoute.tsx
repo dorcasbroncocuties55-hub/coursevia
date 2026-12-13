@@ -1,7 +1,11 @@
 import { Navigate, useLocation } from "react-router-dom";
 import { useAuth } from "@/contexts/AuthContext";
 import type { Database } from "@/integrations/supabase/types";
-import { parseRole, roleToDashboardPath } from "@/lib/authRoles";
+import {
+  hasLocallyCompletedOnboarding,
+  parseRole,
+  roleToDashboardPath,
+} from "@/lib/authRoles";
 
 type AppRole = Database["public"]["Enums"]["app_role"];
 
@@ -84,6 +88,7 @@ const ProtectedRoute = ({
   if (
     requireOnboarding &&
     !profile.onboarding_completed &&
+    !hasLocallyCompletedOnboarding(user.id) &&
     !isOnboardingPath &&
     !resolvedRoles.includes("admin" as AppRole)
   ) {

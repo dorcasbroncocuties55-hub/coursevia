@@ -10,7 +10,14 @@ import {
 import type { Session, User } from "@supabase/supabase-js";
 import { supabase } from "@/integrations/supabase/client";
 import type { Database } from "@/integrations/supabase/types";
-import { buildRoleList, getPrimaryRole, parseRole, type AppRole } from "@/lib/authRoles";
+import {
+  buildRoleList,
+  getPrimaryRole,
+  hasLocallyCompletedOnboarding,
+  onboardingCompletionStorageKey,
+  parseRole,
+  type AppRole,
+} from "@/lib/authRoles";
 
 type Profile = {
   user_id: string;
@@ -70,8 +77,6 @@ type AuthContextType = {
 
 const AuthContext = createContext<AuthContextType | undefined>(undefined);
 const OAUTH_ROLE_STORAGE_KEY = "coursevia_oauth_role";
-const onboardingCompletionStorageKey = (userId: string) =>
-  `coursevia_onboarding_complete:${userId}`;
 
 const getStoredRequestedRole = (): AppRole | null => {
   if (typeof window === "undefined") return null;
@@ -126,8 +131,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   };
 
   const fetchProfile = async (userId: string, retryCount = 0): Promise<Profile | null> => {
-    const locallyCompleted =
-      localStorage.getItem(onboardingCompletionStorageKey(userId)) === "true";
+    const locallyCompleted = hasLocallyCompletedOnboarding(userId);
     const { data, error } = await supabase
       .from("profiles")
       .select("*")

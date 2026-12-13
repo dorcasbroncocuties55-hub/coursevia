@@ -4,7 +4,10 @@ import { Button } from "@/components/ui/button";
 import { Menu, X, ShoppingCart, LogOut } from "lucide-react";
 import { motion, AnimatePresence } from "framer-motion";
 import { useAuth } from "@/contexts/AuthContext";
-import { roleToDashboardPath } from "@/lib/authRoles";
+import {
+  hasLocallyCompletedOnboarding,
+  roleToDashboardPath,
+} from "@/lib/authRoles";
 import ProfileAvatar from "@/components/shared/ProfileAvatar";
 import { getCartItems } from "@/lib/cart";
 
@@ -43,7 +46,12 @@ const Navbar = () => {
 
   const dashboardHref = useMemo(() => {
     // If user hasn't completed onboarding, always go to onboarding
-    if (user && profile && !profile.onboarding_completed) {
+    if (
+      user &&
+      profile &&
+      !profile.onboarding_completed &&
+      !hasLocallyCompletedOnboarding(user.id)
+    ) {
       return "/onboarding";
     }
     // Always use profile.role first - it's the user's actual chosen role

@@ -2,6 +2,18 @@ import type { Database } from "@/integrations/supabase/types";
 
 export type AppRole = Database["public"]["Enums"]["app_role"];
 
+const ONBOARDING_COMPLETION_KEY_PREFIX = "coursevia_onboarding_complete:";
+
+export const onboardingCompletionStorageKey = (userId: string) =>
+  `${ONBOARDING_COMPLETION_KEY_PREFIX}${userId}`;
+
+export const hasLocallyCompletedOnboarding = (userId?: string | null) =>
+  Boolean(
+    userId &&
+      typeof window !== "undefined" &&
+      window.localStorage.getItem(onboardingCompletionStorageKey(userId)) === "true"
+  );
+
 const ROLE_PRIORITY: AppRole[] = [
   "admin",
   "learner",
