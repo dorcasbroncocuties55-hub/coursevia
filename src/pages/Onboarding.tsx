@@ -632,8 +632,11 @@ const Onboarding = () => {
           user.user_metadata.name.trim()
           ? user.user_metadata.name.trim()
           : "";
+    const savedProfileName =
+      typeof profile?.full_name === "string" ? profile.full_name.trim() : "";
+    const initialFullName = savedProfileName || authName;
 
-    if (authName && !fullName) setFullName(authName);
+    if (initialFullName && !fullName) setFullName(initialFullName);
     if (authName && !displayName) setDisplayName(authName);
     if (profile?.country && !country) setCountry(profile.country);
 
@@ -1133,8 +1136,30 @@ const Onboarding = () => {
       }
       console.log("✅ Auth user found:", authUser.id);
 
-      // Skip avatar upload for now to simplify
-      let avatarUrl: string | null = avatarPreview || null;
+      let avatarUrl: string | null =
+        avatarPreview && !avatarPreview.startsWith("blob:")
+          ? avatarPreview
+          : null;
+      if (avatarFile) {
+        setSaveProgress("Uploading profile photo...");
+        const extension = avatarFile.name.split(".").pop()?.toLowerCase() || "jpg";
+        const avatarPath = `avatars/${authUser.id}.${extension}`;
+        const { error: avatarUploadError } = await supabase.storage
+          .from("avatars")
+          .upload(avatarPath, avatarFile, {
+            upsert: true,
+            contentType: avatarFile.type,
+          });
+
+        if (avatarUploadError) {
+          throw new Error(`Failed to upload profile photo: ${avatarUploadError.message}`);
+        }
+
+        const { data: avatarPublicUrl } = supabase.storage
+          .from("avatars")
+          .getPublicUrl(avatarPath);
+        avatarUrl = avatarPublicUrl.publicUrl;
+      }
       console.log("📷 Avatar URL:", avatarUrl);
 
       // Prepare minimal profile data
@@ -1145,24 +1170,92 @@ const Onboarding = () => {
         user_id: authUser.id,
         email: authUser.email || null,
         full_name: fullName.trim() || "User",
+        display_name: displayName.trim() || null,
+        avatar_url: avatarUrl,
         role: finalRole,
         onboarding_completed: true,
         account_type: finalRole,
+        phone: phone.trim()
+          ? `${normalizeCountryPhoneCode(phoneCountryCode)}${phone.trim()}`
+          : null,
+        country: country.trim() || null,
+        city: city.trim() || null,
+        bio: bio.trim() || null,
+        profession:
+          profession.trim() ||
+          formatProfessionFromSpecialization(finalRole, resolvedSpecialization, "") ||
+          null,
+        experience: experience.trim() || null,
+        certification: certification.trim() || null,
+        specialization_type: resolvedSpecialization || null,
+        headline: headline.trim() || null,
+        languages: languages
+          .split(",")
+          .map((language) => language.trim())
+          .filter(Boolean),
+        skills: (isLearner ? learnerInterests : expertiseAreas)
+          .split(",")
+          .map((skill) => skill.trim())
+          .filter(Boolean),
+        learner_goal: isLearner ? resolvedLearnerGoal || null : null,
+        learner_looking_forward: isLearner
+          ? learnerLookingForward.trim() || null
+          : null,
+        learner_interests: isLearner ? learnerInterests.trim() || null : null,
+        services_offered: isProviderRole ? servicesOffered.trim() || null : null,
+        works_with: isProviderRole ? worksWith.trim() || null : null,
+        expertise_areas: isProviderRole ? expertiseAreas.trim() || null : null,
+        service_areas: isProviderRole ? serviceAreas.trim() || null : null,
+        business_name: isCreator ? businessName.trim() || null : null,
+        business_email: isCreator ? businessEmail.trim() || null : null,
+        business_phone: isCreator ? businessPhone.trim() || null : null,
+        business_website: isCreator ? businessWebsite.trim() || null : null,
+        business_address: isCreator ? businessAddress.trim() || null : null,
+        business_description: isCreator
+          ? businessDescription.trim() || null
+          : null,
+        service_delivery_mode: isProviderRole ? serviceDeliveryMode : null,
+        calendar_mode: isProviderRole ? calendarMode : null,
+        meeting_preference: isProviderRole ? meetingPreference.trim() || null : null,
+        office_address: isProviderRole ? officeAddress.trim() || null : null,
+        phone_visible_after_booking: enablePhoneRelease,
       };
 
       console.log("Profile data to save:", profileData);
 
       // Save profile
       console.log("💾 Saving to profiles table...");
-      const { error: profileError } = await supabase
-        .from("profiles")
-        .upsert(profileData, { onConflict: "user_id" });
+      const profileSaveStartedAt = Date.now();
+      const profileSaveTimeout = window.setTimeout(() => {
+        console.warn("⏳ Profile save is still pending after 20 seconds.");
+      }, 20000);
+      let profileError;
+
+      try {
+        const profileSaveResult = await supabase
+          .from("profiles")
+          .upsert(profileData, { onConflict: "user_id" });
+        profileError = profileSaveResult.error;
+      } finally {
+        window.clearTimeout(profileSaveTimeout);
+      }
 
       if (profileError) {
-        console.error("Profile save error:", profileError);
+        console.error("Profile save error:", {
+          message: profileError.message,
+          code: profileError.code,
+          details: profileError.details,
+          hint: profileError.hint,
+          status: profileError.status,
+          elapsedMs: Date.now() - profileSaveStartedAt,
+        });
         throw new Error(`Failed to save profile: ${profileError.message}`);
       }
-      console.log("✅ Profile saved successfully");
+      console.log(
+        "✅ Profile saved successfully in",
+        Date.now() - profileSaveStartedAt,
+        "ms"
+      );
 
       // Create user role
       setSaveProgress("Setting up permissions...");
