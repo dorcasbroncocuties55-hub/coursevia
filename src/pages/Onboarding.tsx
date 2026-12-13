@@ -526,6 +526,7 @@ const Onboarding = () => {
 
   // Prevent double-redirect when window.location.replace() is already in flight
   const redirectingRef = useRef(false);
+  const fullNameEditedRef = useRef(false);
 
   const [selectedRole, setSelectedRole] = useState<RoleOption>("learner");
   const [step, setStep] = useState(1);
@@ -636,7 +637,9 @@ const Onboarding = () => {
       typeof profile?.full_name === "string" ? profile.full_name.trim() : "";
     const initialFullName = savedProfileName || authName;
 
-    if (initialFullName && !fullName) setFullName(initialFullName);
+    if (initialFullName && !fullNameEditedRef.current && !fullName) {
+      setFullName(initialFullName);
+    }
     if (authName && !displayName) setDisplayName(authName);
     if (profile?.country && !country) setCountry(profile.country);
 
@@ -1144,16 +1147,44 @@ const Onboarding = () => {
         setSaveProgress("Uploading profile photo...");
         const extension = avatarFile.name.split(".").pop()?.toLowerCase() || "jpg";
         const avatarPath = `avatars/${authUser.id}.${extension}`;
-        const { error: avatarUploadError } = await supabase.storage
-          .from("avatars")
-          .upload(avatarPath, avatarFile, {
-            upsert: true,
-            contentType: avatarFile.type,
-          });
+        const avatarUploadStartedAt = Date.now();
+        console.log("☁️ Uploading profile photo to Supabase Storage...", {
+          bucket: "avatars",
+          path: avatarPath,
+          size: avatarFile.size,
+          contentType: avatarFile.type,
+        });
+        const avatarUploadTimer = window.setTimeout(() => {
+          console.warn("⏳ Profile photo upload is still pending after 20 seconds.");
+        }, 20000);
+        let avatarUploadError;
+
+        try {
+          const avatarUploadResult = await supabase.storage
+            .from("avatars")
+            .upload(avatarPath, avatarFile, {
+              upsert: true,
+              contentType: avatarFile.type,
+            });
+          avatarUploadError = avatarUploadResult.error;
+        } finally {
+          window.clearTimeout(avatarUploadTimer);
+        }
 
         if (avatarUploadError) {
+          console.error("Profile photo upload error:", {
+            message: avatarUploadError.message,
+            name: avatarUploadError.name,
+            statusCode: avatarUploadError.statusCode,
+            elapsedMs: Date.now() - avatarUploadStartedAt,
+          });
           throw new Error(`Failed to upload profile photo: ${avatarUploadError.message}`);
         }
+        console.log(
+          "✅ Profile photo uploaded in",
+          Date.now() - avatarUploadStartedAt,
+          "ms"
+        );
 
         const { data: avatarPublicUrl } = supabase.storage
           .from("avatars")
@@ -1698,7 +1729,10 @@ const Onboarding = () => {
               <Label>Full name</Label>
               <Input
                 value={fullName}
-                onChange={(e) => setFullName(e.target.value)}
+                onChange={(e) => {
+                  fullNameEditedRef.current = true;
+                  setFullName(e.target.value);
+                }}
                 placeholder="Enter your legal first and last name"
               />
             </div>
