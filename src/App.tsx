@@ -200,6 +200,7 @@ const App = () => {
           <AuthProvider>
             <CartProvider>
               <VoiceAssistant />
+              <WelcomeBanner />
               <SubdomainRouter>
                 <Suspense fallback={<PageLoader />}>
                   <Routes>
