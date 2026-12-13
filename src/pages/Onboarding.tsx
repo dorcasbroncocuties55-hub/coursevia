@@ -1131,11 +1131,17 @@ const Onboarding = () => {
       console.log("✅ Loading state set to true");
 
       // AuthContext already verified this session. Avoid an unnecessary getUser network call.
-      const authUser = user;
+      const authUser = session?.user ?? user;
       if (!authUser?.id) {
         toast.error("Authentication failed. Please try logging in again.");
         setLoading(false);
         return;
+      }
+      if (session?.user?.id && session.user.id !== user.id) {
+        console.warn("Auth context user differs from active session; saving as session user.", {
+          contextUserId: user.id,
+          sessionUserId: session.user.id,
+        });
       }
       console.log("✅ Auth user found:", authUser.id);
 
@@ -1213,6 +1219,28 @@ const Onboarding = () => {
       const publishableKey = import.meta.env.VITE_SUPABASE_ANON_KEY;
       if (!session?.access_token || !supabaseUrl || !publishableKey) {
         throw new Error("Supabase session or project configuration is missing.");
+      }
+
+      const tokenPayload = session.access_token.split(".")[1];
+      const normalizedTokenPayload = tokenPayload
+        ?.replace(/-/g, "+")
+        .replace(/_/g, "/");
+      if (!normalizedTokenPayload) {
+        throw new Error("The active login token is invalid. Please sign in again.");
+      }
+      const tokenClaims = JSON.parse(
+        atob(normalizedTokenPayload.padEnd(Math.ceil(normalizedTokenPayload.length / 4) * 4, "="))
+      );
+      console.log("Profile RLS identity check:", {
+        rowUserId: authUser.id,
+        sessionUserId: session.user.id,
+        tokenSubject: tokenClaims.sub,
+        tokenRole: tokenClaims.role,
+      });
+      if (tokenClaims.sub !== authUser.id || tokenClaims.role !== "authenticated") {
+        throw new Error(
+          "Your login session does not match this profile. Sign out and sign in again, then retry onboarding."
+        );
       }
 
       const profileSaveUrl = new URL("/rest/v1/profiles", supabaseUrl);
