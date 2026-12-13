@@ -1209,19 +1209,15 @@ const Onboarding = () => {
       // Save profile
       console.log("💾 Saving to profiles table...");
       const profileSaveStartedAt = Date.now();
-      const profileSaveTimeout = window.setTimeout(() => {
-        console.warn("⏳ Profile save is still pending after 20 seconds.");
-      }, 20000);
+      const supabaseUrl = import.meta.env.VITE_SUPABASE_URL;
+      const publishableKey = import.meta.env.VITE_SUPABASE_ANON_KEY;
+      if (!session?.access_token || !supabaseUrl || !publishableKey) {
+        throw new Error("Supabase session or project configuration is missing.");
+      }
 
-      try {
-        const supabaseUrl = import.meta.env.VITE_SUPABASE_URL;
-        const publishableKey = import.meta.env.VITE_SUPABASE_ANON_KEY;
-        if (!session?.access_token || !supabaseUrl || !publishableKey) {
-          throw new Error("Supabase session or project configuration is missing.");
-        }
-
-        const profileSaveUrl = new URL("/rest/v1/profiles", supabaseUrl);
-        profileSaveUrl.searchParams.set("on_conflict", "user_id");
+      const profileSaveUrl = new URL("/rest/v1/profiles", supabaseUrl);
+      profileSaveUrl.searchParams.set("on_conflict", "user_id");
+      const profileSaveRequest = (async () => {
         const profileResponse = await fetch(profileSaveUrl, {
           method: "POST",
           headers: {
@@ -1235,18 +1231,101 @@ const Onboarding = () => {
 
         if (!profileResponse.ok) {
           const responseBody = await profileResponse.text();
-          console.error("Profile save HTTP error:", {
-            status: profileResponse.status,
-            statusText: profileResponse.statusText,
-            body: responseBody,
-            elapsedMs: Date.now() - profileSaveStartedAt,
-          });
           throw new Error(
             `Failed to save profile (${profileResponse.status}): ${responseBody || profileResponse.statusText}`
           );
         }
-      } finally {
-        window.clearTimeout(profileSaveTimeout);
+      })();
+
+      let profileSaveTimer: number | undefined;
+      const profileSaveOutcomePromise = profileSaveRequest.then(
+        () => ({ status: "saved" as const }),
+        (error: unknown) => ({ status: "error" as const, error })
+      );
+      const profileSaveOutcome = await Promise.race([
+        profileSaveOutcomePromise,
+        new Promise<{ status: "pending" }>((resolve) => {
+          profileSaveTimer = window.setTimeout(
+            () => resolve({ status: "pending" }),
+            20000
+          );
+        }),
+      ]);
+      if (profileSaveTimer !== undefined) window.clearTimeout(profileSaveTimer);
+
+      if (profileSaveOutcome.status === "error") {
+        throw profileSaveOutcome.error;
+      }
+
+      if (profileSaveOutcome.status === "pending") {
+        setSaveProgress("Checking whether your profile was saved...");
+        console.warn("⏳ Profile response is delayed; verifying the saved row.");
+
+        const profileVerifyUrl = new URL("/rest/v1/profiles", supabaseUrl);
+        profileVerifyUrl.searchParams.set("user_id", `eq.${authUser.id}`);
+        profileVerifyUrl.searchParams.set(
+          "select",
+          "user_id,onboarding_completed,role,full_name"
+        );
+
+        let profileVerifyTimer: number | undefined;
+        const profileVerifyRequest = fetch(profileVerifyUrl, {
+          headers: {
+            apikey: publishableKey,
+            Authorization: `Bearer ${session.access_token}`,
+          },
+        }).then(async (response) => {
+          if (!response.ok) {
+            const responseBody = await response.text();
+            throw new Error(
+              `Could not verify profile save (${response.status}): ${responseBody || response.statusText}`
+            );
+          }
+          return response.json() as Promise<Array<{
+            user_id: string;
+            onboarding_completed: boolean | null;
+            role: string | null;
+            full_name: string | null;
+          }>>;
+        });
+        const profileVerifyOutcomePromise = profileVerifyRequest.then(
+          (rows) => ({ status: "checked" as const, rows }),
+          (error: unknown) => ({ status: "error" as const, error })
+        );
+        const profileVerifyOutcome = await Promise.race([
+          profileVerifyOutcomePromise,
+          new Promise<{ status: "pending" }>((resolve) => {
+            profileVerifyTimer = window.setTimeout(
+              () => resolve({ status: "pending" }),
+              10000
+            );
+          }),
+        ]);
+        if (profileVerifyTimer !== undefined) {
+          window.clearTimeout(profileVerifyTimer);
+        }
+
+        if (profileVerifyOutcome.status === "error") {
+          throw profileVerifyOutcome.error;
+        }
+        if (profileVerifyOutcome.status === "pending") {
+          throw new Error(
+            "Profile save is still processing and could not yet be verified. Your request was not cancelled; please retry shortly."
+          );
+        }
+
+        const savedProfile = profileVerifyOutcome.rows[0];
+        if (
+          !savedProfile?.onboarding_completed ||
+          savedProfile.role !== finalRole ||
+          savedProfile.full_name !== profileData.full_name
+        ) {
+          throw new Error(
+            "The profile save has not been confirmed yet. Your request was not cancelled; please retry shortly."
+          );
+        }
+
+        console.log("✅ Profile save verified in Supabase.");
       }
 
       console.log(
