@@ -18,7 +18,7 @@ const Av = ({ name, url, size = 34 }: { name: string | null; url?: string | null
 
 export default function TherapistBookings() {
   const { user } = useAuth();
-  const { data: bookings, loading } = useProviderBookings(user?.id);
+  const { data: bookings, loading } = useProviderBookings(user?.id, "therapist");
   const [weekOffset, setWeekOffset] = useState(0);
   const [statusFilter, setStatusFilter] = useState(0);
 

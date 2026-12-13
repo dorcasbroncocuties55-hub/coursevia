@@ -21,7 +21,7 @@ const FILTERS = ["All Patients", "Active", "New Request", "Inactive"];
 
 export default function TherapistClients() {
   const { user } = useAuth();
-  const { data: bookings, loading } = useProviderBookings(user?.id);
+  const { data: bookings, loading } = useProviderBookings(user?.id, "therapist");
   const [search, setSearch] = useState("");
   const [filter, setFilter] = useState(0);
   const [selectedId, setSelectedId] = useState<string | null>(null);

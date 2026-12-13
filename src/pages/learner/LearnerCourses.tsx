@@ -38,7 +38,7 @@ function useEnrolledCourses(userId: string | undefined) {
   return useAsync<Course[]>(async () => {
     if (!userId) return [];
 
-    const { data: enrollments } = await supabase
+    const { data: enrollments, error: enrollmentError } = await supabase
       .from("course_enrollments")
       .select(`
         id,
@@ -53,11 +53,12 @@ function useEnrolledCourses(userId: string | undefined) {
           thumbnail_url,
           category,
           creator_id,
-          lessons:course_lessons (id)
+          lessons (id)
         )
       `)
-      .eq("user_id", userId)
+      .eq("student_id", userId)
       .order("enrolled_at", { ascending: false });
+    if (enrollmentError) throw enrollmentError;
 
     if (!enrollments) return [];
 
@@ -74,12 +75,13 @@ function useEnrolledCourses(userId: string | undefined) {
           .single();
 
         // Get completed lessons
-        const { data: progress } = await supabase
+        const { data: progress, error: progressError } = await supabase
           .from("lesson_progress")
           .select("id")
-          .eq("user_id", userId)
-          .eq("course_id", course.id)
+          .eq("student_id", userId)
+          .eq("enrollment_id", enrollment.id)
           .eq("status", "completed");
+        if (progressError) throw progressError;
 
         const completedLessons = progress?.length || 0;
         const progressPercent = totalLessons > 0 ? Math.round((completedLessons / totalLessons) * 100) : 0;

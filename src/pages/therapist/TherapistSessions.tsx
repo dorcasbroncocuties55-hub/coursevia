@@ -12,7 +12,7 @@ const SOAP_LABELS = ["S — Subjective", "O — Objective", "A — Assessment", 
 
 export default function TherapistSessions() {
   const { user } = useAuth();
-  const { data: bookings, loading } = useProviderBookings(user?.id);
+  const { data: bookings, loading } = useProviderBookings(user?.id, "therapist");
 
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [soap, setSoap] = useState({ s: "", o: "", a: "", p: "" });
