@@ -522,7 +522,7 @@ const getDashboardRoute = (role: RoleOption) => roleToDashboardPath(role);
 
 const Onboarding = () => {
   const navigate = useNavigate();
-  const { user, session, profile, refreshProfile, refreshRoles, refreshAll, loading: authLoading } = useAuth();
+  const { user, session, profile, completeOnboarding, loading: authLoading } = useAuth();
 
   // Prevent double-redirect when window.location.replace() is already in flight
   const redirectingRef = useRef(false);
@@ -1452,7 +1452,14 @@ const Onboarding = () => {
         });
 
       redirectingRef.current = true;
-      await refreshAll();
+      completeOnboarding({
+        user_id: authUser.id,
+        full_name: profileData.full_name,
+        avatar_url: avatarUrl,
+        onboarding_completed: true,
+        email: authUser.email || null,
+        role: finalRole,
+      });
 
       // Success!
       setSaveProgress("Redirecting to dashboard...");

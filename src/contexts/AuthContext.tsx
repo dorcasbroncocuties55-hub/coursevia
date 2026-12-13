@@ -33,6 +33,7 @@ type AuthContextType = {
   roles: AppRole[];
   primaryRole: AppRole | null;
   loading: boolean;
+  completeOnboarding: (completedProfile: Pick<Profile, "user_id" | "full_name" | "avatar_url" | "onboarding_completed" | "email" | "role">) => void;
   refreshProfile: () => Promise<void>;
   refreshRoles: () => Promise<void>;
   refreshAll: () => Promise<void>;
@@ -413,6 +414,27 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     await fetchRoles(user.id, parseRole(nextProfile?.role), parseRole(user.user_metadata?.requested_role));
   };
 
+  const completeOnboarding = (
+    completedProfile: Pick<
+      Profile,
+      "user_id" | "full_name" | "avatar_url" | "onboarding_completed" | "email" | "role"
+    >
+  ) => {
+    setProfile((currentProfile) => ({
+      ...(currentProfile ?? {}),
+      ...completedProfile,
+    }));
+
+    if (completedProfile.role) {
+      setRoles((currentRoles) =>
+        buildRoleList(
+          [...currentRoles, completedProfile.role as AppRole],
+          completedProfile.role
+        )
+      );
+    }
+  };
+
   const logout = async () => {
     clearStoredRequestedRole();
     // Clear all Supabase auth data from localStorage immediately
@@ -544,12 +566,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       roles,
       primaryRole,
       loading,
+      completeOnboarding,
       refreshProfile,
       refreshRoles,
       refreshAll,
       logout,
     }),
-    [user, session, profile, roles, primaryRole, loading],
+    [user, session, profile, roles, primaryRole, loading, completeOnboarding],
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
