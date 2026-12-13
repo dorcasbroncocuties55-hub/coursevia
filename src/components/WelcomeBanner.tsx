@@ -1,4 +1,5 @@
 import { useState, useEffect } from "react";
+import { useLocation } from "react-router-dom";
 import { X, Sparkles, Heart, BookOpen, Users, GraduationCap } from "lucide-react";
 import { useAuth } from "@/contexts/AuthContext";
 
@@ -32,6 +33,7 @@ const ROLE_CONFIGS = {
 
 export default function WelcomeBanner() {
   const { profile } = useAuth();
+  const location = useLocation();
   const [isVisible, setIsVisible] = useState(false);
   const [shouldShow, setShouldShow] = useState(false);
 
@@ -51,7 +53,7 @@ export default function WelcomeBanner() {
 
       return () => clearTimeout(timer);
     }
-  }, []);
+  }, [location.pathname]);
 
   const handleClose = () => {
     setIsVisible(false);

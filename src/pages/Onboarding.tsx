@@ -1142,55 +1142,7 @@ const Onboarding = () => {
       let avatarUrl: string | null =
         avatarPreview && !avatarPreview.startsWith("blob:")
           ? avatarPreview
-          : null;
-      if (avatarFile) {
-        setSaveProgress("Uploading profile photo...");
-        const extension = avatarFile.name.split(".").pop()?.toLowerCase() || "jpg";
-        const avatarPath = `avatars/${authUser.id}.${extension}`;
-        const avatarUploadStartedAt = Date.now();
-        console.log("☁️ Uploading profile photo to Supabase Storage...", {
-          bucket: "avatars",
-          path: avatarPath,
-          size: avatarFile.size,
-          contentType: avatarFile.type,
-        });
-        const avatarUploadTimer = window.setTimeout(() => {
-          console.warn("⏳ Profile photo upload is still pending after 20 seconds.");
-        }, 20000);
-        let avatarUploadError;
-
-        try {
-          const avatarUploadResult = await supabase.storage
-            .from("avatars")
-            .upload(avatarPath, avatarFile, {
-              upsert: true,
-              contentType: avatarFile.type,
-            });
-          avatarUploadError = avatarUploadResult.error;
-        } finally {
-          window.clearTimeout(avatarUploadTimer);
-        }
-
-        if (avatarUploadError) {
-          console.error("Profile photo upload error:", {
-            message: avatarUploadError.message,
-            name: avatarUploadError.name,
-            statusCode: avatarUploadError.statusCode,
-            elapsedMs: Date.now() - avatarUploadStartedAt,
-          });
-          throw new Error(`Failed to upload profile photo: ${avatarUploadError.message}`);
-        }
-        console.log(
-          "✅ Profile photo uploaded in",
-          Date.now() - avatarUploadStartedAt,
-          "ms"
-        );
-
-        const { data: avatarPublicUrl } = supabase.storage
-          .from("avatars")
-          .getPublicUrl(avatarPath);
-        avatarUrl = avatarPublicUrl.publicUrl;
-      }
+          : profile?.avatar_url || null;
       console.log("📷 Avatar URL:", avatarUrl);
 
       // Prepare minimal profile data
@@ -1320,14 +1272,65 @@ const Onboarding = () => {
         console.log("✅ Wallet created");
       }
 
+      const selectedAvatarFile = avatarFile;
+      if (selectedAvatarFile) {
+        const extension = selectedAvatarFile.name.split(".").pop()?.toLowerCase() || "jpg";
+        const avatarPath = `avatars/${authUser.id}.${extension}`;
+        const avatarUploadStartedAt = Date.now();
+        console.log("☁️ Starting profile photo upload in background...", {
+          bucket: "avatars",
+          path: avatarPath,
+          size: selectedAvatarFile.size,
+          contentType: selectedAvatarFile.type,
+        });
+
+        void (async () => {
+          const avatarUploadTimer = window.setTimeout(() => {
+            console.warn("⏳ Background profile photo upload is still pending after 20 seconds.");
+          }, 20000);
+
+          try {
+            const { error: avatarUploadError } = await supabase.storage
+              .from("avatars")
+              .upload(avatarPath, selectedAvatarFile, {
+                upsert: true,
+                contentType: selectedAvatarFile.type,
+              });
+
+            if (avatarUploadError) throw avatarUploadError;
+
+            const { data: avatarPublicUrl } = supabase.storage
+              .from("avatars")
+              .getPublicUrl(avatarPath);
+            const { error: avatarProfileError } = await supabase
+              .from("profiles")
+              .update({ avatar_url: avatarPublicUrl.publicUrl })
+              .eq("user_id", authUser.id);
+
+            if (avatarProfileError) throw avatarProfileError;
+            await refreshProfile();
+            console.log(
+              "✅ Profile photo saved in",
+              Date.now() - avatarUploadStartedAt,
+              "ms"
+            );
+          } catch (avatarSaveError) {
+            console.error("Background profile photo save failed:", avatarSaveError);
+            toast.error("Your profile details were saved, but the photo upload failed.");
+          } finally {
+            window.clearTimeout(avatarUploadTimer);
+          }
+        })();
+      }
+
+      redirectingRef.current = true;
+      await refreshAll();
+
       // Success!
       setSaveProgress("Redirecting to dashboard...");
       console.log("🎉 All saves completed successfully!");
 
       toast.success("Welcome to Coursevia!");
-
-      // Mark as redirecting to prevent interference
-      redirectingRef.current = true;
 
       // Set flag for welcome banner
       sessionStorage.setItem('just_onboarded', 'true');
@@ -1344,11 +1347,12 @@ const Onboarding = () => {
 
       setTimeout(() => {
         console.log("🚀 Executing redirect...");
-        window.location.replace(dashboardRoute);
+        navigate(dashboardRoute, { replace: true });
       }, 1000);
 
     } catch (error: any) {
       console.error("💥 Onboarding completion failed:", error);
+      redirectingRef.current = false;
 
       const message = error?.message || error?.details || "Failed to complete onboarding. Please try again.";
       toast.error(message);
