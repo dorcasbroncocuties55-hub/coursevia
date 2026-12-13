@@ -18,10 +18,38 @@ type Profile = {
   avatar_url: string | null;
   onboarding_completed: boolean | null;
   email?: string | null;
+  display_name?: string | null;
   role?: AppRole | null;
+  account_type?: string | null;
   bio?: string | null;
   phone?: string | null;
   country?: string | null;
+  city?: string | null;
+  profession?: string | null;
+  experience?: string | null;
+  certification?: string | null;
+  specialization_type?: string | null;
+  headline?: string | null;
+  languages?: string[] | null;
+  skills?: string[] | null;
+  learner_goal?: string | null;
+  learner_looking_forward?: string | null;
+  learner_interests?: string | null;
+  services_offered?: string | null;
+  works_with?: string | null;
+  expertise_areas?: string | null;
+  service_areas?: string | null;
+  business_name?: string | null;
+  business_email?: string | null;
+  business_phone?: string | null;
+  business_website?: string | null;
+  business_address?: string | null;
+  business_description?: string | null;
+  service_delivery_mode?: string | null;
+  calendar_mode?: string | null;
+  meeting_preference?: string | null;
+  office_address?: string | null;
+  phone_visible_after_booking?: boolean | null;
   kyc_status?: string | null;
   is_verified?: boolean | null;
 };
@@ -33,7 +61,7 @@ type AuthContextType = {
   roles: AppRole[];
   primaryRole: AppRole | null;
   loading: boolean;
-  completeOnboarding: (completedProfile: Pick<Profile, "user_id" | "full_name" | "avatar_url" | "onboarding_completed" | "email" | "role">) => void;
+  completeOnboarding: (completedProfile: Profile) => void;
   refreshProfile: () => Promise<void>;
   refreshRoles: () => Promise<void>;
   refreshAll: () => Promise<void>;
@@ -102,7 +130,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       localStorage.getItem(onboardingCompletionStorageKey(userId)) === "true";
     const { data, error } = await supabase
       .from("profiles")
-      .select("user_id, full_name, avatar_url, onboarding_completed, email, role, bio, phone, country, kyc_status, is_verified")
+      .select("*")
       .eq("user_id", userId)
       .maybeSingle();
 
@@ -463,10 +491,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   };
 
   const completeOnboarding = (
-    completedProfile: Pick<
-      Profile,
-      "user_id" | "full_name" | "avatar_url" | "onboarding_completed" | "email" | "role"
-    >
+    completedProfile: Profile
   ) => {
     const nextCompletedProfile: Profile = {
       ...(profile ?? {}),

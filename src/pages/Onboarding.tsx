@@ -1484,14 +1484,7 @@ const Onboarding = () => {
         });
 
       redirectingRef.current = true;
-      completeOnboarding({
-        user_id: authUser.id,
-        full_name: profileData.full_name,
-        avatar_url: avatarUrl,
-        onboarding_completed: true,
-        email: authUser.email || null,
-        role: finalRole,
-      });
+      completeOnboarding(profileData);
 
       // Success!
       setSaveProgress("Redirecting to dashboard...");
