@@ -42,6 +42,8 @@ type AuthContextType = {
 
 const AuthContext = createContext<AuthContextType | undefined>(undefined);
 const OAUTH_ROLE_STORAGE_KEY = "coursevia_oauth_role";
+const onboardingCompletionStorageKey = (userId: string) =>
+  `coursevia_onboarding_complete:${userId}`;
 
 const getStoredRequestedRole = (): AppRole | null => {
   if (typeof window === "undefined") return null;
@@ -84,6 +86,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const completedOnboardingProfilesRef = useRef(new Map<string, Profile>());
 
   const clearAuthState = () => {
+    if (user?.id) {
+      localStorage.removeItem(onboardingCompletionStorageKey(user.id));
+    }
     setSession(null);
     setUser(null);
     setProfile(null);
@@ -93,6 +98,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   };
 
   const fetchProfile = async (userId: string, retryCount = 0): Promise<Profile | null> => {
+    const locallyCompleted =
+      localStorage.getItem(onboardingCompletionStorageKey(userId)) === "true";
     const { data, error } = await supabase
       .from("profiles")
       .select("user_id, full_name, avatar_url, onboarding_completed, email, role, bio, phone, country, kyc_status, is_verified")
@@ -122,9 +129,32 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
       logSupabaseError("fetchProfile error:", error);
       const locallyCompletedProfile = completedOnboardingProfilesRef.current.get(userId);
-      if (locallyCompletedProfile) {
-        setProfile(locallyCompletedProfile);
-        return locallyCompletedProfile;
+      if (locallyCompletedProfile || locallyCompleted) {
+        const preservedProfile: Profile = {
+          ...(profile?.user_id === userId ? profile : {}),
+          ...(locallyCompletedProfile ?? {}),
+          user_id: userId,
+          full_name:
+            locallyCompletedProfile?.full_name ??
+            (profile?.user_id === userId ? profile.full_name : null) ??
+            (user?.id === userId ? getUserDisplayName(user) : null),
+          avatar_url:
+            locallyCompletedProfile?.avatar_url ??
+            (profile?.user_id === userId ? profile.avatar_url : null),
+          onboarding_completed: true,
+          role:
+            locallyCompletedProfile?.role ??
+            (profile?.user_id === userId ? profile.role : null) ??
+            (user?.id === userId
+              ? parseRole(
+                  user.user_metadata?.requested_role ??
+                    user.user_metadata?.role ??
+                    user.user_metadata?.account_type
+                )
+              : null),
+        };
+        setProfile(preservedProfile);
+        return preservedProfile;
       }
       setProfile(null);
       return null;
@@ -132,13 +162,16 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
     const fetchedProfile = (data as Profile | null) ?? null;
     const locallyCompletedProfile = completedOnboardingProfilesRef.current.get(userId);
-    const nextProfile = locallyCompletedProfile
+    const nextProfile = locallyCompletedProfile || locallyCompleted
       ? {
           ...(fetchedProfile ?? {}),
-          ...locallyCompletedProfile,
+          ...(locallyCompletedProfile ?? {}),
           onboarding_completed: true,
         }
       : fetchedProfile;
+    if (fetchedProfile?.onboarding_completed) {
+      localStorage.removeItem(onboardingCompletionStorageKey(userId));
+    }
     setProfile(nextProfile);
     return nextProfile;
   };
@@ -443,6 +476,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     completedOnboardingProfilesRef.current.set(
       nextCompletedProfile.user_id,
       nextCompletedProfile
+    );
+    localStorage.setItem(
+      onboardingCompletionStorageKey(nextCompletedProfile.user_id),
+      "true"
     );
     setProfile((currentProfile) => ({
       ...(currentProfile ?? {}),

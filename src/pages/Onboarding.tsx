@@ -1289,7 +1289,7 @@ const Onboarding = () => {
             "Content-Type": "application/json",
             apikey: publishableKey,
             Authorization: `Bearer ${session.access_token}`,
-            Prefer: "resolution=merge-duplicates,return=minimal",
+            Prefer: "resolution=merge-duplicates,return=representation",
           },
           body: JSON.stringify(profileData),
         });
@@ -1299,6 +1299,40 @@ const Onboarding = () => {
           throw new Error(
             `Failed to save profile (${profileResponse.status}): ${responseBody || profileResponse.statusText}`
           );
+        }
+
+        const savedProfiles = await profileResponse.json() as Array<{
+          onboarding_completed: boolean | null;
+          role: string | null;
+          full_name: string | null;
+        }>;
+        if (savedProfiles[0]?.onboarding_completed !== true) {
+          console.warn("Profile upsert did not confirm onboarding completion; retrying the completion update.");
+          const profileUpdateUrl = new URL("/rest/v1/profiles", supabaseUrl);
+          profileUpdateUrl.searchParams.set("user_id", `eq.${authUser.id}`);
+          const completionResponse = await fetch(profileUpdateUrl, {
+            method: "PATCH",
+            headers: {
+              "Content-Type": "application/json",
+              apikey: publishableKey,
+              Authorization: `Bearer ${session.access_token}`,
+              Prefer: "return=representation",
+            },
+            body: JSON.stringify({ onboarding_completed: true, role: finalRole }),
+          });
+          if (!completionResponse.ok) {
+            const responseBody = await completionResponse.text();
+            throw new Error(
+              `Profile was saved but onboarding status update failed (${completionResponse.status}): ${responseBody || completionResponse.statusText}`
+            );
+          }
+
+          const updatedProfiles = await completionResponse.json() as Array<{
+            onboarding_completed: boolean | null;
+          }>;
+          if (updatedProfiles[0]?.onboarding_completed !== true) {
+            throw new Error("Supabase did not confirm onboarding_completed=true after the update.");
+          }
         }
       })();
 
@@ -1463,7 +1497,7 @@ const Onboarding = () => {
       setSaveProgress("Redirecting to dashboard...");
       console.log("🎉 All saves completed successfully!");
 
-      sessionStorage.setItem("onboarding_welcome_pending", "true");
+      sessionStorage.setItem("just_onboarded", "true");
 
       // Clear loading state
       setLoading(false);
@@ -1471,8 +1505,9 @@ const Onboarding = () => {
 
       console.log("🔄 About to redirect...");
 
-      console.log("🎯 Navigating to the welcome page");
-      navigate("/welcome", { replace: true });
+      const dashboardRoute = roleToDashboardPath(finalRole);
+      console.log("🎯 Navigating to dashboard with welcome banner:", dashboardRoute);
+      navigate(dashboardRoute, { replace: true });
 
     } catch (error: any) {
       console.error("💥 Onboarding completion failed:", error);

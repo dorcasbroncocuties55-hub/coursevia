@@ -63,11 +63,12 @@ export default function WelcomeBanner() {
   if (!shouldShow || !isVisible) return null;
 
   const firstName = profile?.full_name?.split(" ")[0] || "there";
-  const role = (profile?.role || "learner") as keyof typeof ROLE_CONFIGS;
+  const profileRole = String(profile?.role || "learner");
 
   // Don't show banner for admin or judge
-  if (role === 'admin' || role === 'judge') return null;
+  if (profileRole === "admin" || profileRole === "judge") return null;
 
+  const role = profileRole as keyof typeof ROLE_CONFIGS;
   const roleLabel = role.charAt(0).toUpperCase() + role.slice(1);
   const config = ROLE_CONFIGS[role] || ROLE_CONFIGS.learner;
   const Icon = config.icon;
