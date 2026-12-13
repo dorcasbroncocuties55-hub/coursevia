@@ -1365,20 +1365,32 @@ const Onboarding = () => {
       // Create user role
       setSaveProgress("Setting up permissions...");
       console.log("🔑 Creating user role...");
-      const { error: roleError } = await supabase
+      const roleSaveTimer = window.setTimeout(() => {
+        console.warn("⏳ User role save is still pending; continuing onboarding.");
+      }, 10000);
+      void Promise.resolve(supabase
         .from("user_roles")
-        .upsert({ user_id: authUser.id, role: finalRole }, { onConflict: "user_id,role" });
-
-      if (roleError) {
-        console.warn("Role creation warning:", roleError);
-      } else {
-        console.log("✅ User role created");
-      }
+        .upsert({ user_id: authUser.id, role: finalRole }, { onConflict: "user_id,role" }))
+        .then(({ error: roleError }) => {
+          window.clearTimeout(roleSaveTimer);
+          if (roleError) {
+            console.warn("Role creation warning:", roleError);
+          } else {
+            console.log("✅ User role created");
+          }
+        })
+        .catch((roleError) => {
+          window.clearTimeout(roleSaveTimer);
+          console.warn("Role creation warning:", roleError);
+        });
 
       // Create wallet
       setSaveProgress("Creating wallet...");
       console.log("💰 Creating wallet...");
-      const { error: walletError } = await supabase
+      const walletSaveTimer = window.setTimeout(() => {
+        console.warn("⏳ Wallet save is still pending; continuing onboarding.");
+      }, 10000);
+      void Promise.resolve(supabase
         .from("wallets")
         .upsert({
           user_id: authUser.id,
@@ -1386,13 +1398,19 @@ const Onboarding = () => {
           balance: 0,
           pending_balance: 0,
           available_balance: 0
-        }, { onConflict: "user_id" });
-
-      if (walletError) {
-        console.warn("Wallet creation warning:", walletError);
-      } else {
-        console.log("✅ Wallet created");
-      }
+        }, { onConflict: "user_id" }))
+        .then(({ error: walletError }) => {
+          window.clearTimeout(walletSaveTimer);
+          if (walletError) {
+            console.warn("Wallet creation warning:", walletError);
+          } else {
+            console.log("✅ Wallet created");
+          }
+        })
+        .catch((walletError) => {
+          window.clearTimeout(walletSaveTimer);
+          console.warn("Wallet creation warning:", walletError);
+        });
 
       const selectedAvatarFile = avatarFile;
       if (selectedAvatarFile) {
