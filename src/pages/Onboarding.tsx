@@ -1231,12 +1231,12 @@ const Onboarding = () => {
       const tokenClaims = JSON.parse(
         atob(normalizedTokenPayload.padEnd(Math.ceil(normalizedTokenPayload.length / 4) * 4, "="))
       );
-      console.log("Profile RLS identity check:", {
+      console.log("Profile RLS identity check:", JSON.stringify({
         rowUserId: authUser.id,
         sessionUserId: session.user.id,
         tokenSubject: tokenClaims.sub,
         tokenRole: tokenClaims.role,
-      });
+      }));
       if (tokenClaims.sub !== authUser.id || tokenClaims.role !== "authenticated") {
         throw new Error(
           "Your login session does not match this profile. Sign out and sign in again, then retry onboarding."
