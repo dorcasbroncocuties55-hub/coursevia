@@ -1,4 +1,5 @@
 import { buildBackendUrl } from "@/lib/backendApi";
+import { supabase } from "@/integrations/supabase/client";
 
 export type LearnerSubscriptionPlan = "monthly" | "yearly";
 
@@ -22,6 +23,7 @@ export type CurrentSubscription = {
   starts_at?: string | null;
   ends_at?: string | null;
   cancel_at_period_end?: boolean;
+  cancelled_at?: string | null;
   provider_name?: string | null;
   payment_provider?: string | null;
 };
@@ -43,68 +45,53 @@ const readJson = async <T>(response: Response): Promise<T> => {
 };
 
 export const getLearnerSubscriptionPlans = async (): Promise<SubscriptionPlanSummary[]> => {
-  try {
-    const res = await fetch(buildBackendUrl("/api/subscription/plans"), {
-      headers: { "Content-Type": "application/json" },
-    });
-    const json = await readJson<{ data?: SubscriptionPlanSummary[] }>(res);
-    return Array.isArray(json?.data) ? json.data : [];
-  } catch {
-    return [];
-  }
+  const res = await fetch(buildBackendUrl("/api/subscription/plans"), {
+    headers: { "Content-Type": "application/json" },
+  });
+  const json = await readJson<{ data?: SubscriptionPlanSummary[] }>(res);
+  if (!Array.isArray(json?.data)) throw new Error("Subscription plans were not returned by the billing service.");
+  return json.data;
 };
 
 export const getCurrentLearnerSubscription = async (
   userId: string,
 ): Promise<CurrentSubscription | null> => {
-  try {
-    const res = await fetch(
-      `${buildBackendUrl("/api/subscriptions/current")}?user_id=${encodeURIComponent(userId)}`,
-      { headers: { "Content-Type": "application/json" } },
-    );
-    const json = await readJson<{ data?: CurrentSubscription | null }>(res);
-    return json?.data || null;
-  } catch {
-    return null;
-  }
+  const { data, error } = await supabase
+    .from("subscriptions")
+    .select("*")
+    .eq("user_id", userId)
+    .order("created_at", { ascending: false })
+    .limit(1)
+    .maybeSingle();
+  if (error) throw error;
+  return data as CurrentSubscription | null;
 };
 
-/**
- * initializeLearnerSubscription — posts to internal /api/pay with type=subscription.
- * Returns a synthetic SubscriptionCheckoutResponse so existing consumers don't break.
- */
 export const initializeLearnerSubscription = async (
   email: string,
   userId: string,
   planId: LearnerSubscriptionPlan,
 ): Promise<SubscriptionCheckoutResponse> => {
-  const res = await fetch(buildBackendUrl("/api/pay"), {
+  const res = await fetch(buildBackendUrl("/api/subscriptions/initialize"), {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ email, user_id: userId, type: "subscription", plan: planId }),
+    body: JSON.stringify({ email, userId, planId }),
   });
 
   const data = await readJson<SubscriptionCheckoutResponse>(res);
-
-  // Provide a redirect URL so any consumer that navigates on authorization_url still works
-  if (!data.authorization_url) {
-    data.authorization_url = "/dashboard/subscription";
-    data.redirect_url      = "/dashboard/subscription";
+  if (!data.authorization_url && !data.redirect_url) {
+    throw new Error("The billing service did not return a checkout link.");
   }
-
   return data;
 };
 
 export const cancelLearnerSubscription = async (
   userId: string,
-  subscriptionId?: string,
-): Promise<{ success?: boolean; cancelled: boolean; message?: string }> => {
-  const res = await fetch(buildBackendUrl("/api/subscriptions/cancel"), {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ userId, subscriptionId }),
+): Promise<void> => {
+  const { error } = await supabase.rpc("cancel_subscription_at_period_end", {
+    p_user_id: userId,
   });
-  return readJson<{ success?: boolean; cancelled: boolean; message?: string }>(res);
+  if (error) throw error;
 };
 
 export const initializeSubscription = initializeLearnerSubscription;

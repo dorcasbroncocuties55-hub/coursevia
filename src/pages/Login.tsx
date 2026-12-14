@@ -4,7 +4,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/contexts/AuthContext";
 import { toast } from "sonner";
 import { Eye, EyeOff, Loader2, Clock, Sparkles } from "lucide-react";
-import { roleToDashboardPath } from "@/lib/authRoles";
+import { hasLocallyCompletedOnboarding, roleToDashboardPath } from "@/lib/authRoles";
 
 const GoogleIcon = () => (
   <svg width="18" height="18" viewBox="0 0 18 18" fill="none">
@@ -96,7 +96,8 @@ const Login = () => {
 
   const getDestination = () => {
     if (typeof location.state?.from === "string") return location.state.from;
-    if (profile && !profile.onboarding_completed) return "/onboarding";
+    const locallyCompleted = hasLocallyCompletedOnboarding(user?.id);
+    if (profile && !profile.onboarding_completed && !locallyCompleted) return "/onboarding";
     return roleToDashboardPath(profile?.role || primaryRole || "learner");
   };
 

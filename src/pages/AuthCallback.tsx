@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import { toast } from "sonner";
-import { roleToDashboardPath, parseRole } from "@/lib/authRoles";
+import { hasLocallyCompletedOnboarding, roleToDashboardPath, parseRole } from "@/lib/authRoles";
 
 const OAUTH_ROLE_KEY = "coursevia_oauth_role";
 
@@ -99,7 +99,8 @@ const AuthCallback = () => {
           .update({ full_name: fullName, avatar_url: avatarUrl })
           .eq("user_id", userId);
 
-        const onboardingDone = existingProfile.onboarding_completed === true;
+        const onboardingDone =
+          existingProfile.onboarding_completed === true || hasLocallyCompletedOnboarding(userId);
         // Only use role if onboarding is done — never default to learner pre-onboarding
         const role = onboardingDone ? (existingProfile.role || "learner") : null;
 

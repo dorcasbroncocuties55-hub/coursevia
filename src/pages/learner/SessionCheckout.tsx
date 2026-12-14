@@ -229,7 +229,7 @@ export default function SessionCheckout() {
       toast.success("Session booked successfully!");
 
       setTimeout(() => {
-        navigate("/learner/bookings");
+        navigate("/dashboard/bookings");
       }, 2000);
 
     } catch (err: any) {
@@ -267,7 +267,7 @@ export default function SessionCheckout() {
             {new Date(`${selectedDate}T${selectedTime}`).toLocaleDateString("en-US", { weekday: "long", month: "long", day: "numeric", year: "numeric" })} at {selectedTime}
           </p>
           <button 
-            onClick={() => navigate("/learner/bookings")}
+            onClick={() => navigate("/dashboard/bookings")}
             style={{
               width: "100%",
               padding: "12px 24px",

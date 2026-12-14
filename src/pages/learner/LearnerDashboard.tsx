@@ -347,7 +347,7 @@ export default function LearnerDashboard() {
               <section className="learner-dashboard__quick-actions" aria-labelledby="quick-actions-title">
                 <h2 id="quick-actions-title">Quick Actions</h2>
                 <div className="learner-dashboard__quick-grid">
-                  <Link className="learner-dashboard__quick-card" to="/learner/bookings">
+                  <Link className="learner-dashboard__quick-card" to="/dashboard/bookings">
                     <span className="learner-dashboard__quick-icon"><CalendarPlus size={21} /></span>
                     <span className="learner-dashboard__quick-copy">
                       <strong>Book a Session</strong>
@@ -433,7 +433,7 @@ export default function LearnerDashboard() {
                   <section className="learner-dashboard__panel learner-dashboard__sessions" aria-labelledby="upcoming-sessions-title">
                     <div className="learner-dashboard__panel-heading">
                       <h2 id="upcoming-sessions-title">Upcoming Sessions</h2>
-                      <Link to="/learner/bookings">My Calendar</Link>
+                      <Link to="/dashboard/bookings">My Calendar</Link>
                     </div>
                     {data.upcomingSessions.length > 0 ? (
                       <ul className="learner-dashboard__session-list">
@@ -473,7 +473,7 @@ export default function LearnerDashboard() {
                       <div className="learner-dashboard__sessions-empty">
                         <CalendarDays size={23} />
                         <p>No upcoming sessions</p>
-                        <Link to="/learner/bookings">Book a session</Link>
+                        <Link to="/dashboard/bookings">Book a session</Link>
                       </div>
                     )}
                   </section>

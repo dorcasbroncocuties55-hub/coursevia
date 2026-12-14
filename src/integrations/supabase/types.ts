@@ -769,6 +769,8 @@ export type Database = {
       }
       subscriptions: {
         Row: {
+          cancel_at_period_end: boolean
+          cancelled_at: string | null
           created_at: string
           ends_at: string
           id: string
@@ -778,6 +780,8 @@ export type Database = {
           user_id: string
         }
         Insert: {
+          cancel_at_period_end?: boolean
+          cancelled_at?: string | null
           created_at?: string
           ends_at: string
           id?: string
@@ -787,12 +791,44 @@ export type Database = {
           user_id: string
         }
         Update: {
+          cancel_at_period_end?: boolean
+          cancelled_at?: string | null
           created_at?: string
           ends_at?: string
           id?: string
           plan?: string
           starts_at?: string
           status?: string | null
+          user_id?: string
+        }
+        Relationships: []
+      }
+      learner_notification_preferences: {
+        Row: {
+          created_at: string
+          email_notifications: boolean
+          marketing_emails: boolean
+          session_reminders: boolean
+          sms_alerts: boolean
+          updated_at: string
+          user_id: string
+        }
+        Insert: {
+          created_at?: string
+          email_notifications?: boolean
+          marketing_emails?: boolean
+          session_reminders?: boolean
+          sms_alerts?: boolean
+          updated_at?: string
+          user_id: string
+        }
+        Update: {
+          created_at?: string
+          email_notifications?: boolean
+          marketing_emails?: boolean
+          session_reminders?: boolean
+          sms_alerts?: boolean
+          updated_at?: string
           user_id?: string
         }
         Relationships: []
@@ -1216,6 +1252,12 @@ export type Database = {
           _user_id: string
         }
         Returns: boolean
+      }
+      cancel_subscription_at_period_end: {
+        Args: {
+          p_user_id: string
+        }
+        Returns: Json
       }
     }
     Enums: {

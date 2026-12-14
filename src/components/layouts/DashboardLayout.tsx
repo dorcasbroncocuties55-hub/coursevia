@@ -1,4 +1,4 @@
-import { type ReactNode } from "react";
+import { type ReactNode, useEffect, useState } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import { useAuth } from "@/contexts/AuthContext";
 import { roleToDashboardPath } from "@/lib/authRoles";
@@ -22,6 +22,8 @@ import {
   UserPlus,
   Send,
   GraduationCap,
+  Menu,
+  X,
 } from "lucide-react";
 
 type Role = "learner" | "coach" | "creator" | "therapist" | "admin";
@@ -120,6 +122,7 @@ const DashboardLayout = ({ children, role }: DashboardLayoutProps) => {
   const location = useLocation();
   const navigate = useNavigate();
   const { logout, profile, user } = useAuth();
+  const [mobileNavOpen, setMobileNavOpen] = useState(false);
 
   const sidebarName =
     profile?.display_name?.trim() ||
@@ -133,6 +136,20 @@ const DashboardLayout = ({ children, role }: DashboardLayoutProps) => {
   const navMap = { learner: learnerNav, coach: coachNav, creator: creatorNav, therapist: therapistNav, admin: adminNav };
   const nav = navMap[role];
   const homeHref = roleToDashboardPath(role);
+  const profileHref = role === "learner" ? "/dashboard/profile" : `/${role}/profile-settings`;
+
+  useEffect(() => {
+    setMobileNavOpen(false);
+  }, [location.pathname]);
+
+  useEffect(() => {
+    if (!mobileNavOpen) return;
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") setMobileNavOpen(false);
+    };
+    window.addEventListener("keydown", handleKeyDown);
+    return () => window.removeEventListener("keydown", handleKeyDown);
+  }, [mobileNavOpen]);
 
   const handleSignOut = async () => {
     await logout();
@@ -211,42 +228,102 @@ const DashboardLayout = ({ children, role }: DashboardLayoutProps) => {
         </div>
       </aside>
 
-      {/* Mobile Header */}
-      <div className="lg:hidden fixed top-0 left-0 right-0 z-50 bg-card border-b border-border">
-        <div className="flex items-center justify-between px-4 h-14">
-          <Link to={homeHref} className="text-lg font-bold text-primary">Coursevia</Link>
-          <div className="flex items-center gap-2">
-            <span className="text-xs text-muted-foreground capitalize">{role}</span>
-            <Button variant="ghost" size="sm" onClick={handleSignOut} className="text-destructive hover:text-destructive">
-              <LogOut size={16} className="mr-1" /> Sign out
-            </Button>
-          </div>
+      {/* Mobile Header and expandable navigation */}
+      <header className="lg:hidden fixed top-0 left-0 right-0 z-50 border-b border-border bg-card">
+        <div className="flex h-16 items-center gap-3 px-4">
+          <Button
+            type="button"
+            variant="ghost"
+            size="icon"
+            aria-label={mobileNavOpen ? "Collapse navigation" : "Expand navigation"}
+            aria-expanded={mobileNavOpen}
+            aria-controls="mobile-dashboard-navigation"
+            onClick={() => setMobileNavOpen((open) => !open)}
+            className="shrink-0"
+          >
+            {mobileNavOpen ? <X size={20} /> : <Menu size={20} />}
+          </Button>
+
+          <Link to={homeHref} className="flex min-w-0 flex-1 items-center gap-2.5 text-foreground no-underline">
+            {role === "learner" ? (
+              <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-primary text-primary-foreground">
+                <GraduationCap size={19} />
+              </span>
+            ) : null}
+            <span className="flex min-w-0 flex-col">
+              <span className="truncate text-sm font-bold text-primary">Coursevia</span>
+              <span className="truncate text-[10px] font-medium text-muted-foreground">
+                {role === "learner" ? "Dashboard" : `${role} Dashboard`}
+              </span>
+            </span>
+          </Link>
+
+          <Link
+            to={profileHref}
+            aria-label={`Open ${sidebarName}'s profile`}
+            className="flex h-10 w-10 shrink-0 items-center justify-center overflow-hidden rounded-full border border-border bg-primary/10 text-sm font-semibold text-primary"
+          >
+            {profile?.avatar_url ? (
+              <img src={profile.avatar_url} alt="" className="h-full w-full object-cover" />
+            ) : (
+              sidebarName[0]?.toUpperCase() || "U"
+            )}
+          </Link>
         </div>
-        <div className="flex overflow-x-auto px-2 pb-2 gap-1" style={{ scrollbarWidth: "none" }}>
-          {nav.map((item) => {
-            const isActive = location.pathname === item.href;
-            return (
-              <Link
-                key={item.href}
-                to={item.href}
-                className={`flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs whitespace-nowrap transition-colors ${
-                  isActive ? "bg-primary/10 text-primary font-medium" : "text-muted-foreground hover:text-foreground"
-                }`}
-              >
-                <item.icon size={14} />
-                {item.label}
-              </Link>
-            );
-          })}
-        </div>
-      </div>
+
+        {mobileNavOpen && (
+          <>
+            <button
+              type="button"
+              aria-label="Close navigation"
+              className="fixed inset-x-0 bottom-0 top-16 z-40 cursor-default bg-black/25"
+              onClick={() => setMobileNavOpen(false)}
+            />
+            <nav
+              id="mobile-dashboard-navigation"
+              aria-label="Dashboard navigation"
+              className="absolute left-0 right-0 top-full z-50 max-h-[calc(100dvh-4rem)] overflow-y-auto border-b border-border bg-card p-3 shadow-lg"
+            >
+              {nav.map((item) => {
+                const isActive = location.pathname === item.href;
+                return (
+                  <Link
+                    key={item.href}
+                    to={item.href}
+                    aria-current={isActive ? "page" : undefined}
+                    onClick={() => setMobileNavOpen(false)}
+                    className={`flex items-center gap-3 rounded-lg px-4 py-3 text-sm transition-colors ${
+                      isActive
+                        ? "bg-[#d2faf3] font-medium text-[#078f84]"
+                        : "text-muted-foreground hover:bg-secondary hover:text-foreground"
+                    }`}
+                  >
+                    <item.icon size={18} />
+                    {item.label}
+                  </Link>
+                );
+              })}
+              <div className="mt-2 border-t border-border pt-2">
+                <button
+                  type="button"
+                  onClick={handleSignOut}
+                  className="flex w-full items-center gap-3 rounded-lg px-4 py-3 text-sm text-muted-foreground transition-colors hover:bg-secondary hover:text-foreground"
+                >
+                  <LogOut size={18} />
+                  Sign out
+                </button>
+              </div>
+            </nav>
+          </>
+        )}
+      </header>
 
       {/* Main Content — scrolls independently, sidebar stays fixed */}
       <main
         className={`flex-1 ${role === "learner" ? "lg:ml-[260px]" : "lg:ml-64"} overflow-y-auto`}
         style={{ WebkitOverflowScrolling: "touch" }}
       >
-        <div className="p-4 pt-28 lg:pt-8 lg:p-8 min-h-full">
+        <div className="min-h-full p-4 pt-20 lg:p-8">
           {children}
         </div>
       </main>

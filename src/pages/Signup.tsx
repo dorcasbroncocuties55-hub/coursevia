@@ -4,7 +4,7 @@ import { Eye, EyeOff, Loader2, Check, Sparkles } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/contexts/AuthContext";
 import { toast } from "sonner";
-import { roleToDashboardPath } from "@/lib/authRoles";
+import { hasLocallyCompletedOnboarding, roleToDashboardPath } from "@/lib/authRoles";
 import { useTypingEffect } from "@/hooks/useTypingEffect";
 
 const GoogleIcon = () => (
@@ -49,13 +49,14 @@ const Signup = () => {
   const dashboardPath = useMemo(() => {
     if (primaryRole) return roleToDashboardPath(primaryRole);
     if (profile?.role) return roleToDashboardPath(profile.role);
+    if (hasLocallyCompletedOnboarding(user?.id)) return roleToDashboardPath("learner");
     return "/onboarding";
-  }, [primaryRole, profile?.role]);
+  }, [primaryRole, profile?.role, user?.id]);
 
   useEffect(() => {
     if (redirectingRef.current) return;
     if (authLoading || !user) return;
-    if (!profile || !profile.onboarding_completed) {
+    if (!profile || (!profile.onboarding_completed && !hasLocallyCompletedOnboarding(user.id))) {
       redirectingRef.current = true;
       window.location.replace("/onboarding");
       return;

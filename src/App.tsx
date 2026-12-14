@@ -47,7 +47,6 @@ const SubscriptionCallback = lazy(() => import("./pages/billing/SubscriptionCall
 // const LearnerDashboard = lazy(() => import("./pages/dashboard/LearnerDashboard"));
 // const LearnerCourses = lazy(() => import("./pages/dashboard/LearnerCourses"));
 // const LearnerVideos = lazy(() => import("./pages/dashboard/LearnerVideos"));
-const LearnerBookings = lazy(() => import("./pages/dashboard/LearnerBookings"));
 // const LearnerWishlist = lazy(() => import("./pages/dashboard/LearnerWishlist"));
 // const LearnerMessages = lazy(() => import("./pages/dashboard/Messages").then(m => ({ default: m.LearnerMessages })));
 // const DashboardCreatorMessages = lazy(() => import("./pages/dashboard/Messages").then(m => ({ default: m.CreatorMessages })));
@@ -66,6 +65,7 @@ const NewLearnerDashboard = lazy(() => import("./pages/learner/LearnerDashboard"
 const NewLearnerCourses = lazy(() => import("./pages/learner/LearnerCourses"));
 const NewLearnerBookings = lazy(() => import("./pages/learner/LearnerBookings"));
 const LearnerMessages = lazy(() => import("./pages/learner/LearnerMessages"));
+const LearnerSubscription = lazy(() => import("./pages/learner/LearnerSubscription"));
 const NewLearnerPaymentMethods = lazy(() => import("./pages/learner/LearnerPaymentMethods"));
 const NewLearnerPayments = lazy(() => import("./pages/learner/LearnerPayments"));
 const CourseCheckout = lazy(() => import("./pages/learner/CourseCheckout"));
@@ -363,7 +363,7 @@ const App = () => {
                       path="/dashboard/bookings"
                       element={
                         <ProtectedRoute requiredRole="learner">
-                          <LearnerBookings />
+                          <NewLearnerBookings />
                         </ProtectedRoute>
                       }
                     />
@@ -395,7 +395,7 @@ const App = () => {
                       path="/dashboard/subscription"
                       element={
                         <ProtectedRoute requiredRole="learner">
-                          <NewLearnerDashboard />
+                          <LearnerSubscription />
                         </ProtectedRoute>
                       }
                     />
@@ -457,11 +457,7 @@ const App = () => {
                     />
                     <Route
                       path="/learner/bookings"
-                      element={
-                        <ProtectedRoute requiredRole="learner">
-                          <NewLearnerBookings />
-                        </ProtectedRoute>
-                      }
+                      element={<Navigate to="/dashboard/bookings" replace />}
                     />
                     <Route
                       path="/learner/payment-methods"

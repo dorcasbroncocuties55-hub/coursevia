@@ -35,19 +35,22 @@ const ProtectedRoute = ({
       user?.user_metadata?.account_type
   );
 
+  const locallyCompletedOnboarding = hasLocallyCompletedOnboarding(user?.id);
+  const onboardingComplete = profile?.onboarding_completed === true || locallyCompletedOnboarding;
+  const resolvedPrimaryRole =
+    profile?.role ?? primaryRole ?? metadataRole ?? (onboardingComplete ? "learner" : null);
+
   const resolvedRoles = Array.from(
     new Set<AppRole>([
       ...(roles || []),
       ...(profile?.role ? [profile.role] : []),
       ...(metadataRole ? [metadataRole] : []),
+      ...(locallyCompletedOnboarding && resolvedPrimaryRole ? [resolvedPrimaryRole] : []),
     ])
   );
 
   // Use profile.role first — it's the user's chosen role from onboarding.
   // primaryRole uses a priority list that can pick the wrong role when user has multiple roles.
-  const resolvedPrimaryRole =
-    profile?.role ?? primaryRole ?? metadataRole ?? null;
-
   const fallbackRoute = roleToDashboardPath(resolvedPrimaryRole);
 
   const isOnboardingPath = location.pathname === "/onboarding";
@@ -70,6 +73,10 @@ const ProtectedRoute = ({
   // Keep showing spinner — do NOT redirect to onboarding prematurely.
   // This is the main cause of the "refresh → onboarding" bug.
   if (!profile) {
+    if (isOnboardingPath && requireOnboarding === false && locallyCompletedOnboarding) {
+      return <Navigate to={roleToDashboardPath(resolvedPrimaryRole)} replace />;
+    }
+
     // EXCEPTION: If this is the onboarding page itself with requireOnboarding=false,
     // allow it through immediately. The Onboarding component handles its own loading states.
     if (isOnboardingPath && requireOnboarding === false) {
@@ -87,8 +94,7 @@ const ProtectedRoute = ({
   // Profile loaded — send incomplete users to onboarding
   if (
     requireOnboarding &&
-    !profile.onboarding_completed &&
-    !hasLocallyCompletedOnboarding(user.id) &&
+    !onboardingComplete &&
     !isOnboardingPath &&
     !resolvedRoles.includes("admin" as AppRole)
   ) {
@@ -99,7 +105,7 @@ const ProtectedRoute = ({
   if (
     requireOnboarding === false &&
     isOnboardingPath &&
-    profile.onboarding_completed &&
+    onboardingComplete &&
     resolvedPrimaryRole &&
     resolvedPrimaryRole !== "admin"
   ) {
@@ -113,6 +119,7 @@ const ProtectedRoute = ({
     !resolvedRoles.includes(requiredRole) &&
     (
       profile.onboarding_completed ||
+      locallyCompletedOnboarding ||
       metadataRole === requiredRole ||
       primaryRole === requiredRole
     )

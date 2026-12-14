@@ -328,3 +328,81 @@ CREATE TRIGGER reject_message_contact_details
   BEFORE INSERT OR UPDATE OF content ON public.messages
   FOR EACH ROW
   EXECUTE FUNCTION public.reject_message_contact_details();
+
+ALTER TABLE public.subscriptions
+  ADD COLUMN IF NOT EXISTS cancel_at_period_end boolean NOT NULL DEFAULT false,
+  ADD COLUMN IF NOT EXISTS cancelled_at timestamptz;
+
+ALTER TABLE public.subscriptions ENABLE ROW LEVEL SECURITY;
+
+DROP POLICY IF EXISTS "Learners view own subscriptions" ON public.subscriptions;
+CREATE POLICY "Learners view own subscriptions" ON public.subscriptions
+  FOR SELECT TO authenticated
+  USING (user_id = auth.uid());
+
+CREATE OR REPLACE FUNCTION public.cancel_subscription_at_period_end(p_user_id uuid)
+RETURNS jsonb
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public, pg_temp
+AS $$
+DECLARE
+  subscription_id uuid;
+BEGIN
+  IF auth.uid() IS NULL
+    OR (
+      auth.uid() <> p_user_id
+      AND NOT public.has_role(auth.uid(), 'admin')
+    )
+  THEN
+    RAISE EXCEPTION 'Access denied';
+  END IF;
+
+  SELECT id INTO subscription_id
+  FROM public.subscriptions
+  WHERE user_id = p_user_id AND status = 'active'
+  ORDER BY created_at DESC
+  LIMIT 1;
+
+  IF subscription_id IS NULL THEN
+    RAISE EXCEPTION 'No active subscription found';
+  END IF;
+
+  UPDATE public.subscriptions
+  SET cancel_at_period_end = true, cancelled_at = now()
+  WHERE id = subscription_id;
+
+  RETURN jsonb_build_object('ok', true, 'subscription_id', subscription_id);
+END;
+$$;
+
+REVOKE ALL ON FUNCTION public.cancel_subscription_at_period_end(uuid) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION public.cancel_subscription_at_period_end(uuid) TO authenticated;
+
+CREATE TABLE IF NOT EXISTS public.learner_notification_preferences (
+  user_id uuid PRIMARY KEY REFERENCES auth.users(id) ON DELETE CASCADE,
+  email_notifications boolean NOT NULL DEFAULT true,
+  sms_alerts boolean NOT NULL DEFAULT false,
+  marketing_emails boolean NOT NULL DEFAULT false,
+  session_reminders boolean NOT NULL DEFAULT true,
+  created_at timestamptz NOT NULL DEFAULT now(),
+  updated_at timestamptz NOT NULL DEFAULT now()
+);
+
+ALTER TABLE public.learner_notification_preferences ENABLE ROW LEVEL SECURITY;
+
+DROP POLICY IF EXISTS "Learners view own notification preferences" ON public.learner_notification_preferences;
+CREATE POLICY "Learners view own notification preferences" ON public.learner_notification_preferences
+  FOR SELECT TO authenticated
+  USING (user_id = auth.uid());
+
+DROP POLICY IF EXISTS "Learners create own notification preferences" ON public.learner_notification_preferences;
+CREATE POLICY "Learners create own notification preferences" ON public.learner_notification_preferences
+  FOR INSERT TO authenticated
+  WITH CHECK (user_id = auth.uid());
+
+DROP POLICY IF EXISTS "Learners update own notification preferences" ON public.learner_notification_preferences;
+CREATE POLICY "Learners update own notification preferences" ON public.learner_notification_preferences
+  FOR UPDATE TO authenticated
+  USING (user_id = auth.uid())
+  WITH CHECK (user_id = auth.uid());
