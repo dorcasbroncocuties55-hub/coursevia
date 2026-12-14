@@ -164,7 +164,7 @@ async function loadProviderBookings(
     : "service:coach_services(title, price)";
   let query: any = supabase
     .from("bookings")
-    .select(`*, learner:profiles!bookings_learner_id_fkey(full_name, avatar_url, email), ${serviceJoin}`)
+    .select(`*, ${serviceJoin}`)
     .eq(providerRole === "therapist" ? "therapist_id" as never : "coach_id", providerRecordId);
 
   if (start) query = query.gte("scheduled_at", start);
@@ -173,8 +173,23 @@ async function loadProviderBookings(
   const { data, error } = await query.order("scheduled_at", { ascending: true });
   if (error) throw error;
 
-  return ((data || []) as any[]).map((booking) => ({
+  const bookings = (data || []) as any[];
+  const learnerIds = [...new Set(bookings.map((booking) => booking.learner_id).filter(Boolean))];
+  const { data: learners, error: learnersError } = learnerIds.length
+    ? await supabase
+        .from("profiles")
+        .select("user_id, full_name, avatar_url")
+        .in("user_id", learnerIds)
+    : { data: [], error: null };
+  if (learnersError) throw learnersError;
+
+  const learnersByUserId = new Map(
+    (learners || []).map((learner) => [learner.user_id, learner]),
+  );
+
+  return bookings.map((booking) => ({
     ...booking,
+    learner: learnersByUserId.get(booking.learner_id) ?? null,
     duration_minutes: booking.duration_minutes ?? booking.duration,
     meeting_url: booking.meeting_url ?? booking.meeting_link ?? null,
     service: booking.service

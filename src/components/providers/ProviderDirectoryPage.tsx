@@ -782,7 +782,7 @@ const ProviderDirectoryPage = ({ role }: Props) => {
         </section>
       )}
 
-      <div className="mx-auto max-w-7xl px-6 py-12">
+      <div className="mx-auto max-w-[1220px] px-6 py-12">
         {error && <div className="mb-6 rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">{error}</div>}
 
         {/* ── RESULTS PAGE ── */}
@@ -893,47 +893,47 @@ const ProviderDirectoryPage = ({ role }: Props) => {
                       key={pId}
                       className="overflow-hidden rounded-lg border border-[#dfe8e3] bg-white shadow-[0_1px_2px_rgba(24,49,43,0.04)]"
                     >
-                      <div className="grid min-h-[128px] md:grid-cols-[112px_minmax(0,1fr)_150px]">
-                        <div className="hidden items-start justify-center p-2.5 md:flex">
-                          <div className="h-[86px] w-[86px] overflow-hidden rounded-md border border-[#edf2ef] bg-[#f7faf8]">
+                      <div className="grid md:min-h-[320px] md:grid-cols-[208px_minmax(0,1fr)_190px]">
+                        <div className="hidden items-start justify-center p-5 md:flex">
+                          <div className="h-[156px] w-[168px] overflow-hidden rounded-lg border border-[#edf2ef] bg-[#f7faf8]">
                             {provider.avatar_url ? (
                               <img src={provider.avatar_url} alt={name} className="h-full w-full object-cover" />
                             ) : (
-                              <div className="flex h-full w-full items-center justify-center bg-[#edf7f2] text-4xl font-bold text-[#16845f]">
+                              <div className="flex h-full w-full items-center justify-center bg-[#edf7f2] text-6xl font-bold text-[#16845f]">
                                 {name.charAt(0).toUpperCase()}
                               </div>
                             )}
                           </div>
                         </div>
 
-                        <div className="min-w-0 px-5 py-3 md:px-0 md:py-3.5">
+                        <div className="min-w-0 px-5 py-4 md:px-0 md:py-6">
                           <div className="flex items-center gap-1.5">
-                            <h3 className="truncate text-[16px] font-bold leading-tight text-[#18312b]">{name}</h3>
-                            {verified && <ShieldCheck className="h-5 w-5 shrink-0 text-[#16845f]" />}
+                            <h3 className="truncate text-[18px] font-bold leading-tight text-[#18312b] md:text-[22px]">{name}</h3>
+                            {verified && <ShieldCheck className="h-5 w-5 shrink-0 text-[#16845f] md:h-6 md:w-6" />}
                           </div>
-                          <p className="mt-0.5 text-[11px] font-medium text-[#18312b]">
+                          <p className="mt-1 text-[12px] font-medium text-[#18312b] md:text-[14px]">
                             {provider.headline || roleCopy.defaultHeadline}
                           </p>
 
-                          <div className="mt-2 grid gap-2 md:grid-cols-[minmax(0,1fr)_190px]">
+                          <div className="mt-3 grid gap-3 md:grid-cols-[minmax(0,1fr)_250px] md:gap-4">
                             <div className="space-y-1.5">
-                              {specialties.slice(0, 3).map((specialty, index) => (
-                                <p key={specialty} className="flex items-start gap-2 text-[12px] leading-4 text-[#18312b]">
-                                  <span className="mt-1 text-[#16845f]">-</span>
-                                  <span>{specialty}{index < 2 && specialties[index + 1] ? `, ${specialties[index + 1]}` : ""}</span>
+                              {specialties.slice(0, 3).map((specialty) => (
+                                <p key={specialty} className="flex items-start gap-2 text-[12px] leading-5 text-[#18312b] md:text-[14px] md:leading-[22px]">
+                                  <span className="mt-0.5 text-[#789087]">–</span>
+                                  <span>{specialty}</span>
                                 </p>
                               ))}
                               {languages.slice(0, 1).map((language) => (
-                                <p key={language} className="flex items-start gap-2 text-[12px] leading-4 text-[#18312b]">
-                                  <span className="mt-1 text-[#16845f]">-</span>
+                                <p key={language} className="flex items-start gap-2 text-[12px] leading-5 text-[#18312b] md:text-[14px] md:leading-[22px]">
+                                  <span className="mt-0.5 text-[#789087]">–</span>
                                   <span>{language}</span>
                                 </p>
                               ))}
                             </div>
-                            <div className="space-y-2 text-[12px] text-[#18312b]">
+                            <div className="space-y-2 text-[12px] text-[#18312b] md:pt-1 md:text-[14px]">
                               <p className="flex items-center gap-2">
-                                <span className="flex h-4 w-4 items-center justify-center rounded-full border border-[#789087]">
-                                  <span className="h-1.5 w-1.5 rounded-full bg-[#789087]" />
+                                <span className="flex h-4 w-4 items-center justify-center text-[#789087]">
+                                  <Users className="h-3.5 w-3.5" />
                                 </span>
                                 <span>{getServiceModeLabel(provider.service_delivery_mode)}</span>
                               </p>
@@ -945,34 +945,36 @@ const ProviderDirectoryPage = ({ role }: Props) => {
                               )}
                             </div>
                           </div>
-                          <p className="mt-1.5 line-clamp-1 text-[10px] leading-4 text-[#557068]">
-                            {biography}
-                            <button
-                              type="button"
-                              onClick={() => navigate(`${roleCopy.profileRouteBase}/${pId}`)}
-                              className="ml-1 font-semibold text-[#16845f] hover:underline"
-                            >
-                              See more
-                            </button>
-                          </p>
+                          <div className="mt-4 border-t border-[#edf2ef] pt-3.5 md:mt-4 md:pt-4">
+                            <p className="line-clamp-3 text-[12px] leading-5 text-[#18312b] md:text-[14px] md:leading-[23px]">
+                              {biography}
+                              <button
+                                type="button"
+                                onClick={() => navigate(`${roleCopy.profileRouteBase}/${pId}`)}
+                                className="ml-1 font-semibold text-[#1685a0] hover:underline"
+                              >
+                                See more →
+                              </button>
+                            </p>
+                          </div>
                         </div>
 
-                        <div className="flex items-start justify-center gap-1.5 border-t border-[#edf2ef] px-5 py-2.5 md:flex-col md:border-l md:border-t-0 md:px-4 md:py-3">
+                        <div className="flex items-start justify-center gap-1.5 border-t border-[#edf2ef] px-5 py-2.5 md:flex-col md:justify-start md:border-l md:border-t-0 md:px-5 md:pt-7">
                           <button
                             type="button"
                             onClick={() => navigate(`${roleCopy.profileRouteBase}/${pId}`)}
-                            className="h-[38px] flex-1 rounded-md bg-[#16845f] px-3 text-[12px] font-semibold text-white transition hover:bg-[#116d4e] md:w-full md:flex-none"
+                            className="h-[42px] flex-1 rounded-md bg-[#087f99] px-3 text-[13px] font-semibold text-white transition hover:bg-[#066b80] md:w-full md:flex-none md:text-[14px]"
                           >
                             Send enquiry
                           </button>
                           <button
                             type="button"
                             onClick={() => navigate(`${roleCopy.profileRouteBase}/${pId}`)}
-                            className="h-[38px] flex-1 rounded-md border border-[#16845f] bg-white px-3 text-[12px] font-semibold text-[#18312b] transition hover:bg-[#edf7f2] md:w-full md:flex-none"
+                            className="h-[42px] flex-1 rounded-md border border-[#087f99] bg-white px-3 text-[13px] font-semibold text-[#18312b] transition hover:bg-[#edf7f2] md:w-full md:flex-none md:text-[14px]"
                           >
                             Profile
                           </button>
-                          <p className="hidden items-center justify-center gap-1.5 rounded-full border border-[#b9dfce] bg-[#f1faf5] px-2.5 py-1 text-[10px] font-semibold text-[#18312b] md:flex">
+                          <p className="hidden items-center justify-center gap-1.5 rounded-full border border-[#b9dfce] bg-[#f1faf5] px-2.5 py-1.5 text-[11px] font-semibold text-[#18312b] md:flex">
                             <span className="h-2 w-2 rounded-full bg-[#3fb67f]" /> Taking new clients
                           </p>
                         </div>
@@ -1368,4 +1370,3 @@ const ProviderDirectoryPage = ({ role }: Props) => {
 };
 
 export default ProviderDirectoryPage;
-
