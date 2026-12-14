@@ -594,7 +594,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
     const {
       data: { subscription },
-    } = supabase.auth.onAuthStateChange(async (event, nextSession) => {
+    } = supabase.auth.onAuthStateChange((event, nextSession) => {
       if (!mounted) return;
 
       if (event === "INITIAL_SESSION" && initialSessionHandledRef.current) {
@@ -608,11 +608,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         return;
       }
 
-      await syncAuthState(nextSession ?? null);
-
-      if (mounted) {
-        setLoading(false);
-      }
+      window.setTimeout(() => {
+        if (!mounted) return;
+        void syncAuthState(nextSession ?? null).finally(() => {
+          if (mounted) setLoading(false);
+        });
+      }, 0);
     });
 
     return () => {
