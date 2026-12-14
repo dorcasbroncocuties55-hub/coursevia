@@ -14,7 +14,7 @@ import {
   countryToSlug,
 } from "@/lib/providerDirectory";
 import { getServiceModeLabel } from "@/lib/providerModes";
-import { ChevronRight, LocateFixed, MapPin, Search, ShieldCheck, ArrowRight, X, RotateCcw, Video, Users } from "lucide-react";
+import { ChevronRight, LocateFixed, MapPin, MessageCircle, Search, ShieldCheck, ArrowRight, X, RotateCcw, Video, Users } from "lucide-react";
 
 const normalizeText = (v?: string | null) =>
   (v || "").toLowerCase().trim().replace(/[_-]+/g, " ").replace(/\s+/g, " ");
@@ -500,9 +500,9 @@ const ProviderDirectoryPage = ({ role }: Props) => {
                           >
                             {mode === "location" ? "Location" : singularWord}
                           </button>
-                        )}
+                        ))}
                       </div>
-                    ))}
+                    )}
                   </div>
                   <div className="relative flex-1">
                     <Search className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-[#789087]" />
@@ -842,7 +842,7 @@ const ProviderDirectoryPage = ({ role }: Props) => {
         </section>
       )}
 
-      <div className={`mx-auto px-6 ${isResultsPage ? "max-w-[1170px] py-8" : "max-w-[1220px] py-12"}`}>
+      <div className={`mx-auto ${isResultsPage ? "max-w-[1170px] px-4 py-8 md:px-0" : "max-w-[1220px] px-6 py-12"}`}>
         {error && <div className="mb-6 rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">{error}</div>}
 
         {/* ── RESULTS PAGE ── */}
@@ -868,9 +868,6 @@ const ProviderDirectoryPage = ({ role }: Props) => {
                     {mode.label}
                   </button>
                 ))}
-                <span className="ml-auto hidden text-xs text-[#71877f] sm:block">
-                  {loading ? "Loading…" : `${filteredProviders.length} ${filteredProviders.length === 1 ? "result" : "results"}`}
-                </span>
               </div>
             </div>
 
@@ -927,7 +924,12 @@ const ProviderDirectoryPage = ({ role }: Props) => {
                     value={filter.value}
                     onChange={(event) => filter.onChange(event.target.value)}
                     aria-label={filter.label}
-                    className="h-10 min-w-[138px] appearance-none rounded-lg border border-[#dfe3e1] bg-white py-2 pl-3 pr-9 text-sm text-[#52615b] outline-none transition hover:border-[#9aa9a2] focus:border-[#087f99]"
+                    className={`h-9 appearance-none rounded-lg border border-[#dfe3e1] bg-white py-2 pl-3 pr-8 text-sm text-[#52615b] outline-none transition hover:border-[#9aa9a2] focus:border-[#087f99] ${
+                      filter.label === "By profession" ? "w-[154px]" :
+                      filter.label === "By identity" ? "w-[130px]" :
+                      filter.label === "By speciality" ? "w-[146px]" :
+                      "w-[129px]"
+                    }`}
                   >
                     <option value="">{filter.label}</option>
                     {filter.options.map((option) => (
@@ -951,7 +953,7 @@ const ProviderDirectoryPage = ({ role }: Props) => {
                   setAdvancedWorksWith(appliedWorksWith);
                   setShowAdvancedSearch(true);
                 }}
-                className="ml-auto inline-flex h-10 items-center gap-2 px-2 text-sm font-medium text-[#18312b] transition hover:text-[#087f99]"
+                className="ml-auto inline-flex h-9 items-center gap-2 px-2 text-sm font-medium text-[#18312b] transition hover:text-[#087f99]"
               >
                 Advanced search
                 <ChevronRight className="h-4 w-4 rotate-90" />
@@ -992,9 +994,9 @@ const ProviderDirectoryPage = ({ role }: Props) => {
                   return (
                     <article
                       key={pId}
-                      className="overflow-hidden rounded-lg border border-[#dfe8e3] bg-white shadow-[0_1px_2px_rgba(24,49,43,0.04)]"
+                      className="overflow-hidden border border-[#dfe3e1] bg-white"
                     >
-                      <div className="grid md:min-h-[320px] md:grid-cols-[208px_minmax(0,1fr)_190px]">
+                      <div className="grid md:min-h-[322px] md:grid-cols-[205px_minmax(0,1fr)_210px]">
                         <div className="hidden items-start justify-center p-5 md:flex">
                           <div className="h-[156px] w-[168px] overflow-hidden rounded-lg border border-[#edf2ef] bg-[#f7faf8]">
                             {provider.avatar_url ? (
@@ -1064,8 +1066,9 @@ const ProviderDirectoryPage = ({ role }: Props) => {
                           <button
                             type="button"
                             onClick={() => navigate(`${roleCopy.profileRouteBase}/${pId}`)}
-                            className="h-[42px] flex-1 rounded-md bg-[#087f99] px-3 text-[13px] font-semibold text-white transition hover:bg-[#066b80] md:w-full md:flex-none md:text-[14px]"
+                            className="inline-flex h-[42px] flex-1 items-center justify-center gap-2 rounded-md bg-[#087f99] px-3 text-[13px] font-semibold text-white transition hover:bg-[#066b80] md:w-full md:flex-none md:text-[14px]"
                           >
+                            <MessageCircle className="h-4 w-4" />
                             Send enquiry
                           </button>
                           <button
