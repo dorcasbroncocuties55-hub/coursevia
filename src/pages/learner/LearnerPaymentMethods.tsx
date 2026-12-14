@@ -15,6 +15,7 @@ import {
 } from "@/lib/stripeLearnerApi";
 import { Loader2, CreditCard, Plus, Star, Trash2, Check } from "lucide-react";
 import { toast } from "sonner";
+import DashboardLayout from "@/components/layouts/DashboardLayout";
 
 // ── Coursevia brand tokens ────────────────────────────────────────────────────
 const A = "#2D9E6B";  // Primary
@@ -457,6 +458,7 @@ export default function LearnerPaymentMethods() {
   };
 
   return (
+    <DashboardLayout role="learner">
     <div style={{ minHeight: "100vh", background: "#FAFAFA", padding: "32px 24px" }}>
       <div style={{ maxWidth: 900, margin: "0 auto" }}>
         {/* ── Header ── */}
@@ -570,5 +572,6 @@ export default function LearnerPaymentMethods() {
         />
       )}
     </div>
+    </DashboardLayout>
   );
 }

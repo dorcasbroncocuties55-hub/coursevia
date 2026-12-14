@@ -9,6 +9,7 @@ import { useAuth } from "@/contexts/AuthContext";
 import { useAsync } from "@/lib/portalEngine";
 import { supabase } from "@/integrations/supabase/client";
 import { Loader2, BookOpen, PlayCircle, Award, Download, Search } from "lucide-react";
+import DashboardLayout from "@/components/layouts/DashboardLayout";
 
 // ── Coursevia brand tokens ────────────────────────────────────────────────────
 const A = "#2D9E6B";  // Primary
@@ -304,6 +305,7 @@ export default function LearnerCourses() {
   const completedCount = courses?.filter(c => c.status === "completed").length || 0;
 
   return (
+    <DashboardLayout role="learner">
     <div style={{ minHeight: "100vh", background: "#FAFAFA", padding: "32px 24px" }}>
       <div style={{ maxWidth: 1400, margin: "0 auto" }}>
         {/* ── Header ── */}
@@ -437,5 +439,6 @@ export default function LearnerCourses() {
         )}
       </div>
     </div>
+    </DashboardLayout>
   );
 }

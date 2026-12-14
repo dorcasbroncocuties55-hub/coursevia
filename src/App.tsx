@@ -101,7 +101,6 @@ const TherapistMessages = lazy(() => import("./pages/therapist/TherapistMessages
 const TherapistSettings = lazy(() => import("./pages/therapist/TherapistSettings"));
 
 // Shared dashboard pages
-const LearnerWallet = lazy(() => import("./pages/dashboard/WalletPage").then(m => ({ default: m.LearnerWallet })));
 const CreatorWallet = lazy(() => import("./pages/dashboard/WalletPage").then(m => ({ default: m.CreatorWallet })));
 const TherapistWallet = lazy(() => import("./pages/dashboard/WalletPage").then(m => ({ default: m.TherapistWallet })));
 const CreatorWithdrawals = lazy(() => import("./pages/dashboard/WithdrawalsPage").then(m => ({ default: m.CreatorWithdrawals })));
@@ -432,11 +431,7 @@ const App = () => {
                     />
                     <Route
                       path="/dashboard/wallet"
-                      element={
-                        <ProtectedRoute requiredRole="learner">
-                          <LearnerWallet />
-                        </ProtectedRoute>
-                      }
+                      element={<Navigate to="/dashboard" replace />}
                     />
 
                     {/* New Learner Portal Routes */}

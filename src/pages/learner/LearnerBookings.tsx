@@ -9,6 +9,7 @@ import { useAuth } from "@/contexts/AuthContext";
 import { useAsync } from "@/lib/portalEngine";
 import { supabase } from "@/integrations/supabase/client";
 import { Loader2, Calendar, Video, Clock, MapPin, X, RefreshCcw } from "lucide-react";
+import DashboardLayout from "@/components/layouts/DashboardLayout";
 
 // ── Coursevia brand tokens ────────────────────────────────────────────────────
 const A = "#2D9E6B";  // Primary
@@ -317,6 +318,7 @@ export default function LearnerBookings() {
                             cancelledBookings;
 
   return (
+    <DashboardLayout role="learner">
     <div style={{ minHeight: "100vh", background: "#FAFAFA", padding: "32px 24px" }}>
       <div style={{ maxWidth: 1000, margin: "0 auto" }}>
         {/* ── Header ── */}
@@ -445,5 +447,6 @@ export default function LearnerBookings() {
         )}
       </div>
     </div>
+    </DashboardLayout>
   );
 }

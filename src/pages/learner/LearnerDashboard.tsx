@@ -6,7 +6,8 @@
 import { Link } from "react-router-dom";
 import { useAuth } from "@/contexts/AuthContext";
 import { useAsync } from "@/lib/portalEngine";
-import { Loader2, BookOpen, Calendar, CreditCard, Wallet, ChevronRight, PlayCircle } from "lucide-react";
+import { Loader2, BookOpen, Calendar, CreditCard, ChevronRight, PlayCircle } from "lucide-react";
+import DashboardLayout from "@/components/layouts/DashboardLayout";
 
 async function getDashboardRows<T>(
   table: string,
@@ -286,7 +287,8 @@ export default function LearnerDashboard() {
   const firstName = profile?.full_name?.split(" ")[0] || "Learner";
 
   return (
-    <div style={{ minHeight: "100vh", background: "#FAFAFA", padding: "32px 24px" }}>
+    <DashboardLayout role="learner">
+      <div style={{ minHeight: "100vh", background: "#FAFAFA", padding: "32px 24px" }}>
       <div style={{ maxWidth: 1200, margin: "0 auto" }}>
         {dashboardError && (
           <div role="alert" style={{ marginBottom: 20, padding: 14, border: "1px solid #FCA5A5", borderRadius: 8, background: "#FEF2F2", color: "#991B1B", fontSize: 14, display: "flex", justifyContent: "space-between", alignItems: "center", gap: 12 }}>
@@ -476,22 +478,9 @@ export default function LearnerDashboard() {
               <p style={{ fontFamily: "Inter,sans-serif", fontWeight: 600, fontSize: 14, color: D, margin: 0 }}>Payment Methods</p>
             </div>
           </Link>
-          <Link to="/dashboard/wallet" style={{ textDecoration: "none" }}>
-            <div style={{ padding: 20, border: `1px solid ${B}`, borderRadius: 12, background: "#fff", textAlign: "center", cursor: "pointer", transition: "transform 0.2s, box-shadow 0.2s" }}
-              onMouseEnter={e => {
-                e.currentTarget.style.transform = "translateY(-2px)";
-                e.currentTarget.style.boxShadow = "0 4px 12px rgba(0,0,0,0.08)";
-              }}
-              onMouseLeave={e => {
-                e.currentTarget.style.transform = "translateY(0)";
-                e.currentTarget.style.boxShadow = "none";
-              }}>
-              <Wallet size={32} style={{ color: A, margin: "0 auto 8px" }} />
-              <p style={{ fontFamily: "Inter,sans-serif", fontWeight: 600, fontSize: 14, color: D, margin: 0 }}>Wallet</p>
-            </div>
-          </Link>
         </div>
       </div>
-    </div>
+      </div>
+    </DashboardLayout>
   );
 }

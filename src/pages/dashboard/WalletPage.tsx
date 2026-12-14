@@ -231,10 +231,3 @@ export function CreatorWallet() {
   );
 }
 
-export function LearnerWallet() {
-  return (
-    <DashboardLayout role="learner">
-      <WalletContent role="learner" />
-    </DashboardLayout>
-  );
-}
