@@ -454,9 +454,80 @@ const inferCountryFromBrowser = (): string | undefined => {
   return match?.[1];
 };
 
-export const detectLocation = async (): Promise<GeolocationResult> => {
+const detectBrowserLocation = async (): Promise<GeolocationResult> => {
+  if (!("geolocation" in navigator)) {
+    return { ok: false, error: "This browser does not support location access." };
+  }
+
+  const isLocalhost = window.location.hostname === "localhost" || window.location.hostname === "127.0.0.1";
+  if (!window.isSecureContext && !isLocalhost) {
+    return { ok: false, error: "Location access requires a secure connection (HTTPS)." };
+  }
+
+  return new Promise((resolve) => {
+    navigator.geolocation.getCurrentPosition(
+      async ({ coords }) => {
+        let inferredCity: string | undefined;
+        let inferredCountry: string | undefined;
+
+        try {
+          const controller = new AbortController();
+          const timeoutId = setTimeout(() => controller.abort(), 5_000);
+          try {
+            const reverse = await fetch(
+              `https://nominatim.openstreetmap.org/reverse?format=json&lat=${coords.latitude}&lon=${coords.longitude}&addressdetails=1`,
+              {
+                headers: { "Accept-Language": navigator.language || "en" },
+                signal: controller.signal,
+              },
+            );
+            if (reverse.ok) {
+              const data = await reverse.json();
+              const address = data.address as Record<string, string | undefined> | undefined;
+              inferredCity = address?.city || address?.town || address?.village || address?.county;
+              inferredCountry = address?.country;
+            }
+          } finally {
+            clearTimeout(timeoutId);
+          }
+        } catch {
+          // Coordinates are still useful even when reverse geocoding is unavailable.
+        }
+
+        const matchedCountry = DIRECTORY_COUNTRIES.find(
+          (country) => country.name.toLowerCase() === inferredCountry?.toLowerCase(),
+        )?.name;
+        resolve({
+          ok: true,
+          latitude: coords.latitude,
+          longitude: coords.longitude,
+          inferredCity,
+          inferredCountry: matchedCountry || inferCountryFromBrowser(),
+        });
+      },
+      (error) => {
+        const message = error.code === 1
+          ? "Location permission denied. Allow location access in your browser and try again."
+          : error.code === 3
+            ? "Location request timed out. Try again."
+            : "Could not get your location. Check your device location settings.";
+        resolve({ ok: false, error: message, inferredCountry: inferCountryFromBrowser() });
+      },
+      { enableHighAccuracy: false, timeout: 10_000, maximumAge: 300_000 },
+    );
+  });
+};
+
+export const detectLocation = async (
+  options: { preferBrowserGeolocation?: boolean } = {},
+): Promise<GeolocationResult> => {
   if (typeof window === "undefined") {
     return { ok: false, error: "Window is not available." };
+  }
+
+  if (options.preferBrowserGeolocation) {
+    const browserResult = await detectBrowserLocation();
+    if (browserResult.ok) return browserResult;
   }
 
   // ── 1. Try IP-based geolocation first (no permission needed, works everywhere) ──
@@ -481,40 +552,8 @@ export const detectLocation = async (): Promise<GeolocationResult> => {
   } catch {}
 
   // ── 2. Try browser geolocation (requires permission) ──
-  if ("geolocation" in navigator) {
-    const isLocalhost = window.location.hostname === "localhost" || window.location.hostname === "127.0.0.1";
-    const isSecure = window.location.protocol === "https:";
-    if (isSecure || isLocalhost) {
-      const geoResult = await new Promise<GeolocationResult>((resolve) => {
-        navigator.geolocation.getCurrentPosition(
-          async (position) => {
-            const latitude = position.coords.latitude;
-            const longitude = position.coords.longitude;
-            let inferredCity: string | undefined;
-
-            try {
-              const reverse = await fetch(`https://nominatim.openstreetmap.org/reverse?format=json&lat=${latitude}&lon=${longitude}&addressdetails=1`, {
-                headers: { "Accept-Language": navigator.language || "en", "User-Agent": "Coursevia/1.0" },
-              });
-              if (reverse.ok) {
-                const data = await reverse.json();
-                inferredCity = data.address?.city || data.address?.town || data.address?.village || data.address?.county;
-              }
-            } catch {}
-
-            resolve({ ok: true, latitude, longitude, inferredCity, inferredCountry: inferCountryFromBrowser() });
-          },
-          (err) => {
-            const inferredCountry = inferCountryFromBrowser();
-            if (err.code === 1) return resolve({ ok: false, error: "Location permission denied.", inferredCountry });
-            resolve({ ok: false, error: "Could not get location.", inferredCountry });
-          },
-          { enableHighAccuracy: false, timeout: 6000, maximumAge: 600000 },
-        );
-      });
-      if (geoResult.ok || geoResult.inferredCountry) return geoResult;
-    }
-  }
+  const geoResult = await detectBrowserLocation();
+  if (geoResult.ok || geoResult.inferredCountry) return geoResult;
 
   // ── 3. Fallback: timezone inference ──
   const inferredCountry = inferCountryFromBrowser();
