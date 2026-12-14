@@ -1441,7 +1441,10 @@ const Onboarding = () => {
       }, 10000);
       void Promise.resolve(supabase
         .from("user_roles")
-        .upsert({ user_id: authUser.id, role: finalRole }, { onConflict: "user_id,role" }))
+        .upsert(
+          { user_id: authUser.id, role: finalRole },
+          { onConflict: "user_id,role", ignoreDuplicates: true }
+        ))
         .then(({ error: roleError }) => {
           window.clearTimeout(roleSaveTimer);
           if (roleError) {
