@@ -11,6 +11,7 @@ import { isJudgePortalDomain, getJudgePortalRedirect } from "@/utils/subdomainRo
 
 import ProtectedRoute from "@/components/ProtectedRoute";
 import AuthDecisionGuard from "./components/AuthDecisionGuard";
+import CreatorLayout from "@/components/layouts/CreatorLayout";
 import WelcomeBanner from "@/components/WelcomeBanner";
 
 // Public pages
@@ -327,7 +328,7 @@ const App = () => {
                       path="/creator"
                       element={
                         <ProtectedRoute requiredRole="creator">
-                          <CreatorDashboard />
+                          <CreatorLayout><CreatorDashboard /></CreatorLayout>
                         </ProtectedRoute>
                       }
                     />
@@ -766,7 +767,7 @@ const App = () => {
                       path="/creator/dashboard"
                       element={
                         <ProtectedRoute requiredRole="creator">
-                          <CreatorDashboard />
+                          <CreatorLayout><CreatorDashboard /></CreatorLayout>
                         </ProtectedRoute>
                       }
                     />
@@ -774,7 +775,7 @@ const App = () => {
                       path="/creator/courses"
                       element={
                         <ProtectedRoute requiredRole="creator">
-                          <CreatorCourses />
+                          <CreatorLayout><CreatorCourses /></CreatorLayout>
                         </ProtectedRoute>
                       }
                     />
@@ -782,7 +783,7 @@ const App = () => {
                       path="/creator/create-course"
                       element={
                         <ProtectedRoute requiredRole="creator">
-                          <CreateCourse />
+                          <CreatorLayout><CreateCourse /></CreatorLayout>
                         </ProtectedRoute>
                       }
                     />
@@ -790,7 +791,7 @@ const App = () => {
                       path="/creator/students"
                       element={
                         <ProtectedRoute requiredRole="creator">
-                          <CreatorStudents />
+                          <CreatorLayout><CreatorStudents /></CreatorLayout>
                         </ProtectedRoute>
                       }
                     />
@@ -798,7 +799,7 @@ const App = () => {
                       path="/creator/analytics"
                       element={
                         <ProtectedRoute requiredRole="creator">
-                          <CreatorAnalytics />
+                          <CreatorLayout><CreatorAnalytics /></CreatorLayout>
                         </ProtectedRoute>
                       }
                     />
@@ -814,7 +815,7 @@ const App = () => {
                       path="/creator/messages"
                       element={
                         <ProtectedRoute requiredRole="creator">
-                          <CreatorMessages />
+                          <CreatorLayout><CreatorMessages /></CreatorLayout>
                         </ProtectedRoute>
                       }
                     />
@@ -822,7 +823,7 @@ const App = () => {
                       path="/creator/settings"
                       element={
                         <ProtectedRoute requiredRole="creator">
-                          <CreatorSettings />
+                          <CreatorLayout><CreatorSettings /></CreatorLayout>
                         </ProtectedRoute>
                       }
                     />

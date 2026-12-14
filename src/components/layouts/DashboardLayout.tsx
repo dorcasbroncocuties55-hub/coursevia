@@ -9,9 +9,7 @@ import {
   Video,
   Calendar,
   MessageSquare,
-  Bell,
   CreditCard,
-  Heart,
   Settings,
   User,
   Wallet,
@@ -23,6 +21,7 @@ import {
   ArrowDownCircle,
   UserPlus,
   Send,
+  GraduationCap,
 } from "lucide-react";
 
 type Role = "learner" | "coach" | "creator" | "therapist" | "admin";
@@ -35,16 +34,12 @@ type NavItem = {
 
 const learnerNav: NavItem[] = [
   { label: "Dashboard", href: "/dashboard", icon: LayoutDashboard },
-  { label: "My Videos", href: "/dashboard/videos", icon: Video },
   { label: "Bookings", href: "/dashboard/bookings", icon: Calendar },
-  { label: "Wishlist", href: "/dashboard/wishlist", icon: Heart },
-  { label: "Messages", href: "/dashboard/messages", icon: MessageSquare },
+  { label: "Video Courses", href: "/dashboard/videos", icon: Video },
   { label: "Payments", href: "/dashboard/payments", icon: CreditCard },
-  { label: "Payment Methods", href: "/dashboard/payment-methods", icon: Wallet },
+  { label: "Messages", href: "/dashboard/messages", icon: MessageSquare },
   { label: "Subscription", href: "/dashboard/subscription", icon: FileText },
-  { label: "Invite Friends", href: "/dashboard/invite", icon: UserPlus },
-  { label: "Notifications", href: "/dashboard/notifications", icon: Bell },
-  { label: "Profile", href: "/dashboard/profile", icon: User },
+  { label: "Settings", href: "/dashboard/profile", icon: Settings },
 ];
 
 const coachNav: NavItem[] = [
@@ -124,7 +119,16 @@ interface DashboardLayoutProps {
 const DashboardLayout = ({ children, role }: DashboardLayoutProps) => {
   const location = useLocation();
   const navigate = useNavigate();
-  const { logout, profile } = useAuth();
+  const { logout, profile, user } = useAuth();
+
+  const sidebarName =
+    profile?.display_name?.trim() ||
+    profile?.full_name?.trim() ||
+    (typeof user?.user_metadata?.full_name === "string" ? user.user_metadata.full_name.trim() : "") ||
+    (typeof user?.user_metadata?.name === "string" ? user.user_metadata.name.trim() : "") ||
+    profile?.email?.trim() ||
+    user?.email?.split("@")[0] ||
+    "User";
 
   const navMap = { learner: learnerNav, coach: coachNav, creator: creatorNav, therapist: therapistNav, admin: adminNav };
   const nav = navMap[role];
@@ -137,24 +141,40 @@ const DashboardLayout = ({ children, role }: DashboardLayoutProps) => {
   return (
     <div className="h-screen bg-background flex overflow-hidden">
       {/* Fixed Sidebar */}
-      <aside className="w-64 border-r border-border bg-card hidden lg:flex flex-col fixed left-0 top-0 h-screen z-10">
-        <div className="p-4 border-b border-border shrink-0">
-          <Link to={homeHref} className="text-lg font-bold text-primary">Coursevia</Link>
-          <p className="text-xs text-muted-foreground capitalize mt-0.5">{role} Dashboard</p>
+      <aside className={`${role === "learner" ? "w-[260px]" : "w-64"} border-r border-border bg-card hidden lg:flex flex-col fixed left-0 top-0 h-screen z-10`}>
+        <div className={`${role === "learner" ? "p-6" : "p-4"} border-b border-border shrink-0`}>
+          {role === "learner" ? (
+            <Link to={homeHref} className="flex items-center gap-3 text-foreground no-underline">
+              <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-primary text-primary-foreground">
+                <GraduationCap size={21} />
+              </span>
+              <span className="flex flex-col">
+                <span className="text-lg font-bold leading-tight">Coursevia</span>
+                <span className="mt-1 text-[10px] font-medium tracking-wide text-muted-foreground">LEARNER PORTAL</span>
+              </span>
+            </Link>
+          ) : (
+            <>
+              <Link to={homeHref} className="text-lg font-bold text-primary">Coursevia</Link>
+              <p className="text-xs text-muted-foreground capitalize mt-0.5">{role} Dashboard</p>
+            </>
+          )}
         </div>
 
-        <nav className="flex-1 p-3 space-y-0.5 overflow-y-auto">
+        <nav className={`${role === "learner" ? "px-6 py-2 space-y-1" : "p-3 space-y-0.5"} flex-1 overflow-y-auto`}>
           {nav.map((item) => {
             const isActive = location.pathname === item.href;
             return (
               <Link
                 key={item.href}
                 to={item.href}
-                className={`flex items-center gap-3 px-3 py-2 rounded-md text-sm transition-colors ${
+                className={`flex items-center gap-3 rounded-md text-sm transition-colors ${
                   isActive
-                    ? "bg-primary/10 text-primary font-medium"
+                    ? role === "learner"
+                      ? "bg-[#d2faf3] text-[#078f84] font-medium"
+                      : "bg-primary/10 text-primary font-medium"
                     : "text-muted-foreground hover:text-foreground hover:bg-secondary"
-                }`}
+                } ${role === "learner" ? "px-4 py-3" : "px-3 py-2"}`}
               >
                 <item.icon size={18} />
                 {item.label}
@@ -166,16 +186,19 @@ const DashboardLayout = ({ children, role }: DashboardLayoutProps) => {
         <div className="p-3 border-t border-border shrink-0">
           <div className="flex items-center gap-3 px-3 py-2 mb-2">
             {profile?.avatar_url ? (
-              <img src={profile.avatar_url} alt={profile?.full_name || "Avatar"} className="h-8 w-8 rounded-full object-cover border border-border" />
+              <img src={profile.avatar_url} alt={sidebarName} className="h-8 w-8 rounded-full object-cover border border-border" />
             ) : (
               <div className="h-8 w-8 rounded-full bg-primary/10 flex items-center justify-center text-primary text-sm font-medium">
-                {(profile?.full_name || profile?.email || "User")[0]?.toUpperCase() || "U"}
+                {sidebarName[0]?.toUpperCase() || "U"}
               </div>
             )}
             <div className="flex-1 min-w-0">
               <p className="text-sm font-medium text-foreground truncate">
-                {profile?.full_name || profile?.email || "User"}
+                {sidebarName}
               </p>
+              {role === "learner" && (
+                <p className="text-xs text-muted-foreground">Learner</p>
+              )}
             </div>
           </div>
           <button
@@ -220,7 +243,7 @@ const DashboardLayout = ({ children, role }: DashboardLayoutProps) => {
 
       {/* Main Content — scrolls independently, sidebar stays fixed */}
       <main
-        className="flex-1 lg:ml-64 overflow-y-auto"
+        className={`flex-1 ${role === "learner" ? "lg:ml-[260px]" : "lg:ml-64"} overflow-y-auto`}
         style={{ WebkitOverflowScrolling: "touch" }}
       >
         <div className="p-4 pt-28 lg:pt-8 lg:p-8 min-h-full">

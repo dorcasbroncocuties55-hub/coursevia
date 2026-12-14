@@ -73,7 +73,7 @@ function useEnrolledCourses(userId: string | undefined) {
           .from("profiles")
           .select("full_name, avatar_url")
           .eq("user_id", course.creator_id)
-          .single();
+          .maybeSingle();
 
         // Get completed lessons
         const { data: progress, error: progressError } = await supabase

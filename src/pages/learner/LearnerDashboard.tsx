@@ -1,18 +1,83 @@
-/**
- * LearnerDashboard - Main dashboard for learners
- * Shows: Stats, Continue Learning, Upcoming Sessions, Quick Actions
- */
-
+import { useMemo } from "react";
 import { Link } from "react-router-dom";
+import {
+  ArrowUpRight,
+  Award,
+  BookOpen,
+  CalendarDays,
+  CalendarPlus,
+  CheckCircle2,
+  Clock3,
+  GraduationCap,
+  LoaderCircle,
+  MessageSquareText,
+  Search,
+  Video,
+} from "lucide-react";
+import DashboardLayout from "@/components/layouts/DashboardLayout";
 import { useAuth } from "@/contexts/AuthContext";
 import { useAsync } from "@/lib/portalEngine";
-import { Loader2, BookOpen, Calendar, CreditCard, ChevronRight, PlayCircle } from "lucide-react";
-import DashboardLayout from "@/components/layouts/DashboardLayout";
+import "./LearnerDashboard.css";
+
+interface DashboardBooking {
+  id: string;
+  scheduled_at: string;
+  duration_minutes: number;
+  meeting_url: string | null;
+  coach_id: string;
+  coach_services: { title: string } | null;
+}
+
+interface CoachProfile {
+  id: string;
+  user_id: string;
+}
+
+interface PersonProfile {
+  user_id: string;
+  full_name: string | null;
+  avatar_url: string | null;
+}
+
+interface CourseEnrollment {
+  id: string;
+  course_id: string;
+  status: string | null;
+  enrolled_at: string;
+  courses: { title: string } | null;
+}
+
+interface CertificateRecord {
+  id: string;
+  created_at: string;
+  courses: { title: string } | null;
+}
+
+interface LearnerSession extends DashboardBooking {
+  coach_name: string | null;
+  coach_avatar: string | null;
+}
+
+interface ActivityItem {
+  id: string;
+  title: string;
+  detail: string;
+  occurredAt: string;
+  kind: "session" | "enrollment" | "certificate";
+}
+
+interface LearnerDashboardData {
+  coursesInProgress: number;
+  hoursLearned: number;
+  certificatesEarned: number;
+  upcomingSessions: LearnerSession[];
+  recentActivity: ActivityItem[];
+}
 
 async function getDashboardRows<T>(
   table: string,
   accessToken: string | undefined,
-  params: Record<string, string>
+  params: Record<string, string>,
 ): Promise<T[]> {
   const supabaseUrl = import.meta.env.VITE_SUPABASE_URL;
   const publishableKey = import.meta.env.VITE_SUPABASE_ANON_KEY;
@@ -23,464 +88,423 @@ async function getDashboardRows<T>(
   const url = new URL(`/rest/v1/${table}`, supabaseUrl);
   Object.entries(params).forEach(([key, value]) => url.searchParams.set(key, value));
 
-  const response = await fetch(url, {
-    headers: {
-      apikey: publishableKey,
-      Authorization: `Bearer ${accessToken}`,
-    },
+  const rows: T[] = [];
+  const pageSize = 1000;
+  for (let offset = 0; ; offset += pageSize) {
+    const response = await fetch(url, {
+      headers: {
+        apikey: publishableKey,
+        Authorization: `Bearer ${accessToken}`,
+        Range: `${offset}-${offset + pageSize - 1}`,
+      },
+    });
+
+    if (!response.ok) {
+      const body = await response.text();
+      console.error(`Learner dashboard ${table} request failed`, {
+        status: response.status,
+        statusText: response.statusText,
+        body,
+      });
+      throw new Error(`${table} request failed (${response.status}): ${body || response.statusText}`);
+    }
+
+    const page = await response.json() as T[];
+    rows.push(...page);
+    if (page.length < pageSize) return rows;
+  }
+}
+
+async function getCoachProfiles(
+  coachIds: string[],
+  accessToken: string | undefined,
+): Promise<Map<string, PersonProfile>> {
+  const uniqueCoachIds = [...new Set(coachIds.filter(Boolean))];
+  if (uniqueCoachIds.length === 0) return new Map();
+
+  const coachProfiles = await getDashboardRows<CoachProfile>("coach_profiles", accessToken, {
+    select: "id,user_id",
+    id: `in.(${uniqueCoachIds.join(",")})`,
+  });
+  const userIds = [...new Set(coachProfiles.map((coach) => coach.user_id).filter(Boolean))];
+  if (userIds.length === 0) return new Map();
+
+  const profiles = await getDashboardRows<PersonProfile>("profiles", accessToken, {
+    select: "user_id,full_name,avatar_url",
+    user_id: `in.(${userIds.join(",")})`,
+  });
+  const peopleByUserId = new Map(profiles.map((profile) => [profile.user_id, profile]));
+
+  return new Map(
+    coachProfiles.flatMap((coach) => {
+      const person = peopleByUserId.get(coach.user_id);
+      return person ? [[coach.id, person] as const] : [];
+    }),
+  );
+}
+
+async function loadLearnerDashboard(
+  userId: string | undefined,
+  accessToken: string | undefined,
+): Promise<LearnerDashboardData> {
+  if (!userId) {
+    throw new Error("Sign in to load your learner dashboard.");
+  }
+
+  const now = new Date().toISOString();
+  const [
+    activeEnrollments,
+    learningTime,
+    certificates,
+    upcomingBookings,
+    completedBookings,
+    recentEnrollments,
+    recentCertificates,
+  ] = await Promise.all([
+    getDashboardRows<{ id: string }>("course_enrollments", accessToken, {
+      select: "id",
+      student_id: `eq.${userId}`,
+      status: "eq.active",
+    }),
+    getDashboardRows<{ time_spent_minutes: number | null }>("lesson_progress", accessToken, {
+      select: "time_spent_minutes",
+      student_id: `eq.${userId}`,
+    }),
+    getDashboardRows<{ id: string }>("certificates", accessToken, {
+      select: "id",
+      student_id: `eq.${userId}`,
+    }),
+    getDashboardRows<DashboardBooking>("bookings", accessToken, {
+      select: "id,scheduled_at,duration_minutes,meeting_url,coach_id,coach_services(title)",
+      learner_id: `eq.${userId}`,
+      scheduled_at: `gte.${now}`,
+      status: "eq.confirmed",
+      order: "scheduled_at.asc",
+      limit: "3",
+    }),
+    getDashboardRows<DashboardBooking>("bookings", accessToken, {
+      select: "id,scheduled_at,duration_minutes,meeting_url,coach_id,coach_services(title)",
+      learner_id: `eq.${userId}`,
+      scheduled_at: `lt.${now}`,
+      status: "eq.completed",
+      order: "scheduled_at.desc",
+      limit: "5",
+    }),
+    getDashboardRows<CourseEnrollment>("course_enrollments", accessToken, {
+      select: "id,course_id,status,enrolled_at,courses(title)",
+      student_id: `eq.${userId}`,
+      order: "enrolled_at.desc",
+      limit: "5",
+    }),
+    getDashboardRows<CertificateRecord>("certificates", accessToken, {
+      select: "id,created_at,courses(title)",
+      student_id: `eq.${userId}`,
+      order: "created_at.desc",
+      limit: "5",
+    }),
+  ]);
+
+  const coachIds = [
+    ...upcomingBookings.map((booking) => booking.coach_id),
+    ...completedBookings.map((booking) => booking.coach_id),
+  ];
+  const coachesById = await getCoachProfiles(coachIds, accessToken);
+
+  const upcomingSessions = upcomingBookings.map((booking) => {
+    const coach = coachesById.get(booking.coach_id);
+    return {
+      ...booking,
+      coach_name: coach?.full_name ?? null,
+      coach_avatar: coach?.avatar_url ?? null,
+    };
   });
 
-  if (!response.ok) {
-    const body = await response.text();
-    console.error(`Dashboard REST ${table} HTTP error`, {
-      status: response.status,
-      statusText: response.statusText,
-      body,
-    });
-    throw new Error(`${table} request failed (${response.status}): ${body || response.statusText}`);
-  }
-
-  return await response.json() as T[];
-}
-
-// ── Coursevia brand tokens ────────────────────────────────────────────────────
-const A = "#2D9E6B";  // Primary
-const D = "#0F3D2E";  // Dark
-const B = "#EAE6E2";  // Border
-const TS = "#6B7280"; // Text secondary
-
-// ── Components ────────────────────────────────────────────────────────────────
-const Card = ({ children, style = {} }: { children: React.ReactNode; style?: React.CSSProperties }) => (
-  <div style={{ background: "#fff", border: `1px solid ${B}`, borderRadius: 16, padding: 24, ...style }}>
-    {children}
-  </div>
-);
-
-const SectionHead = ({ title, link, linkLabel }: { title: string; link?: string; linkLabel?: string }) => (
-  <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 16 }}>
-    <h2 style={{ fontFamily: "Inter,sans-serif", fontWeight: 700, fontSize: 20, color: D, margin: 0 }}>{title}</h2>
-    {link && (
-      <Link to={link} style={{ fontFamily: "Inter,sans-serif", fontWeight: 600, fontSize: 13, color: A, textDecoration: "none", display: "flex", alignItems: "center", gap: 4 }}>
-        {linkLabel} <ChevronRight size={14} />
-      </Link>
-    )}
-  </div>
-);
-
-const StatCard = ({ icon, label, value, color }: { icon: React.ReactNode; label: string; value: string | number; color: string }) => (
-  <div style={{
-    background: "#fff",
-    border: `1px solid ${B}`,
-    borderRadius: 12,
-    padding: 20,
-    display: "flex",
-    alignItems: "center",
-    gap: 16,
-  }}>
-    <div style={{
-      width: 48,
-      height: 48,
-      borderRadius: 12,
-      background: `${color}15`,
-      display: "flex",
-      alignItems: "center",
-      justifyContent: "center",
-      flexShrink: 0,
-    }}>
-      {icon}
-    </div>
-    <div>
-      <p style={{ fontFamily: "Inter,sans-serif", fontSize: 13, color: TS, margin: "0 0 4px" }}>{label}</p>
-      <p style={{ fontFamily: "Inter,sans-serif", fontWeight: 700, fontSize: 24, color: D, margin: 0 }}>{value}</p>
-    </div>
-  </div>
-);
-
-// ── Data Hooks ────────────────────────────────────────────────────────────────
-async function runDashboardQuery<T>(label: string, operation: PromiseLike<T>): Promise<T> {
-  console.log(`📊 Starting learner dashboard query: ${label}`);
-  try {
-    const result = await Promise.resolve(operation);
-    console.log(`✅ Learner dashboard query completed: ${label}`);
-    return result;
-  } catch (error) {
-    console.error(`💥 Learner dashboard query failed: ${label}`, error);
-    throw error;
-  }
-}
-
-interface DashboardStats {
-  totalEnrolled: number;
-  completedCourses: number;
-  upcomingSessions: number;
-  totalSpent: number;
-}
-
-function useDashboardStats(userId: string | undefined, accessToken: string | undefined) {
-  return useAsync<DashboardStats>(async () => {
-    if (!userId) return { totalEnrolled: 0, completedCourses: 0, upcomingSessions: 0, totalSpent: 0 };
-
-    const [enrollments, bookings, payments] = await Promise.all([
-      runDashboardQuery("enrollments", getDashboardRows<{ id: string; status: string | null }>(
-        "course_enrollments",
-        accessToken,
-        { select: "id,status", student_id: `eq.${userId}` }
-      )),
-      runDashboardQuery("confirmed bookings", getDashboardRows<{ id: string }>(
-        "bookings",
-        accessToken,
-        {
-          select: "id",
-          learner_id: `eq.${userId}`,
-          scheduled_at: `gte.${new Date().toISOString()}`,
-          status: "eq.confirmed",
-        }
-      )),
-      runDashboardQuery("completed payments", getDashboardRows<{ amount: number }>(
-        "payments",
-        accessToken,
-        { select: "amount", payer_id: `eq.${userId}`, status: "eq.completed" }
-      )),
-    ]);
-    const totalEnrolled = enrollments?.length || 0;
-    const completedCourses = enrollments?.filter(e => e.status === "completed").length || 0;
-    const upcomingSessions = bookings?.length || 0;
-
-    const totalSpent = payments?.reduce((sum, p) => sum + (p.amount || 0), 0) || 0;
-
-    return { totalEnrolled, completedCourses, upcomingSessions, totalSpent };
-  }, [userId, accessToken]);
-}
-
-interface InProgressCourse {
-  id: string;
-  title: string;
-  thumbnail: string | null;
-  progress: number;
-  totalLessons: number;
-  completedLessons: number;
-}
-
-function useInProgressCourses(userId: string | undefined, accessToken: string | undefined) {
-  return useAsync<InProgressCourse[]>(async () => {
-    if (!userId) return [];
-
-    const enrollments = await runDashboardQuery(
-      "in-progress enrollments",
-      getDashboardRows<any>("course_enrollments", accessToken, {
-        select: "id,course_id,courses(id,title,thumbnail_url,lessons(id))",
-        student_id: `eq.${userId}`,
-        status: "eq.active",
-        limit: "3",
-      })
-    );
-
-    if (!enrollments) return [];
-
-    const courses = await Promise.all(
-      enrollments.map(async (enrollment: any) => {
-        const course = enrollment.courses;
-        const totalLessons = course.lessons?.length || 0;
-
-        // Get completed lessons
-        const progress = await runDashboardQuery(
-          "completed lessons",
-          getDashboardRows<{ id: string }>("lesson_progress", accessToken, {
-            select: "id",
-            student_id: `eq.${userId}`,
-            enrollment_id: `eq.${enrollment.id}`,
-            status: "eq.completed",
-          })
-        );
-
-        const completedLessons = progress?.length || 0;
-        const progressPercent = totalLessons > 0 ? Math.round((completedLessons / totalLessons) * 100) : 0;
-
-        return {
-          id: course.id,
-          title: course.title,
-          thumbnail: course.thumbnail_url,
-          progress: progressPercent,
-          totalLessons,
-          completedLessons,
-        };
-      })
-    );
-
-    return courses.filter(c => c.progress < 100);
-  }, [userId, accessToken]);
-}
-
-interface UpcomingSession {
-  id: string;
-  scheduled_at: string;
-  duration_minutes: number;
-  coach_name: string;
-  coach_avatar: string | null;
-  service_title: string;
-  meeting_url: string | null;
-}
-
-function useUpcomingSessions(userId: string | undefined, accessToken: string | undefined) {
-  return useAsync<UpcomingSession[]>(async () => {
-    if (!userId) return [];
-
-    const bookings = await runDashboardQuery(
-      "upcoming sessions",
-      getDashboardRows<any>("bookings", accessToken, {
-        select: "id,scheduled_at,duration_minutes,meeting_url,coach_id,service_id,coach_services(title)",
-        learner_id: `eq.${userId}`,
-        scheduled_at: `gte.${new Date().toISOString()}`,
-        status: "eq.confirmed",
-        order: "scheduled_at.asc",
-        limit: "3",
-      })
-    );
-    if (!bookings) return [];
-
-    const coachIds = Array.from(
-      new Set(bookings.map((booking: any) => booking.coach_id).filter(Boolean))
-    );
-    const coachProfiles = coachIds.length
-      ? await runDashboardQuery(
-          "session coach profiles",
-          getDashboardRows<any>("profiles", accessToken, {
-            select: "user_id,full_name,avatar_url",
-            user_id: `in.(${coachIds.join(",")})`,
-          })
-        )
-      : [];
-
-    const coachProfileMap = new Map(
-      coachProfiles.map((coachProfile: any) => [coachProfile.user_id, coachProfile])
-    );
-
-    return bookings.map((b: any) => {
-      const coachProfile = coachProfileMap.get(b.coach_id);
+  const recentActivity: ActivityItem[] = [
+    ...completedBookings.map((booking) => {
+      const coachName = coachesById.get(booking.coach_id)?.full_name;
+      const serviceTitle = booking.coach_services?.title;
       return {
-        id: b.id,
-        scheduled_at: b.scheduled_at,
-        duration_minutes: b.duration_minutes,
-        coach_name: coachProfile?.full_name || "Coach",
-        coach_avatar: coachProfile?.avatar_url || null,
-        service_title: b.coach_services?.title || "Session",
-        meeting_url: b.meeting_url,
+        id: `session-${booking.id}`,
+        title: coachName ? `Completed session with ${coachName}` : "Completed coaching session",
+        detail: serviceTitle ? `Session: ${serviceTitle}` : "Coaching session completed",
+        occurredAt: booking.scheduled_at,
+        kind: "session" as const,
       };
-    });
-  }, [userId, accessToken]);
+    }),
+    ...recentEnrollments.map((enrollment) => ({
+      id: `enrollment-${enrollment.id}`,
+      title: enrollment.courses?.title
+        ? `Enrolled in ${enrollment.courses.title}`
+        : "Course enrollment recorded",
+      detail: enrollment.status === "completed" ? "Course completed" : "Enrollment recorded",
+      occurredAt: enrollment.enrolled_at,
+      kind: "enrollment" as const,
+    })),
+    ...recentCertificates.map((certificate) => ({
+      id: `certificate-${certificate.id}`,
+      title: "Certificate earned",
+      detail: certificate.courses?.title ?? "Course details unavailable",
+      occurredAt: certificate.created_at,
+      kind: "certificate" as const,
+    })),
+  ]
+    .sort((a, b) => new Date(b.occurredAt).getTime() - new Date(a.occurredAt).getTime())
+    .slice(0, 4);
+
+  const totalMinutesLearned = learningTime.reduce(
+    (total, record) => total + Math.max(0, Number(record.time_spent_minutes) || 0),
+    0,
+  );
+
+  return {
+    coursesInProgress: activeEnrollments.length,
+    hoursLearned: totalMinutesLearned / 60,
+    certificatesEarned: certificates.length,
+    upcomingSessions,
+    recentActivity,
+  };
 }
 
-// ── Main Component ────────────────────────────────────────────────────────────
+function formatRelativeTime(value: string) {
+  const elapsedSeconds = Math.round((new Date(value).getTime() - Date.now()) / 1000);
+  const units: Array<[Intl.RelativeTimeFormatUnit, number]> = [
+    ["year", 31_536_000],
+    ["month", 2_592_000],
+    ["week", 604_800],
+    ["day", 86_400],
+    ["hour", 3_600],
+    ["minute", 60],
+  ];
+  const formatter = new Intl.RelativeTimeFormat("en", { numeric: "auto" });
+  const unit = units.find(([, seconds]) => Math.abs(elapsedSeconds) >= seconds);
+  if (!unit) return "just now";
+  return formatter.format(Math.round(elapsedSeconds / unit[1]), unit[0]);
+}
+
+function formatSessionDate(value: string) {
+  return new Intl.DateTimeFormat("en", {
+    weekday: "long",
+    month: "short",
+    day: "numeric",
+  }).format(new Date(value));
+}
+
+function formatSessionTime(value: string) {
+  return new Intl.DateTimeFormat("en", {
+    hour: "numeric",
+    minute: "2-digit",
+  }).format(new Date(value));
+}
+
 export default function LearnerDashboard() {
   const { user, session, profile } = useAuth();
   const accessToken = session?.access_token;
-  const { data: stats, loading: loadingStats, error: statsError, refetch: refetchStats } = useDashboardStats(user?.id, accessToken);
-  const { data: inProgressCourses, loading: loadingCourses, error: coursesError, refetch: refetchCourses } = useInProgressCourses(user?.id, accessToken);
-  const { data: upcomingSessions, loading: loadingSessions, error: sessionsError, refetch: refetchSessions } = useUpcomingSessions(user?.id, accessToken);
-  const dashboardError = statsError || coursesError || sessionsError;
-  const retryDashboard = () => {
-    refetchStats();
-    refetchCourses();
-    refetchSessions();
-  };
+  const {
+    data,
+    loading,
+    error,
+    refetch,
+  } = useAsync(
+    () => loadLearnerDashboard(user?.id, accessToken),
+    [user?.id, accessToken],
+  );
 
-  const firstName = profile?.full_name?.split(" ")[0] || "Learner";
+  const firstName = useMemo(() => {
+    const fullName = profile?.full_name?.trim() ||
+      (typeof user?.user_metadata?.full_name === "string" ? user.user_metadata.full_name.trim() : "");
+    return fullName.split(/\s+/)[0] || "";
+  }, [profile?.full_name, user?.user_metadata?.full_name]);
+
+  const nextSession = data?.upcomingSessions[0];
+  const sessionMessage = nextSession
+    ? `Your next coaching session is ${formatRelativeTime(nextSession.scheduled_at)}.`
+    : "Pick up where you left off and keep building your skills.";
 
   return (
     <DashboardLayout role="learner">
-      <div style={{ minHeight: "100vh", background: "#FAFAFA", padding: "32px 24px" }}>
-      <div style={{ maxWidth: 1200, margin: "0 auto" }}>
-        {dashboardError && (
-          <div role="alert" style={{ marginBottom: 20, padding: 14, border: "1px solid #FCA5A5", borderRadius: 8, background: "#FEF2F2", color: "#991B1B", fontSize: 14, display: "flex", justifyContent: "space-between", alignItems: "center", gap: 12 }}>
-            Some dashboard details could not load: {dashboardError}
-            <button type="button" onClick={retryDashboard} style={{ border: "1px solid #991B1B", borderRadius: 6, background: "#fff", color: "#991B1B", padding: "6px 10px", cursor: "pointer", flexShrink: 0 }}>
-              Retry
-            </button>
-          </div>
-        )}
-        {/* ── Header ── */}
-        <div style={{ marginBottom: 32 }}>
-          <h1 style={{ fontFamily: "Inter,sans-serif", fontWeight: 700, fontSize: 28, color: D, margin: 0 }}>
-            Welcome back, {firstName}
-          </h1>
-          <p style={{ fontFamily: "Inter,sans-serif", fontSize: 14, color: TS, marginTop: 4 }}>
-            Continue your learning journey
-          </p>
-        </div>
-
-        {/* ── Stats Grid ── */}
-        {loadingStats ? (
-          <div style={{ display: "flex", justifyContent: "center", padding: 40 }}>
-            <Loader2 size={32} className="animate-spin" style={{ color: A }} />
-          </div>
-        ) : (
-          <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(240px, 1fr))", gap: 16, marginBottom: 32 }}>
-            <StatCard icon={<BookOpen size={24} style={{ color: A }} />} label="Enrolled Courses" value={stats?.totalEnrolled || 0} color={A} />
-            <StatCard icon={<PlayCircle size={24} style={{ color: "#3B82F6" }} />} label="Completed" value={stats?.completedCourses || 0} color="#3B82F6" />
-            <StatCard icon={<Calendar size={24} style={{ color: "#F59E0B" }} />} label="Upcoming Sessions" value={stats?.upcomingSessions || 0} color="#F59E0B" />
-            <StatCard icon={<CreditCard size={24} style={{ color: "#8B5CF6" }} />} label="Total Spent" value={`$${(stats?.totalSpent || 0).toFixed(0)}`} color="#8B5CF6" />
-          </div>
-        )}
-
-        {/* ── Continue Learning ── */}
-        <Card style={{ marginBottom: 24 }}>
-          <SectionHead title="Continue Learning" link="/learner/courses" linkLabel="View all" />
-          {loadingCourses ? (
-            <div style={{ textAlign: "center", padding: 32 }}>
-              <Loader2 size={24} className="animate-spin" style={{ color: TS, margin: "0 auto" }} />
+      <div className="learner-dashboard">
+        <div className="learner-dashboard__content">
+          {error && (
+            <div className="learner-dashboard__error" role="alert">
+              <span>We couldn’t load your dashboard data: {error}</span>
+              <button type="button" onClick={refetch}>Retry</button>
             </div>
-          ) : !inProgressCourses || inProgressCourses.length === 0 ? (
-            <div style={{ textAlign: "center", padding: 32 }}>
-              <BookOpen size={48} style={{ color: TS, margin: "0 auto 12px" }} />
-              <p style={{ fontFamily: "Inter,sans-serif", fontSize: 14, color: TS }}>No courses in progress</p>
-              <Link to="/explore" style={{ display: "inline-block", marginTop: 12, padding: "8px 16px", borderRadius: 8, background: A, fontFamily: "Inter,sans-serif", fontWeight: 600, fontSize: 13, color: "#fff", textDecoration: "none" }}>
-                Browse Courses
-              </Link>
-            </div>
-          ) : (
-            <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(280px, 1fr))", gap: 16 }}>
-              {inProgressCourses.map(course => (
-                <Link key={course.id} to={`/learner/courses/${course.id}`} style={{ textDecoration: "none", color: "inherit" }}>
-                  <div style={{ border: `1px solid ${B}`, borderRadius: 12, overflow: "hidden", transition: "transform 0.2s, box-shadow 0.2s", cursor: "pointer" }}
-                    onMouseEnter={e => {
-                      e.currentTarget.style.transform = "translateY(-2px)";
-                      e.currentTarget.style.boxShadow = "0 4px 12px rgba(0,0,0,0.08)";
-                    }}
-                    onMouseLeave={e => {
-                      e.currentTarget.style.transform = "translateY(0)";
-                      e.currentTarget.style.boxShadow = "none";
-                    }}>
-                    {course.thumbnail ? (
-                      <img src={course.thumbnail} alt={course.title} style={{ width: "100%", height: 160, objectFit: "cover" }} />
+          )}
+
+          {!error && (
+            <>
+              <section className="learner-dashboard__welcome" aria-label="Welcome">
+                <div>
+                  <h1>Welcome back{firstName ? `, ${firstName}` : ""}! <span aria-hidden="true">👋</span></h1>
+                  <p>{sessionMessage}</p>
+                </div>
+                <div className="learner-dashboard__welcome-art" aria-hidden="true">
+                  <span className="learner-dashboard__welcome-orbit"><GraduationCap size={34} /></span>
+                  <span className="learner-dashboard__welcome-spark">✦</span>
+                </div>
+              </section>
+
+              <section className="learner-dashboard__quick-actions" aria-labelledby="quick-actions-title">
+                <h2 id="quick-actions-title">Quick Actions</h2>
+                <div className="learner-dashboard__quick-grid">
+                  <Link className="learner-dashboard__quick-card" to="/learner/bookings">
+                    <span className="learner-dashboard__quick-icon"><CalendarPlus size={21} /></span>
+                    <span className="learner-dashboard__quick-copy">
+                      <strong>Book a Session</strong>
+                      <span>Schedule a 1-on-1 session</span>
+                    </span>
+                    <span className="learner-dashboard__quick-button">Schedule</span>
+                  </Link>
+                  <Link className="learner-dashboard__quick-card" to="/learner/courses">
+                    <span className="learner-dashboard__quick-icon"><Search size={22} /></span>
+                    <span className="learner-dashboard__quick-copy">
+                      <strong>Browse Courses</strong>
+                      <span>Explore video courses</span>
+                    </span>
+                    <span className="learner-dashboard__quick-button">Explore</span>
+                  </Link>
+                  <Link className="learner-dashboard__quick-card" to="/dashboard/messages">
+                    <span className="learner-dashboard__quick-icon"><MessageSquareText size={21} /></span>
+                    <span className="learner-dashboard__quick-copy">
+                      <strong>View Messages</strong>
+                      <span>Connect with your coaches</span>
+                    </span>
+                    <span className="learner-dashboard__quick-button">Open Chat</span>
+                  </Link>
+                </div>
+              </section>
+
+              {loading ? (
+                <div className="learner-dashboard__loading" role="status" aria-label="Loading dashboard">
+                  <LoaderCircle className="animate-spin" size={30} />
+                </div>
+              ) : data ? (
+                <div className="learner-dashboard__overview">
+                  <div className="learner-dashboard__primary-column">
+                    <section className="learner-dashboard__stats" aria-label="Learning statistics">
+                      <StatCard
+                        icon={<BookOpen size={22} />}
+                        value={data.coursesInProgress}
+                        label="Courses In Progress"
+                        tone="teal"
+                      />
+                      <StatCard
+                        icon={<Clock3 size={22} />}
+                        value={`${new Intl.NumberFormat("en", { maximumFractionDigits: 1 }).format(data.hoursLearned)}h`}
+                        label="Hours Learned"
+                        tone="green"
+                      />
+                      <StatCard
+                        icon={<Award size={22} />}
+                        value={data.certificatesEarned}
+                        label="Certificates Earned"
+                        tone="purple"
+                      />
+                    </section>
+
+                    <section className="learner-dashboard__panel learner-dashboard__activity" aria-labelledby="recent-activity-title">
+                      <div className="learner-dashboard__panel-heading">
+                        <h2 id="recent-activity-title">Recent Activity</h2>
+                        <Link to="/learner/courses">View All <ArrowUpRight size={14} /></Link>
+                      </div>
+                      {data.recentActivity.length > 0 ? (
+                        <ul className="learner-dashboard__activity-list">
+                          {data.recentActivity.map((item) => (
+                            <li key={item.id}>
+                              <span className={`learner-dashboard__activity-icon learner-dashboard__activity-icon--${item.kind}`}>
+                                {item.kind === "session" && <CheckCircle2 size={20} />}
+                                {item.kind === "enrollment" && <BookOpen size={20} />}
+                                {item.kind === "certificate" && <Award size={20} />}
+                              </span>
+                              <span className="learner-dashboard__activity-copy">
+                                <strong>{item.title}</strong>
+                                <span>{item.detail}</span>
+                              </span>
+                              <time dateTime={item.occurredAt}>{formatRelativeTime(item.occurredAt)}</time>
+                            </li>
+                          ))}
+                        </ul>
+                      ) : (
+                        <p className="learner-dashboard__empty">Your recent learning activity will appear here.</p>
+                      )}
+                    </section>
+                  </div>
+
+                  <section className="learner-dashboard__panel learner-dashboard__sessions" aria-labelledby="upcoming-sessions-title">
+                    <div className="learner-dashboard__panel-heading">
+                      <h2 id="upcoming-sessions-title">Upcoming Sessions</h2>
+                      <Link to="/learner/bookings">My Calendar</Link>
+                    </div>
+                    {data.upcomingSessions.length > 0 ? (
+                      <ul className="learner-dashboard__session-list">
+                        {data.upcomingSessions.map((booking) => (
+                          <li className="learner-dashboard__session-card" key={booking.id}>
+                            <div className="learner-dashboard__coach">
+                              {booking.coach_avatar ? (
+                                <img src={booking.coach_avatar} alt="" />
+                              ) : (
+                                <span aria-hidden="true">
+                                  {booking.coach_name?.trim().charAt(0).toUpperCase() || <Video size={16} />}
+                                </span>
+                              )}
+                              <span>
+                                <strong>{booking.coach_name || "Coach details unavailable"}</strong>
+                                <small>{booking.coach_services?.title || "Session details unavailable"}</small>
+                              </span>
+                            </div>
+                            <div className="learner-dashboard__session-time">
+                              <CalendarDays size={16} />
+                              <span><strong>{formatSessionDate(booking.scheduled_at)}</strong> at {formatSessionTime(booking.scheduled_at)} ({booking.duration_minutes} min)</span>
+                            </div>
+                            {booking.meeting_url && (
+                              <a
+                                className="learner-dashboard__join-button"
+                                href={booking.meeting_url}
+                                target="_blank"
+                                rel="noreferrer"
+                              >
+                                Join Video Call
+                              </a>
+                            )}
+                          </li>
+                        ))}
+                      </ul>
                     ) : (
-                      <div style={{ width: "100%", height: 160, background: "#E5E7EB", display: "flex", alignItems: "center", justifyContent: "center" }}>
-                        <BookOpen size={48} style={{ color: TS }} />
+                      <div className="learner-dashboard__sessions-empty">
+                        <CalendarDays size={23} />
+                        <p>No upcoming sessions</p>
+                        <Link to="/learner/bookings">Book a session</Link>
                       </div>
                     )}
-                    <div style={{ padding: 16 }}>
-                      <h3 style={{ fontFamily: "Inter,sans-serif", fontWeight: 600, fontSize: 15, color: D, margin: "0 0 8px", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
-                        {course.title}
-                      </h3>
-                      <div style={{ marginBottom: 8 }}>
-                        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 4 }}>
-                          <span style={{ fontFamily: "Inter,sans-serif", fontSize: 12, color: TS }}>
-                            {course.completedLessons} / {course.totalLessons} lessons
-                          </span>
-                          <span style={{ fontFamily: "Inter,sans-serif", fontSize: 12, fontWeight: 600, color: A }}>
-                            {course.progress}%
-                          </span>
-                        </div>
-                        <div style={{ width: "100%", height: 6, background: "#E5E7EB", borderRadius: 3, overflow: "hidden" }}>
-                          <div style={{ width: `${course.progress}%`, height: "100%", background: A, borderRadius: 3, transition: "width 0.3s" }} />
-                        </div>
-                      </div>
-                      <button style={{ width: "100%", padding: "8px 12px", borderRadius: 6, border: `1px solid ${A}`, background: "#fff", fontFamily: "Inter,sans-serif", fontWeight: 600, fontSize: 12, color: A, cursor: "pointer", display: "flex", alignItems: "center", justifyContent: "center", gap: 4 }}>
-                        <PlayCircle size={14} /> Continue
-                      </button>
-                    </div>
-                  </div>
-                </Link>
-              ))}
-            </div>
-          )}
-        </Card>
-
-        {/* ── Upcoming Sessions ── */}
-        <Card style={{ marginBottom: 24 }}>
-          <SectionHead title="Upcoming Sessions" link="/learner/bookings" linkLabel="View all" />
-          {loadingSessions ? (
-            <div style={{ textAlign: "center", padding: 32 }}>
-              <Loader2 size={24} className="animate-spin" style={{ color: TS, margin: "0 auto" }} />
-            </div>
-          ) : !upcomingSessions || upcomingSessions.length === 0 ? (
-            <div style={{ textAlign: "center", padding: 32 }}>
-              <Calendar size={48} style={{ color: TS, margin: "0 auto 12px" }} />
-              <p style={{ fontFamily: "Inter,sans-serif", fontSize: 14, color: TS }}>No upcoming sessions</p>
-            </div>
-          ) : (
-            <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
-              {upcomingSessions.map(session => (
-                <div key={session.id} style={{ display: "flex", alignItems: "center", justifyContent: "space-between", padding: 16, border: `1px solid ${B}`, borderRadius: 12 }}>
-                  <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
-                    <div style={{ width: 48, height: 48, borderRadius: "50%", background: "#E5E7EB", flexShrink: 0, overflow: "hidden" }}>
-                      {session.coach_avatar ? (
-                        <img src={session.coach_avatar} alt={session.coach_name} style={{ width: "100%", height: "100%", objectFit: "cover" }} />
-                      ) : (
-                        <div style={{ width: "100%", height: "100%", display: "flex", alignItems: "center", justifyContent: "center", fontFamily: "Inter,sans-serif", fontWeight: 700, fontSize: 16, color: TS }}>
-                          {session.coach_name.charAt(0)}
-                        </div>
-                      )}
-                    </div>
-                    <div>
-                      <p style={{ fontFamily: "Inter,sans-serif", fontWeight: 600, fontSize: 14, color: D, margin: "0 0 2px" }}>
-                        {session.service_title}
-                      </p>
-                      <p style={{ fontFamily: "Inter,sans-serif", fontSize: 13, color: TS, margin: 0 }}>
-                        with {session.coach_name}
-                      </p>
-                      <p style={{ fontFamily: "Inter,sans-serif", fontSize: 12, color: TS, margin: "4px 0 0" }}>
-                        {new Date(session.scheduled_at).toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric" })} at {new Date(session.scheduled_at).toLocaleTimeString("en-US", { hour: "2-digit", minute: "2-digit" })} • {session.duration_minutes} min
-                      </p>
-                    </div>
-                  </div>
-                  {session.meeting_url && (
-                    <a href={session.meeting_url} target="_blank" rel="noopener noreferrer" style={{ padding: "8px 16px", borderRadius: 6, background: A, fontFamily: "Inter,sans-serif", fontWeight: 600, fontSize: 13, color: "#fff", textDecoration: "none" }}>
-                      Join
-                    </a>
-                  )}
+                  </section>
                 </div>
-              ))}
-            </div>
+              ) : null}
+            </>
           )}
-        </Card>
-
-        {/* ── Quick Actions ── */}
-        <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(200px, 1fr))", gap: 16 }}>
-          <Link to="/learner/courses" style={{ textDecoration: "none" }}>
-            <div style={{ padding: 20, border: `1px solid ${B}`, borderRadius: 12, background: "#fff", textAlign: "center", cursor: "pointer", transition: "transform 0.2s, box-shadow 0.2s" }}
-              onMouseEnter={e => {
-                e.currentTarget.style.transform = "translateY(-2px)";
-                e.currentTarget.style.boxShadow = "0 4px 12px rgba(0,0,0,0.08)";
-              }}
-              onMouseLeave={e => {
-                e.currentTarget.style.transform = "translateY(0)";
-                e.currentTarget.style.boxShadow = "none";
-              }}>
-              <BookOpen size={32} style={{ color: A, margin: "0 auto 8px" }} />
-              <p style={{ fontFamily: "Inter,sans-serif", fontWeight: 600, fontSize: 14, color: D, margin: 0 }}>My Courses</p>
-            </div>
-          </Link>
-          <Link to="/learner/bookings" style={{ textDecoration: "none" }}>
-            <div style={{ padding: 20, border: `1px solid ${B}`, borderRadius: 12, background: "#fff", textAlign: "center", cursor: "pointer", transition: "transform 0.2s, box-shadow 0.2s" }}
-              onMouseEnter={e => {
-                e.currentTarget.style.transform = "translateY(-2px)";
-                e.currentTarget.style.boxShadow = "0 4px 12px rgba(0,0,0,0.08)";
-              }}
-              onMouseLeave={e => {
-                e.currentTarget.style.transform = "translateY(0)";
-                e.currentTarget.style.boxShadow = "none";
-              }}>
-              <Calendar size={32} style={{ color: A, margin: "0 auto 8px" }} />
-              <p style={{ fontFamily: "Inter,sans-serif", fontWeight: 600, fontSize: 14, color: D, margin: 0 }}>Sessions</p>
-            </div>
-          </Link>
-          <Link to="/learner/payment-methods" style={{ textDecoration: "none" }}>
-            <div style={{ padding: 20, border: `1px solid ${B}`, borderRadius: 12, background: "#fff", textAlign: "center", cursor: "pointer", transition: "transform 0.2s, box-shadow 0.2s" }}
-              onMouseEnter={e => {
-                e.currentTarget.style.transform = "translateY(-2px)";
-                e.currentTarget.style.boxShadow = "0 4px 12px rgba(0,0,0,0.08)";
-              }}
-              onMouseLeave={e => {
-                e.currentTarget.style.transform = "translateY(0)";
-                e.currentTarget.style.boxShadow = "none";
-              }}>
-              <CreditCard size={32} style={{ color: A, margin: "0 auto 8px" }} />
-              <p style={{ fontFamily: "Inter,sans-serif", fontWeight: 600, fontSize: 14, color: D, margin: 0 }}>Payment Methods</p>
-            </div>
-          </Link>
         </div>
       </div>
-      </div>
     </DashboardLayout>
+  );
+}
+
+function StatCard({
+  icon,
+  value,
+  label,
+  tone,
+}: {
+  icon: React.ReactNode;
+  value: string | number;
+  label: string;
+  tone: "teal" | "green" | "purple";
+}) {
+  return (
+    <article className={`learner-dashboard__stat learner-dashboard__stat--${tone}`}>
+      <span className="learner-dashboard__stat-icon">{icon}</span>
+      <span className="learner-dashboard__stat-copy">
+        <strong>{value}</strong>
+        <span>{label}</span>
+      </span>
+    </article>
   );
 }
