@@ -6,8 +6,41 @@
 import { Link } from "react-router-dom";
 import { useAuth } from "@/contexts/AuthContext";
 import { useAsync } from "@/lib/portalEngine";
-import { supabase } from "@/integrations/supabase/client";
 import { Loader2, BookOpen, Calendar, CreditCard, Wallet, ChevronRight, PlayCircle } from "lucide-react";
+
+async function getDashboardRows<T>(
+  table: string,
+  accessToken: string | undefined,
+  params: Record<string, string>
+): Promise<T[]> {
+  const supabaseUrl = import.meta.env.VITE_SUPABASE_URL;
+  const publishableKey = import.meta.env.VITE_SUPABASE_ANON_KEY;
+  if (!supabaseUrl || !publishableKey || !accessToken) {
+    throw new Error("Your session or Supabase configuration is missing.");
+  }
+
+  const url = new URL(`/rest/v1/${table}`, supabaseUrl);
+  Object.entries(params).forEach(([key, value]) => url.searchParams.set(key, value));
+
+  const response = await fetch(url, {
+    headers: {
+      apikey: publishableKey,
+      Authorization: `Bearer ${accessToken}`,
+    },
+  });
+
+  if (!response.ok) {
+    const body = await response.text();
+    console.error(`Dashboard REST ${table} HTTP error`, {
+      status: response.status,
+      statusText: response.statusText,
+      body,
+    });
+    throw new Error(`${table} request failed (${response.status}): ${body || response.statusText}`);
+  }
+
+  return await response.json() as T[];
+}
 
 // ── Coursevia brand tokens ────────────────────────────────────────────────────
 const A = "#2D9E6B";  // Primary
@@ -82,35 +115,32 @@ interface DashboardStats {
   totalSpent: number;
 }
 
-function useDashboardStats(userId: string | undefined) {
+function useDashboardStats(userId: string | undefined, accessToken: string | undefined) {
   return useAsync<DashboardStats>(async () => {
     if (!userId) return { totalEnrolled: 0, completedCourses: 0, upcomingSessions: 0, totalSpent: 0 };
 
-    const [enrollmentResult, bookingResult, paymentResult] = await Promise.all([
-      runDashboardQuery("enrollments", supabase
-        .from("course_enrollments")
-        .select("id, status")
-        .eq("student_id", userId)),
-      runDashboardQuery("confirmed bookings", supabase
-        .from("bookings")
-        .select("id")
-        .eq("learner_id", userId)
-        .gte("scheduled_at", new Date().toISOString())
-        .eq("status", "confirmed")),
-      runDashboardQuery("completed payments", supabase
-        .from("payments")
-        .select("amount")
-        .eq("payer_id", userId)
-        .eq("status", "completed")),
+    const [enrollments, bookings, payments] = await Promise.all([
+      runDashboardQuery("enrollments", getDashboardRows<{ id: string; status: string | null }>(
+        "course_enrollments",
+        accessToken,
+        { select: "id,status", student_id: `eq.${userId}` }
+      )),
+      runDashboardQuery("confirmed bookings", getDashboardRows<{ id: string }>(
+        "bookings",
+        accessToken,
+        {
+          select: "id",
+          learner_id: `eq.${userId}`,
+          scheduled_at: `gte.${new Date().toISOString()}`,
+          status: "eq.confirmed",
+        }
+      )),
+      runDashboardQuery("completed payments", getDashboardRows<{ amount: number }>(
+        "payments",
+        accessToken,
+        { select: "amount", payer_id: `eq.${userId}`, status: "eq.completed" }
+      )),
     ]);
-
-    if (enrollmentResult.error) throw enrollmentResult.error;
-    if (bookingResult.error) throw bookingResult.error;
-    if (paymentResult.error) throw paymentResult.error;
-
-    const enrollments = enrollmentResult.data;
-    const bookings = bookingResult.data;
-    const payments = paymentResult.data;
     const totalEnrolled = enrollments?.length || 0;
     const completedCourses = enrollments?.filter(e => e.status === "completed").length || 0;
     const upcomingSessions = bookings?.length || 0;
@@ -118,7 +148,7 @@ function useDashboardStats(userId: string | undefined) {
     const totalSpent = payments?.reduce((sum, p) => sum + (p.amount || 0), 0) || 0;
 
     return { totalEnrolled, completedCourses, upcomingSessions, totalSpent };
-  }, [userId]);
+  }, [userId, accessToken]);
 }
 
 interface InProgressCourse {
@@ -130,27 +160,19 @@ interface InProgressCourse {
   completedLessons: number;
 }
 
-function useInProgressCourses(userId: string | undefined) {
+function useInProgressCourses(userId: string | undefined, accessToken: string | undefined) {
   return useAsync<InProgressCourse[]>(async () => {
     if (!userId) return [];
 
-    const enrollmentResult = await runDashboardQuery("in-progress enrollments", supabase
-      .from("course_enrollments")
-      .select(`
-        id,
-        course_id,
-        courses (
-          id,
-          title,
-          thumbnail_url,
-          lessons (id)
-        )
-      `)
-      .eq("student_id", userId)
-      .eq("status", "active")
-      .limit(3));
-    if (enrollmentResult.error) throw enrollmentResult.error;
-    const enrollments = enrollmentResult.data;
+    const enrollments = await runDashboardQuery(
+      "in-progress enrollments",
+      getDashboardRows<any>("course_enrollments", accessToken, {
+        select: "id,course_id,courses(id,title,thumbnail_url,lessons(id))",
+        student_id: `eq.${userId}`,
+        status: "eq.active",
+        limit: "3",
+      })
+    );
 
     if (!enrollments) return [];
 
@@ -160,14 +182,15 @@ function useInProgressCourses(userId: string | undefined) {
         const totalLessons = course.lessons?.length || 0;
 
         // Get completed lessons
-        const progressResult = await runDashboardQuery("completed lessons", supabase
-          .from("lesson_progress")
-          .select("id")
-          .eq("student_id", userId)
-          .eq("enrollment_id", enrollment.id)
-          .eq("status", "completed"));
-        if (progressResult.error) throw progressResult.error;
-        const progress = progressResult.data;
+        const progress = await runDashboardQuery(
+          "completed lessons",
+          getDashboardRows<{ id: string }>("lesson_progress", accessToken, {
+            select: "id",
+            student_id: `eq.${userId}`,
+            enrollment_id: `eq.${enrollment.id}`,
+            status: "eq.completed",
+          })
+        );
 
         const completedLessons = progress?.length || 0;
         const progressPercent = totalLessons > 0 ? Math.round((completedLessons / totalLessons) * 100) : 0;
@@ -184,7 +207,7 @@ function useInProgressCourses(userId: string | undefined) {
     );
 
     return courses.filter(c => c.progress < 100);
-  }, [userId]);
+  }, [userId, accessToken]);
 }
 
 interface UpcomingSession {
@@ -197,30 +220,21 @@ interface UpcomingSession {
   meeting_url: string | null;
 }
 
-function useUpcomingSessions(userId: string | undefined) {
+function useUpcomingSessions(userId: string | undefined, accessToken: string | undefined) {
   return useAsync<UpcomingSession[]>(async () => {
     if (!userId) return [];
 
-    const bookingResult = await runDashboardQuery("upcoming sessions", supabase
-      .from("bookings")
-      .select(`
-        id,
-        scheduled_at,
-        duration_minutes,
-        meeting_url,
-        coach_id,
-        service_id,
-        coach_services (title),
-        profiles!bookings_coach_id_fkey (full_name, avatar_url)
-      `)
-      .eq("learner_id", userId)
-      .gte("scheduled_at", new Date().toISOString())
-      .eq("status", "confirmed")
-      .order("scheduled_at", { ascending: true })
-      .limit(3));
-    if (bookingResult.error) throw bookingResult.error;
-
-    const bookings = bookingResult.data;
+    const bookings = await runDashboardQuery(
+      "upcoming sessions",
+      getDashboardRows<any>("bookings", accessToken, {
+        select: "id,scheduled_at,duration_minutes,meeting_url,coach_id,service_id,coach_services(title),profiles!bookings_coach_id_fkey(full_name,avatar_url)",
+        learner_id: `eq.${userId}`,
+        scheduled_at: `gte.${new Date().toISOString()}`,
+        status: "eq.confirmed",
+        order: "scheduled_at.asc",
+        limit: "3",
+      })
+    );
     if (!bookings) return [];
 
     return bookings.map((b: any) => ({
@@ -232,15 +246,16 @@ function useUpcomingSessions(userId: string | undefined) {
       service_title: b.coach_services?.title || "Session",
       meeting_url: b.meeting_url,
     }));
-  }, [userId]);
+  }, [userId, accessToken]);
 }
 
 // ── Main Component ────────────────────────────────────────────────────────────
 export default function LearnerDashboard() {
-  const { user, profile } = useAuth();
-  const { data: stats, loading: loadingStats, error: statsError, refetch: refetchStats } = useDashboardStats(user?.id);
-  const { data: inProgressCourses, loading: loadingCourses, error: coursesError, refetch: refetchCourses } = useInProgressCourses(user?.id);
-  const { data: upcomingSessions, loading: loadingSessions, error: sessionsError, refetch: refetchSessions } = useUpcomingSessions(user?.id);
+  const { user, session, profile } = useAuth();
+  const accessToken = session?.access_token;
+  const { data: stats, loading: loadingStats, error: statsError, refetch: refetchStats } = useDashboardStats(user?.id, accessToken);
+  const { data: inProgressCourses, loading: loadingCourses, error: coursesError, refetch: refetchCourses } = useInProgressCourses(user?.id, accessToken);
+  const { data: upcomingSessions, loading: loadingSessions, error: sessionsError, refetch: refetchSessions } = useUpcomingSessions(user?.id, accessToken);
   const dashboardError = statsError || coursesError || sessionsError;
   const retryDashboard = () => {
     refetchStats();
