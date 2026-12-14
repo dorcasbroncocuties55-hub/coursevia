@@ -227,7 +227,7 @@ function useUpcomingSessions(userId: string | undefined, accessToken: string | u
     const bookings = await runDashboardQuery(
       "upcoming sessions",
       getDashboardRows<any>("bookings", accessToken, {
-        select: "id,scheduled_at,duration_minutes,meeting_url,coach_id,service_id,coach_services(title),profiles!bookings_coach_id_fkey(full_name,avatar_url)",
+        select: "id,scheduled_at,duration_minutes,meeting_url,coach_id,service_id,coach_services(title)",
         learner_id: `eq.${userId}`,
         scheduled_at: `gte.${new Date().toISOString()}`,
         status: "eq.confirmed",
@@ -237,15 +237,35 @@ function useUpcomingSessions(userId: string | undefined, accessToken: string | u
     );
     if (!bookings) return [];
 
-    return bookings.map((b: any) => ({
-      id: b.id,
-      scheduled_at: b.scheduled_at,
-      duration_minutes: b.duration_minutes,
-      coach_name: b.profiles?.full_name || "Coach",
-      coach_avatar: b.profiles?.avatar_url,
-      service_title: b.coach_services?.title || "Session",
-      meeting_url: b.meeting_url,
-    }));
+    const coachIds = Array.from(
+      new Set(bookings.map((booking: any) => booking.coach_id).filter(Boolean))
+    );
+    const coachProfiles = coachIds.length
+      ? await runDashboardQuery(
+          "session coach profiles",
+          getDashboardRows<any>("profiles", accessToken, {
+            select: "user_id,full_name,avatar_url",
+            user_id: `in.(${coachIds.join(",")})`,
+          })
+        )
+      : [];
+
+    const coachProfileMap = new Map(
+      coachProfiles.map((coachProfile: any) => [coachProfile.user_id, coachProfile])
+    );
+
+    return bookings.map((b: any) => {
+      const coachProfile = coachProfileMap.get(b.coach_id);
+      return {
+        id: b.id,
+        scheduled_at: b.scheduled_at,
+        duration_minutes: b.duration_minutes,
+        coach_name: coachProfile?.full_name || "Coach",
+        coach_avatar: coachProfile?.avatar_url || null,
+        service_title: b.coach_services?.title || "Session",
+        meeting_url: b.meeting_url,
+      };
+    });
   }, [userId, accessToken]);
 }
 

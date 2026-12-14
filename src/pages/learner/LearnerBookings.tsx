@@ -49,15 +49,27 @@ function useLearnerBookings(userId: string | undefined) {
         coach_id,
         service_id,
         created_at,
-        coach_services (title, price),
-        profiles!bookings_coach_id_fkey (full_name, avatar_url)
+        coach_services (title, price)
       `)
       .eq("learner_id", userId)
       .order("scheduled_at", { ascending: false });
 
     if (!bookings) return [];
 
-    return bookings.map((b: any) => ({
+    const coachIds = Array.from(new Set(bookings.map((b: any) => b.coach_id).filter(Boolean)));
+    const coachProfiles = coachIds.length
+      ? await supabase
+          .from("profiles")
+          .select("user_id, full_name, avatar_url")
+          .in("user_id", coachIds)
+      : { data: [] };
+    const coachProfileMap = new Map(
+      ((coachProfiles as any).data || []).map((profile: any) => [profile.user_id, profile])
+    );
+
+    return bookings.map((b: any) => {
+      const coachProfile = coachProfileMap.get(b.coach_id);
+      return {
       id: b.id,
       scheduled_at: b.scheduled_at,
       duration_minutes: b.duration_minutes,
@@ -65,12 +77,13 @@ function useLearnerBookings(userId: string | undefined) {
       notes: b.notes,
       meeting_url: b.meeting_url,
       coach_id: b.coach_id,
-      coach_name: b.profiles?.full_name || "Coach",
-      coach_avatar: b.profiles?.avatar_url,
+      coach_name: coachProfile?.full_name || "Coach",
+      coach_avatar: coachProfile?.avatar_url,
       service_title: b.coach_services?.title || "Session",
       service_price: b.coach_services?.price || 0,
       created_at: b.created_at,
-    }));
+      };
+    });
   }, [userId]);
 }
 

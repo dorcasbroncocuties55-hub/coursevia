@@ -20,7 +20,7 @@ const TM = "#1A1A1A";
 const TS = "#6B7280";
 
 interface Props {
-  role: "therapist" | "coach" | "creator";
+  role: "therapist" | "coach" | "creator" | "learner";
   withdrawPath?: string;
   bankPath?: string;
 }
@@ -35,25 +35,41 @@ function WalletContent({ role, withdrawPath, bankPath }: Props) {
   const escrow = Math.max(0, (wallet?.balance ?? 0) - available - pending);
   const total = available + pending + escrow;
 
-  const quickActions = [
-    { icon: <FileText size={14} color={A} />, label: "Send Patient Invoice", onClick: () => { } },
-    { icon: <RefreshCw size={14} color={A} />, label: "Configure Auto-Pay", onClick: () => { } },
-    {
-      icon: <Download size={14} color={A} />, label: "Download CSV Statement", onClick: () => {
-        const rows = [["Date", "Description", "Amount", "Type"], ...(txns || []).map(t => [fmtDate(t.created_at), t.description || t.type, t.amount, t.type])];
-        const csv = rows.map(r => r.join(",")).join("\n");
-        const a = document.createElement("a"); a.href = "data:text/csv," + encodeURIComponent(csv); a.download = "statement.csv"; a.click();
-      }
-    },
-  ];
+  const quickActions = role === "learner"
+    ? [
+        {
+          icon: <Download size={14} color={A} />, label: "Download Transaction Statement", onClick: () => {
+            const rows = [["Date", "Description", "Amount", "Type"], ...(txns || []).map(t => [fmtDate(t.created_at), t.description || t.type, t.amount, t.type])];
+            const csv = rows.map(r => r.join(",")).join("\n");
+            const a = document.createElement("a"); a.href = "data:text/csv," + encodeURIComponent(csv); a.download = "learner-wallet-statement.csv"; a.click();
+          }
+        },
+      ]
+    : [
+        { icon: <FileText size={14} color={A} />, label: "Send Patient Invoice", onClick: () => { } },
+        { icon: <RefreshCw size={14} color={A} />, label: "Configure Auto-Pay", onClick: () => { } },
+        {
+          icon: <Download size={14} color={A} />, label: "Download CSV Statement", onClick: () => {
+            const rows = [["Date", "Description", "Amount", "Type"], ...(txns || []).map(t => [fmtDate(t.created_at), t.description || t.type, t.amount, t.type])];
+            const csv = rows.map(r => r.join(",")).join("\n");
+            const a = document.createElement("a"); a.href = "data:text/csv," + encodeURIComponent(csv); a.download = "statement.csv"; a.click();
+          }
+        },
+      ];
 
   return (
     <div>
       {/* ── Header ── */}
       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", marginBottom: 28, flexWrap: "wrap", gap: 12 }}>
         <div>
-          <h1 style={{ fontFamily: "Inter,sans-serif", fontWeight: 700, fontSize: 28, color: D, margin: 0 }}>Practice Wallet</h1>
-          <p style={{ fontFamily: "Inter,sans-serif", fontSize: 14, color: TS, marginTop: 4 }}>Track session fees, charges, and active operational balances.</p>
+          <h1 style={{ fontFamily: "Inter,sans-serif", fontWeight: 700, fontSize: 28, color: D, margin: 0 }}>
+            {role === "learner" ? "My Wallet" : "Practice Wallet"}
+          </h1>
+          <p style={{ fontFamily: "Inter,sans-serif", fontSize: 14, color: TS, marginTop: 4 }}>
+            {role === "learner"
+              ? "Track course payments, refunds, and available balances."
+              : "Track session fees, charges, and active operational balances."}
+          </p>
         </div>
         <span style={{ display: "flex", alignItems: "center", gap: 6, padding: "5px 12px", borderRadius: 999, border: "1px solid #166534", background: "#F0FDF4" }}>
           <span style={{ width: 7, height: 7, borderRadius: "50%", background: "#166534" }} />
@@ -218,7 +234,7 @@ export function CreatorWallet() {
 export function LearnerWallet() {
   return (
     <DashboardLayout role="learner">
-      <WalletContent role="therapist" />
+      <WalletContent role="learner" />
     </DashboardLayout>
   );
 }

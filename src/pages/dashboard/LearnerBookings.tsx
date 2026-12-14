@@ -53,12 +53,25 @@ export default function LearnerBookings() {
         .from("bookings")
         .select(`
           *,
-          provider:profiles!bookings_coach_id_fkey(full_name, avatar_url),
           service:coach_services(title, price)
         `)
         .eq("learner_id", user.id)
         .order("scheduled_at", { ascending: false });
-      setBookings((data as any) || []);
+      const bookingRows = (data as any[]) || [];
+      const coachIds = Array.from(new Set(bookingRows.map((b: any) => b.coach_id).filter(Boolean)));
+      const { data: coachProfiles } = coachIds.length
+        ? await supabase
+            .from("profiles")
+            .select("user_id, full_name, avatar_url")
+            .in("user_id", coachIds)
+        : { data: [] };
+      const coachProfileMap = new Map(
+        (coachProfiles || []).map((profile: any) => [profile.user_id, profile])
+      );
+      setBookings(bookingRows.map((booking: any) => ({
+        ...booking,
+        provider: coachProfileMap.get(booking.coach_id) || null,
+      })) as Booking[]);
       setLoading(false);
     })();
   }, [user?.id]);
