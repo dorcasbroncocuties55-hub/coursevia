@@ -63,6 +63,22 @@ const StatCard = ({ icon, label, value, color }: { icon: React.ReactNode; label:
 );
 
 // ── Data Hooks ────────────────────────────────────────────────────────────────
+async function withQueryTimeout<T>(operation: PromiseLike<T>, milliseconds = 8000): Promise<T> {
+  let timeoutId: ReturnType<typeof setTimeout>;
+  const timeout = new Promise<never>((_, reject) => {
+    timeoutId = setTimeout(
+      () => reject(new Error(`Dashboard query timed out after ${milliseconds / 1000} seconds.`)),
+      milliseconds
+    );
+  });
+
+  try {
+    return await Promise.race([Promise.resolve(operation), timeout]);
+  } finally {
+    clearTimeout(timeoutId);
+  }
+}
+
 interface DashboardStats {
   totalEnrolled: number;
   completedCourses: number;
@@ -74,34 +90,34 @@ function useDashboardStats(userId: string | undefined) {
   return useAsync<DashboardStats>(async () => {
     if (!userId) return { totalEnrolled: 0, completedCourses: 0, upcomingSessions: 0, totalSpent: 0 };
 
-    // Get enrolled courses
-    const { data: enrollments, error: enrollmentError } = await supabase
-      .from("course_enrollments")
-      .select("id, status")
-      .eq("student_id", userId);
-    if (enrollmentError) throw enrollmentError;
+    const [enrollmentResult, bookingResult, paymentResult] = await Promise.all([
+      withQueryTimeout(supabase
+        .from("course_enrollments")
+        .select("id, status")
+        .eq("student_id", userId)),
+      withQueryTimeout(supabase
+        .from("bookings")
+        .select("id")
+        .eq("learner_id", userId)
+        .gte("scheduled_at", new Date().toISOString())
+        .eq("status", "confirmed")),
+      withQueryTimeout(supabase
+        .from("payments")
+        .select("amount")
+        .eq("payer_id", userId)
+        .eq("status", "completed")),
+    ]);
 
+    if (enrollmentResult.error) throw enrollmentResult.error;
+    if (bookingResult.error) throw bookingResult.error;
+    if (paymentResult.error) throw paymentResult.error;
+
+    const enrollments = enrollmentResult.data;
+    const bookings = bookingResult.data;
+    const payments = paymentResult.data;
     const totalEnrolled = enrollments?.length || 0;
     const completedCourses = enrollments?.filter(e => e.status === "completed").length || 0;
-
-    // Get upcoming sessions
-    const { data: bookings, error: bookingError } = await supabase
-      .from("bookings")
-      .select("id")
-      .eq("learner_id", userId)
-      .gte("scheduled_at", new Date().toISOString())
-      .eq("status", "confirmed");
-    if (bookingError) throw bookingError;
-
     const upcomingSessions = bookings?.length || 0;
-
-    // Get total spent
-    const { data: payments, error: paymentError } = await supabase
-      .from("payments")
-      .select("amount")
-      .eq("user_id", userId)
-      .eq("status", "completed");
-    if (paymentError) throw paymentError;
 
     const totalSpent = payments?.reduce((sum, p) => sum + (p.amount || 0), 0) || 0;
 
@@ -122,7 +138,7 @@ function useInProgressCourses(userId: string | undefined) {
   return useAsync<InProgressCourse[]>(async () => {
     if (!userId) return [];
 
-    const { data: enrollments, error: enrollmentError } = await supabase
+    const enrollmentResult = await withQueryTimeout(supabase
       .from("course_enrollments")
       .select(`
         id,
@@ -136,8 +152,9 @@ function useInProgressCourses(userId: string | undefined) {
       `)
       .eq("student_id", userId)
       .eq("status", "active")
-      .limit(3);
-    if (enrollmentError) throw enrollmentError;
+      .limit(3));
+    if (enrollmentResult.error) throw enrollmentResult.error;
+    const enrollments = enrollmentResult.data;
 
     if (!enrollments) return [];
 
@@ -147,13 +164,14 @@ function useInProgressCourses(userId: string | undefined) {
         const totalLessons = course.lessons?.length || 0;
 
         // Get completed lessons
-        const { data: progress, error: progressError } = await supabase
+        const progressResult = await withQueryTimeout(supabase
           .from("lesson_progress")
           .select("id")
           .eq("student_id", userId)
           .eq("enrollment_id", enrollment.id)
-          .eq("status", "completed");
-        if (progressError) throw progressError;
+          .eq("status", "completed"));
+        if (progressResult.error) throw progressResult.error;
+        const progress = progressResult.data;
 
         const completedLessons = progress?.length || 0;
         const progressPercent = totalLessons > 0 ? Math.round((completedLessons / totalLessons) * 100) : 0;
@@ -187,7 +205,7 @@ function useUpcomingSessions(userId: string | undefined) {
   return useAsync<UpcomingSession[]>(async () => {
     if (!userId) return [];
 
-    const { data: bookings, error: bookingError } = await supabase
+    const bookingResult = await withQueryTimeout(supabase
       .from("bookings")
       .select(`
         id,
@@ -203,9 +221,10 @@ function useUpcomingSessions(userId: string | undefined) {
       .gte("scheduled_at", new Date().toISOString())
       .eq("status", "confirmed")
       .order("scheduled_at", { ascending: true })
-      .limit(3);
-    if (bookingError) throw bookingError;
+      .limit(3));
+    if (bookingResult.error) throw bookingResult.error;
 
+    const bookings = bookingResult.data;
     if (!bookings) return [];
 
     return bookings.map((b: any) => ({

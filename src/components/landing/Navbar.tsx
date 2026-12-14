@@ -6,6 +6,7 @@ import { motion, AnimatePresence } from "framer-motion";
 import { useAuth } from "@/contexts/AuthContext";
 import {
   hasLocallyCompletedOnboarding,
+  parseRole,
   roleToDashboardPath,
 } from "@/lib/authRoles";
 import ProfileAvatar from "@/components/shared/ProfileAvatar";
@@ -45,20 +46,22 @@ const Navbar = () => {
   }, []);
 
   const dashboardHref = useMemo(() => {
-    // If user hasn't completed onboarding, always go to onboarding
-    if (
-      user &&
-      profile &&
-      !profile.onboarding_completed &&
-      !hasLocallyCompletedOnboarding(user.id)
-    ) {
-      return "/onboarding";
-    }
-    // Always use profile.role first - it's the user's actual chosen role
-    const role = profile?.role || primaryRole;
-    if (role) return roleToDashboardPath(role);
-    if (user) return "/onboarding";
-    return "/";
+    if (!user) return "/";
+
+    const onboardingCompleted =
+      profile?.onboarding_completed === true ||
+      hasLocallyCompletedOnboarding(user.id);
+
+    if (!onboardingCompleted) return "/onboarding";
+
+    const metadataRole = parseRole(
+      user.user_metadata?.requested_role ??
+        user.user_metadata?.role ??
+        user.user_metadata?.account_type
+    );
+    const role = profile?.role || primaryRole || metadataRole;
+
+    return role ? roleToDashboardPath(role) : "/dashboard";
   }, [primaryRole, profile?.role, profile?.onboarding_completed, user]);
 
   const accountName =
