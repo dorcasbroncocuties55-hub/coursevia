@@ -167,11 +167,14 @@ const ProviderDirectoryPage = ({ role }: Props) => {
     let cancelled = false;
     detectLocation().then((result) => {
       if (cancelled) return;
-      if (result.inferredCity) {
-        setSearchInput(result.inferredCity);
+      if (result.inferredCountry && result.inferredCity) {
+        setSearchInput(`${result.inferredCountry}, ${result.inferredCity}`);
         setShowSuggestions(true);
       } else if (result.inferredCountry) {
         setSearchInput(result.inferredCountry);
+        setShowSuggestions(true);
+      } else if (result.inferredCity) {
+        setSearchInput(result.inferredCity);
         setShowSuggestions(true);
       }
     });
@@ -379,20 +382,43 @@ const ProviderDirectoryPage = ({ role }: Props) => {
 
     if (searchMode === "location") {
       if (q) {
-        const exactCity = cityOptions.find((c) => normalizeText(c.name) === normalizeText(q));
-        if (exactCity) {
-          const provider = countryScopedProviders.find((p) => cityToSlug(p.city) === exactCity.slug);
-          if (provider?.country) {
-            navigate(`${roleCopy.routeBase}/${countryToSlug(provider.country)}/${exactCity.slug}`);
-            return;
-          }
-        }
-
         const exactCountry = DIRECTORY_COUNTRIES.find((c) =>
           normalizeText(c.name) === normalizeText(q) || normalizeText(c.code) === normalizeText(q)
         );
         if (exactCountry) {
           navigate(`${roleCopy.routeBase}/${countryToSlug(exactCountry.name)}`);
+          return;
+        }
+
+        const locationParts = q.split(",").map((part) => part.trim()).filter(Boolean);
+        if (locationParts.length === 2) {
+          const [first, second] = locationParts;
+          const firstCountry = getCountryOption(first);
+          const secondCountry = getCountryOption(second);
+          const parsedCountry = firstCountry?.name || secondCountry?.name || "";
+          const parsedCity = firstCountry ? second : secondCountry ? first : "";
+
+          if (parsedCountry && parsedCity) {
+            const matchingProvider = providers.find((provider) =>
+              normalizeText(provider.country) === normalizeText(parsedCountry) &&
+              (
+                normalizeText(provider.city) === normalizeText(parsedCity) ||
+                cityToSlug(provider.city) === cityToSlug(parsedCity)
+              )
+            );
+            if (matchingProvider) {
+              navigate(`${roleCopy.routeBase}/${countryToSlug(parsedCountry)}/${cityToSlug(parsedCity)}`);
+              return;
+            }
+          }
+        }
+
+        const exactCity = providers.find((provider) =>
+          normalizeText(provider.city) === normalizeText(q) ||
+          cityToSlug(provider.city) === cityToSlug(q)
+        );
+        if (exactCity?.country) {
+          navigate(`${roleCopy.routeBase}/${countryToSlug(exactCity.country)}/${cityToSlug(String(exactCity.city))}`);
           return;
         }
 

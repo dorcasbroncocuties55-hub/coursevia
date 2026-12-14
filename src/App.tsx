@@ -600,6 +600,14 @@ const App = () => {
                       }
                     />
                     <Route
+                      path="/coach/payout"
+                      element={
+                        <ProtectedRoute requiredRole="coach">
+                          <PortalRestrictionGuard role="coach"><CoachPayout /></PortalRestrictionGuard>
+                        </ProtectedRoute>
+                      }
+                    />
+                    <Route
                       path="/coach/settings"
                       element={
                         <ProtectedRoute requiredRole="coach">

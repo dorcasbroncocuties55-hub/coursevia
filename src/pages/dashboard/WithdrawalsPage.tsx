@@ -11,6 +11,7 @@
 import { useState } from "react";
 import { Link } from "react-router-dom";
 import { useAuth } from "@/contexts/AuthContext";
+import CoachLayout from "@/components/layouts/CoachLayout";
 import TherapistLayout from "@/components/layouts/TherapistLayout";
 import DashboardLayout from "@/components/layouts/DashboardLayout";
 import {
@@ -306,9 +307,9 @@ export function TherapistWithdrawals() {
 
 export function CoachWithdrawals() {
   return (
-    <DashboardLayout role="coach">
+    <CoachLayout>
       <WithdrawalsContent role="coach" bankPath="/coach/bank-accounts" />
-    </DashboardLayout>
+    </CoachLayout>
   );
 }
 

@@ -1,4 +1,4 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, type FormEvent } from "react";
 import { useAuth } from "@/contexts/AuthContext";
 import CoachLayout from "@/components/layouts/CoachLayout";
 import { updateProfile, getInitials } from "@/lib/portalEngine";
@@ -28,6 +28,8 @@ export default function CoachSettings() {
   const { user, profile, refreshProfile } = useAuth();
   const [tab, setTab] = useState(0);
   const [saving, setSaving] = useState(false);
+  const [passwordSaving, setPasswordSaving] = useState(false);
+  const [passwordForm, setPasswordForm] = useState({ current: "", next: "", confirm: "" });
   const [form, setForm] = useState({
     full_name: "",
     bio: "",
@@ -60,6 +62,49 @@ export default function CoachSettings() {
   }, [profile]);
 
   const set = (k: keyof typeof form) => (v: string) => setForm(f => ({ ...f, [k]: v }));
+
+  const hasPassword = Boolean(
+    user?.identities?.some((identity) => identity.provider === "email") ||
+    (Array.isArray(user?.app_metadata?.providers) && user.app_metadata.providers.includes("email"))
+  );
+
+  const handlePasswordSave = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    if (!user?.email) {
+      toast.error("Your account email is unavailable.");
+      return;
+    }
+    if (passwordForm.next.length < 8) {
+      toast.error("Use a password with at least 8 characters.");
+      return;
+    }
+    if (passwordForm.next !== passwordForm.confirm) {
+      toast.error("The new passwords do not match.");
+      return;
+    }
+
+    setPasswordSaving(true);
+    try {
+      if (hasPassword) {
+        const { error: reauthError } = await supabase.auth.signInWithPassword({
+          email: user.email,
+          password: passwordForm.current,
+        });
+        if (reauthError) throw new Error("Your current password is incorrect. Please try again.");
+      }
+
+      const { error } = await supabase.auth.updateUser({ password: passwordForm.next });
+      if (error) throw error;
+
+      setPasswordForm({ current: "", next: "", confirm: "" });
+      toast.success(hasPassword ? "Password updated." : "Password created.");
+    } catch (error) {
+      console.error("Could not save coach password:", error);
+      toast.error(error instanceof Error ? error.message : "Could not save your password.");
+    } finally {
+      setPasswordSaving(false);
+    }
+  };
 
   const handleSave = async () => {
     if (!user?.id) return;
@@ -211,6 +256,73 @@ export default function CoachSettings() {
               <h2 style={{ fontFamily: "Inter,sans-serif", fontWeight: 700, fontSize: 18, color: D, margin: "0 0 4px" }}>Security & HIPAA Compliance</h2>
               <p style={{ fontFamily: "Inter,sans-serif", fontSize: 12, color: TS, margin: 0 }}>Your portal uses end-to-end encryption and meets HIPAA standards.</p>
             </div>
+            <hr style={{ border: "none", borderTop: `1px solid ${B}`, margin: 0 }} />
+            <section style={{ border: `1px solid ${B}`, borderRadius: 12, padding: 20, background: "#FCFBFA" }}>
+              <div style={{ marginBottom: 18 }}>
+                <h3 style={{ fontFamily: "Inter,sans-serif", fontWeight: 700, fontSize: 15, color: D, margin: "0 0 5px" }}>
+                  {hasPassword ? "Change password" : "Create a password"}
+                </h3>
+                <p style={{ fontFamily: "Inter,sans-serif", fontSize: 12, lineHeight: 1.6, color: TS, margin: 0 }}>
+                  {hasPassword
+                    ? "Confirm your current password before choosing a new one."
+                    : "Add a password so you can also sign in with your email address."}
+                </p>
+              </div>
+              <form onSubmit={(event) => void handlePasswordSave(event)} style={{ display: "flex", flexDirection: "column", gap: 14 }}>
+                {hasPassword && (
+                  <label style={{ display: "block", fontFamily: "Inter,sans-serif", fontWeight: 600, fontSize: 11, color: TS }}>
+                    CURRENT PASSWORD
+                    <input
+                      type="password"
+                      value={passwordForm.current}
+                      onChange={(event) => setPasswordForm((current) => ({ ...current, current: event.target.value }))}
+                      autoComplete="current-password"
+                      required
+                      style={{ width: "100%", marginTop: 6, padding: "11px 12px", background: "#fff", border: `1px solid ${B}`, borderRadius: 8, fontFamily: "Inter,sans-serif", fontSize: 13, color: TM, outline: "none", boxSizing: "border-box" }}
+                    />
+                  </label>
+                )}
+                <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(200px, 1fr))", gap: 14 }}>
+                  <label style={{ display: "block", fontFamily: "Inter,sans-serif", fontWeight: 600, fontSize: 11, color: TS }}>
+                    NEW PASSWORD
+                    <input
+                      type="password"
+                      value={passwordForm.next}
+                      onChange={(event) => setPasswordForm((current) => ({ ...current, next: event.target.value }))}
+                      autoComplete="new-password"
+                      minLength={8}
+                      required
+                      placeholder="At least 8 characters"
+                      style={{ width: "100%", marginTop: 6, padding: "11px 12px", background: "#fff", border: `1px solid ${B}`, borderRadius: 8, fontFamily: "Inter,sans-serif", fontSize: 13, color: TM, outline: "none", boxSizing: "border-box" }}
+                    />
+                  </label>
+                  <label style={{ display: "block", fontFamily: "Inter,sans-serif", fontWeight: 600, fontSize: 11, color: TS }}>
+                    CONFIRM NEW PASSWORD
+                    <input
+                      type="password"
+                      value={passwordForm.confirm}
+                      onChange={(event) => setPasswordForm((current) => ({ ...current, confirm: event.target.value }))}
+                      autoComplete="new-password"
+                      minLength={8}
+                      required
+                      placeholder="Enter it again"
+                      style={{ width: "100%", marginTop: 6, padding: "11px 12px", background: "#fff", border: `1px solid ${B}`, borderRadius: 8, fontFamily: "Inter,sans-serif", fontSize: 13, color: TM, outline: "none", boxSizing: "border-box" }}
+                    />
+                  </label>
+                </div>
+                <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 12, marginTop: 2 }}>
+                  <p style={{ fontFamily: "Inter,sans-serif", fontSize: 11, color: TS, margin: 0 }}>Use at least 8 characters.</p>
+                  <button
+                    type="submit"
+                    disabled={passwordSaving}
+                    style={{ display: "inline-flex", alignItems: "center", justifyContent: "center", gap: 7, minHeight: 40, padding: "9px 16px", borderRadius: 8, border: "none", background: A, fontFamily: "Inter,sans-serif", fontWeight: 600, fontSize: 13, color: "#fff", cursor: passwordSaving ? "wait" : "pointer", opacity: passwordSaving ? 0.75 : 1 }}
+                  >
+                    {passwordSaving && <Loader2 size={14} className="animate-spin" />}
+                    {passwordSaving ? "Saving…" : hasPassword ? "Update password" : "Create password"}
+                  </button>
+                </div>
+              </form>
+            </section>
             <hr style={{ border: "none", borderTop: `1px solid ${B}`, margin: 0 }} />
             {[
               { label: "End-to-End Encryption", value: "Enabled · AES-256" },
