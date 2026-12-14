@@ -1,7 +1,7 @@
 import { useMemo, useState, useEffect } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { Button } from "@/components/ui/button";
-import { Menu, X, ShoppingCart, LogOut } from "lucide-react";
+import { Menu, X, ShoppingCart, LogOut, UserRound } from "lucide-react";
 import { motion, AnimatePresence } from "framer-motion";
 import { useAuth } from "@/contexts/AuthContext";
 import {
@@ -9,7 +9,7 @@ import {
   parseRole,
   roleToDashboardPath,
 } from "@/lib/authRoles";
-import ProfileAvatar from "@/components/shared/ProfileAvatar";
+import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { getCartItems } from "@/lib/cart";
 
 const navLinks = [
@@ -63,9 +63,6 @@ const Navbar = () => {
 
     return role ? roleToDashboardPath(role) : "/dashboard";
   }, [primaryRole, profile?.role, profile?.onboarding_completed, user]);
-
-  const accountName =
-    profile?.full_name || user?.email?.split("@")[0] || "My account";
 
   const handleBrandClick = () => {
     setMobileOpen(false);
@@ -139,11 +136,12 @@ const Navbar = () => {
                 title="Open dashboard"
                 className="flex items-center rounded-full p-1.5 transition-colors hover:bg-muted"
               >
-                <ProfileAvatar
-                  src={profile?.avatar_url}
-                  name={accountName}
-                  className="h-8 w-8"
-                />
+                <Avatar className="h-8 w-8">
+                  {profile?.avatar_url ? <AvatarImage src={profile.avatar_url} alt="" className="object-cover" /> : null}
+                  <AvatarFallback aria-hidden="true">
+                    <UserRound size={16} />
+                  </AvatarFallback>
+                </Avatar>
               </Link>
 
               <Button
@@ -194,11 +192,12 @@ const Navbar = () => {
                   className="mb-1 flex items-center justify-center rounded-2xl border border-border bg-card px-3 py-3"
                   onClick={() => setMobileOpen(false)}
                 >
-                  <ProfileAvatar
-                    src={profile?.avatar_url}
-                    name={accountName}
-                    className="h-11 w-11"
-                  />
+                  <Avatar className="h-11 w-11">
+                    {profile?.avatar_url ? <AvatarImage src={profile.avatar_url} alt="" className="object-cover" /> : null}
+                    <AvatarFallback aria-hidden="true">
+                      <UserRound size={20} />
+                    </AvatarFallback>
+                  </Avatar>
                 </Link>
               ) : null}
 
