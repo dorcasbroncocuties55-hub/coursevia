@@ -1,23 +1,36 @@
-/**
- * LearnerBookings - Manage therapy/coaching session bookings
- * Features: Upcoming/Past/Cancelled tabs, calendar view, join meeting links
- */
-
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { Link } from "react-router-dom";
+import { addDays, format, isBefore, isSameDay, startOfDay } from "date-fns";
+import {
+  CalendarDays,
+  CalendarPlus,
+  ChevronLeft,
+  ChevronRight,
+  Clock3,
+  LoaderCircle,
+  MapPin,
+  RefreshCcw,
+  Video,
+  X,
+} from "lucide-react";
+import { toast } from "sonner";
+import DashboardLayout from "@/components/layouts/DashboardLayout";
+import { Calendar } from "@/components/ui/calendar";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
 import { useAuth } from "@/contexts/AuthContext";
 import { useAsync } from "@/lib/portalEngine";
 import { supabase } from "@/integrations/supabase/client";
-import { Loader2, Calendar, Video, Clock, MapPin, X, RefreshCcw } from "lucide-react";
-import DashboardLayout from "@/components/layouts/DashboardLayout";
+import "./LearnerBookings.css";
 
-// ── Coursevia brand tokens ────────────────────────────────────────────────────
-const A = "#2D9E6B";  // Primary
-const D = "#0F3D2E";  // Dark
-const B = "#EAE6E2";  // Border
-const TS = "#6B7280"; // Text secondary
+type BookingTab = "upcoming" | "past" | "cancelled";
 
-// ── Types ─────────────────────────────────────────────────────────────────────
 interface Booking {
   id: string;
   scheduled_at: string;
@@ -28,17 +41,40 @@ interface Booking {
   coach_id: string;
   coach_name: string;
   coach_avatar: string | null;
+  coach_headline: string | null;
   service_title: string;
-  service_price: number;
   created_at: string;
 }
 
-// ── Data Hook ─────────────────────────────────────────────────────────────────
+interface CoachProfile {
+  id: string;
+  user_id: string;
+  headline: string | null;
+}
+
+interface PersonProfile {
+  user_id: string;
+  full_name: string | null;
+  avatar_url: string | null;
+}
+
+interface AvailabilitySlot {
+  day_of_week: number;
+  start_time: string;
+  end_time: string;
+}
+
+interface BusyBooking {
+  id: string;
+  scheduled_at: string;
+  duration_minutes: number;
+}
+
 function useLearnerBookings(userId: string | undefined) {
   return useAsync<Booking[]>(async () => {
     if (!userId) return [];
 
-    const { data: bookings } = await supabase
+    const { data: bookings, error: bookingsError } = await supabase
       .from("bookings")
       .select(`
         id,
@@ -50,403 +86,655 @@ function useLearnerBookings(userId: string | undefined) {
         coach_id,
         service_id,
         created_at,
-        coach_services (title, price)
+        coach_services (title)
       `)
       .eq("learner_id", userId)
       .order("scheduled_at", { ascending: false });
 
-    if (!bookings) return [];
+    if (bookingsError) throw bookingsError;
+    if (!bookings?.length) return [];
 
-    const coachIds = Array.from(new Set(bookings.map((b: any) => b.coach_id).filter(Boolean)));
-    const coachProfiles = coachIds.length
+    const coachIds = [...new Set(bookings.map((booking) => booking.coach_id))];
+    const { data: coachProfiles, error: coachesError } = await supabase
+      .from("coach_profiles")
+      .select("id,user_id,headline")
+      .in("id", coachIds);
+    if (coachesError) throw coachesError;
+
+    const userIds = [...new Set((coachProfiles || []).map((coach) => coach.user_id))];
+    const { data: people, error: peopleError } = userIds.length
       ? await supabase
           .from("profiles")
-          .select("user_id, full_name, avatar_url")
-          .in("user_id", coachIds)
-      : { data: [] };
-    const coachProfileMap = new Map(
-      ((coachProfiles as any).data || []).map((profile: any) => [profile.user_id, profile])
-    );
+          .select("user_id,full_name,avatar_url")
+          .in("user_id", userIds)
+      : { data: [], error: null };
+    if (peopleError) throw peopleError;
 
-    return bookings.map((b: any) => {
-      const coachProfile = coachProfileMap.get(b.coach_id);
+    const coachesById = new Map((coachProfiles || []).map((coach) => [coach.id, coach]));
+    const peopleByUserId = new Map((people || []).map((person) => [person.user_id, person]));
+
+    return bookings.map((booking) => {
+      const coach = coachesById.get(booking.coach_id);
+      const person = coach ? peopleByUserId.get(coach.user_id) : undefined;
+
       return {
-      id: b.id,
-      scheduled_at: b.scheduled_at,
-      duration_minutes: b.duration_minutes,
-      status: b.status || "confirmed",
-      notes: b.notes,
-      meeting_url: b.meeting_url,
-      coach_id: b.coach_id,
-      coach_name: coachProfile?.full_name || "Coach",
-      coach_avatar: coachProfile?.avatar_url,
-      service_title: b.coach_services?.title || "Session",
-      service_price: b.coach_services?.price || 0,
-      created_at: b.created_at,
+        id: booking.id,
+        scheduled_at: booking.scheduled_at,
+        duration_minutes: booking.duration_minutes,
+        status: booking.status || "confirmed",
+        notes: booking.notes,
+        meeting_url: booking.meeting_url,
+        coach_id: booking.coach_id,
+        coach_name: person?.full_name || "Coach",
+        coach_avatar: person?.avatar_url || null,
+        coach_headline: coach?.headline || null,
+        service_title: booking.coach_services?.title || "Coaching session",
+        created_at: booking.created_at,
       };
     });
   }, [userId]);
 }
 
-// ── Components ────────────────────────────────────────────────────────────────
-const StatusBadge = ({ status }: { status: string }) => {
-  const styles: Record<string, { bg: string; border: string; text: string }> = {
-    confirmed: { bg: "#F0FDF4", border: "#86EFAC", text: "#15803D" },
-    completed: { bg: "#EFF6FF", border: "#93C5FD", text: "#1E40AF" },
-    cancelled: { bg: "#FEF2F2", border: "#FCA5A5", text: "#991B1B" },
-    pending: { bg: "#FEF3C7", border: "#FCD34D", text: "#92400E" },
-  };
+function timeToMinutes(value: string) {
+  const [hours, minutes] = value.split(":").map(Number);
+  return hours * 60 + minutes;
+}
 
-  const style = styles[status] || styles.pending;
-
-  return (
-    <span style={{
-      padding: "4px 10px",
-      borderRadius: 6,
-      background: style.bg,
-      border: `1px solid ${style.border}`,
-      fontFamily: "Inter,sans-serif",
-      fontSize: 11,
-      fontWeight: 600,
-      color: style.text,
-      textTransform: "capitalize",
-    }}>
-      {status}
-    </span>
+function toLocalDateTime(day: Date, time: string) {
+  const [hours, minutes] = time.split(":").map(Number);
+  return new Date(
+    day.getFullYear(),
+    day.getMonth(),
+    day.getDate(),
+    hours,
+    minutes,
   );
-};
+}
 
-const BookingCard = ({ booking }: { booking: Booking }) => {
-  const scheduledDate = new Date(booking.scheduled_at);
+function getOpenTimes(
+  day: Date,
+  durationMinutes: number,
+  availability: AvailabilitySlot[],
+  busyBookings: BusyBooking[],
+  bookingId: string,
+) {
   const now = new Date();
-  const isPast = scheduledDate < now;
-  const isUpcoming = !isPast && booking.status === "confirmed";
-  const canJoin = isUpcoming && booking.meeting_url && 
-    scheduledDate.getTime() - now.getTime() < 15 * 60 * 1000; // Can join 15 min before
+  const times = availability
+    .filter((slot) => slot.day_of_week === day.getDay())
+    .flatMap((slot) => {
+      const start = timeToMinutes(slot.start_time);
+      const end = timeToMinutes(slot.end_time);
+      const times: string[] = [];
+
+      for (let minute = start; minute + durationMinutes <= end; minute += 30) {
+        const label = `${String(Math.floor(minute / 60)).padStart(2, "0")}:${String(minute % 60).padStart(2, "0")}`;
+        const candidateStart = toLocalDateTime(day, label);
+        const candidateEnd = candidateStart.getTime() + durationMinutes * 60_000;
+        const isBusy = busyBookings.some((booking) => {
+          if (booking.id === bookingId) return false;
+          const busyStart = new Date(booking.scheduled_at).getTime();
+          const busyEnd = busyStart + booking.duration_minutes * 60_000;
+          return candidateStart.getTime() < busyEnd && busyStart < candidateEnd;
+        });
+
+        if (candidateStart > now && !isBusy) times.push(label);
+      }
+
+      return times;
+    });
+  return [...new Set(times)].sort((a, b) => timeToMinutes(a) - timeToMinutes(b));
+}
+
+function formatClock(value: string) {
+  return format(new Date(value), "h:mm a");
+}
+
+function BookingCard({
+  booking,
+  tab,
+  busy,
+  onReschedule,
+  onCancel,
+}: {
+  booking: Booking;
+  tab: BookingTab;
+  busy: boolean;
+  onReschedule: (booking: Booking) => void;
+  onCancel: (booking: Booking) => void;
+}) {
+  const startsAt = new Date(booking.scheduled_at);
+  const canManage = tab === "upcoming" && booking.status === "confirmed";
+  const canJoin = canManage && booking.meeting_url &&
+    startsAt.getTime() - Date.now() <= 15 * 60_000;
 
   return (
-    <div style={{
-      background: "#fff",
-      border: `1px solid ${B}`,
-      borderRadius: 16,
-      padding: 20,
-      transition: "box-shadow 0.2s",
-    }}
-      onMouseEnter={e => e.currentTarget.style.boxShadow = "0 4px 12px rgba(0,0,0,0.08)"}
-      onMouseLeave={e => e.currentTarget.style.boxShadow = "none"}
-    >
-      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", marginBottom: 16, gap: 16 }}>
-        <div style={{ display: "flex", alignItems: "center", gap: 12, flex: 1 }}>
-          {/* Coach Avatar */}
-          <div style={{ width: 56, height: 56, borderRadius: "50%", background: "#E5E7EB", flexShrink: 0, overflow: "hidden" }}>
-            {booking.coach_avatar ? (
-              <img src={booking.coach_avatar} alt={booking.coach_name} style={{ width: "100%", height: "100%", objectFit: "cover" }} />
-            ) : (
-              <div style={{ width: "100%", height: "100%", display: "flex", alignItems: "center", justifyContent: "center", fontFamily: "Inter,sans-serif", fontWeight: 700, fontSize: 20, color: TS }}>
-                {booking.coach_name.charAt(0)}
-              </div>
-            )}
-          </div>
-
-          {/* Session Info */}
-          <div style={{ flex: 1 }}>
-            <h3 style={{ fontFamily: "Inter,sans-serif", fontWeight: 700, fontSize: 16, color: D, margin: "0 0 4px" }}>
-              {booking.service_title}
-            </h3>
-            <p style={{ fontFamily: "Inter,sans-serif", fontSize: 13, color: TS, margin: "0 0 6px" }}>
-              with {booking.coach_name}
-            </p>
-            <StatusBadge status={booking.status} />
-          </div>
-        </div>
-
-        {/* Price */}
-        <div style={{ textAlign: "right" }}>
-          <p style={{ fontFamily: "Inter,sans-serif", fontSize: 20, fontWeight: 700, color: D, margin: 0 }}>
-            ${booking.service_price.toFixed(2)}
-          </p>
-        </div>
-      </div>
-
-      {/* Date & Time */}
-      <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(180px, 1fr))", gap: 12, marginBottom: 16 }}>
-        <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
-          <Calendar size={16} style={{ color: A }} />
-          <span style={{ fontFamily: "Inter,sans-serif", fontSize: 13, color: TS }}>
-            {scheduledDate.toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric", year: "numeric" })}
+    <article className="learner-booking-card">
+      <div className="learner-booking-card__identity">
+        {booking.coach_avatar ? (
+          <img className="learner-booking-card__avatar" src={booking.coach_avatar} alt="" />
+        ) : (
+          <span className="learner-booking-card__avatar learner-booking-card__avatar--fallback" aria-hidden="true">
+            {booking.coach_name.charAt(0).toUpperCase()}
           </span>
-        </div>
-        <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
-          <Clock size={16} style={{ color: A }} />
-          <span style={{ fontFamily: "Inter,sans-serif", fontSize: 13, color: TS }}>
-            {scheduledDate.toLocaleTimeString("en-US", { hour: "2-digit", minute: "2-digit" })} • {booking.duration_minutes} min
-          </span>
-        </div>
-        {booking.meeting_url && (
-          <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
-            <Video size={16} style={{ color: A }} />
-            <span style={{ fontFamily: "Inter,sans-serif", fontSize: 13, color: TS }}>
-              Online Session
+        )}
+        <div className="learner-booking-card__copy">
+          <div className="learner-booking-card__name-row">
+            <h2>{booking.coach_name}</h2>
+            <span className={`learner-booking-card__type${booking.meeting_url ? "" : " learner-booking-card__type--onsite"}`}>
+              {booking.meeting_url ? <Video size={12} /> : <MapPin size={12} />}
+              {booking.meeting_url ? "Video Session" : "Coaching Session"}
             </span>
           </div>
-        )}
-      </div>
-
-      {/* Notes */}
-      {booking.notes && (
-        <div style={{ padding: 12, borderRadius: 8, background: "#F9FAFB", marginBottom: 16 }}>
-          <p style={{ fontFamily: "Inter,sans-serif", fontSize: 13, color: TS, margin: 0 }}>
-            <strong style={{ color: D }}>Notes:</strong> {booking.notes}
-          </p>
+          <p>{booking.coach_headline || booking.service_title}</p>
+          <div className="learner-booking-card__datetime">
+            <span><CalendarDays size={14} /><strong>{format(startsAt, "EEEE, MMM d")}</strong></span>
+            <span><Clock3 size={14} />at {formatClock(booking.scheduled_at)} ({booking.duration_minutes} min)</span>
+          </div>
         </div>
-      )}
-
-      {/* Actions */}
-      <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
-        {canJoin && (
-          <a 
-            href={booking.meeting_url!} 
-            target="_blank" 
-            rel="noopener noreferrer"
-            style={{
-              padding: "10px 20px",
-              borderRadius: 8,
-              background: A,
-              fontFamily: "Inter,sans-serif",
-              fontWeight: 600,
-              fontSize: 13,
-              color: "#fff",
-              textDecoration: "none",
-              display: "flex",
-              alignItems: "center",
-              gap: 6,
-            }}
-          >
-            <Video size={16} />
-            Join Meeting
-          </a>
-        )}
-        {isUpcoming && !canJoin && (
-          <button 
-            disabled
-            style={{
-              padding: "10px 20px",
-              borderRadius: 8,
-              background: "#E5E7EB",
-              fontFamily: "Inter,sans-serif",
-              fontWeight: 600,
-              fontSize: 13,
-              color: TS,
-              border: "none",
-              cursor: "not-allowed",
-            }}
-          >
-            Join Available 15 min Before
-          </button>
-        )}
-        {booking.status === "confirmed" && !isPast && (
-          <button 
-            style={{
-              padding: "10px 20px",
-              borderRadius: 8,
-              background: "#fff",
-              border: `1px solid ${B}`,
-              fontFamily: "Inter,sans-serif",
-              fontWeight: 600,
-              fontSize: 13,
-              color: TS,
-              cursor: "pointer",
-              display: "flex",
-              alignItems: "center",
-              gap: 6,
-            }}
-            onClick={() => {/* TODO: Implement reschedule */}}
-          >
-            <RefreshCcw size={14} />
-            Reschedule
-          </button>
-        )}
-        {booking.status === "confirmed" && !isPast && (
-          <button 
-            style={{
-              padding: "10px 20px",
-              borderRadius: 8,
-              background: "#FEF2F2",
-              border: "1px solid #FCA5A5",
-              fontFamily: "Inter,sans-serif",
-              fontWeight: 600,
-              fontSize: 13,
-              color: "#991B1B",
-              cursor: "pointer",
-              display: "flex",
-              alignItems: "center",
-              gap: 6,
-            }}
-            onClick={() => {/* TODO: Implement cancel */}}
-          >
-            <X size={14} />
-            Cancel
-          </button>
-        )}
       </div>
-    </div>
+
+      <div className="learner-booking-card__actions">
+        {canManage && (
+          <>
+            <button type="button" className="learner-booking-button learner-booking-button--outline" disabled={busy} onClick={() => onReschedule(booking)}>
+              <RefreshCcw size={14} /> Reschedule
+            </button>
+            <button type="button" className="learner-booking-button learner-booking-button--cancel" disabled={busy} onClick={() => onCancel(booking)}>
+              {busy ? <LoaderCircle size={14} className="animate-spin" /> : <X size={14} />} Cancel
+            </button>
+            {booking.meeting_url && (
+              <Link
+                className={`learner-booking-button learner-booking-button--join${canJoin ? "" : " learner-booking-button--disabled"}`}
+                to={`/session/${booking.id}`}
+                aria-disabled={!canJoin}
+                title={canJoin ? "Join this session" : "The call opens 15 minutes before your session"}
+                onClick={(event) => {
+                  if (!canJoin) event.preventDefault();
+                }}
+              >
+                <Video size={14} /> {canJoin ? "Join Call" : "Join 15 min before"}
+              </Link>
+            )}
+          </>
+        )}
+        {tab === "past" && <span className="learner-booking-status learner-booking-status--past">Past session</span>}
+        {tab === "cancelled" && <span className="learner-booking-status learner-booking-status--cancelled">Cancelled</span>}
+      </div>
+    </article>
   );
-};
+}
 
-// ── Main Component ────────────────────────────────────────────────────────────
 export default function LearnerBookings() {
-  const { user } = useAuth();
-  const { data: bookings, loading } = useLearnerBookings(user?.id);
-  const [activeTab, setActiveTab] = useState<"upcoming" | "past" | "cancelled">("upcoming");
+  const { user, profile } = useAuth();
+  const { data: bookings, loading, error, refetch } = useLearnerBookings(user?.id);
+  const [activeTab, setActiveTab] = useState<BookingTab>("upcoming");
+  const [calendarMonth, setCalendarMonth] = useState(new Date());
+  const [selectedDate, setSelectedDate] = useState<Date>();
+  const [reschedulingBooking, setReschedulingBooking] = useState<Booking | null>(null);
+  const [cancelTarget, setCancelTarget] = useState<Booking | null>(null);
+  const [availability, setAvailability] = useState<AvailabilitySlot[]>([]);
+  const [busyBookings, setBusyBookings] = useState<BusyBooking[]>([]);
+  const [availabilityLoading, setAvailabilityLoading] = useState(false);
+  const [availabilityError, setAvailabilityError] = useState("");
+  const [rescheduleDate, setRescheduleDate] = useState<Date>();
+  const [rescheduleTime, setRescheduleTime] = useState("");
+  const [actingId, setActingId] = useState<string | null>(null);
 
-  const now = new Date();
-  
-  const upcomingBookings = bookings?.filter(b => 
-    new Date(b.scheduled_at) >= now && b.status === "confirmed"
-  ) || [];
-  
-  const pastBookings = bookings?.filter(b => 
-    new Date(b.scheduled_at) < now && b.status !== "cancelled"
-  ) || [];
-  
-  const cancelledBookings = bookings?.filter(b => 
-    b.status === "cancelled"
-  ) || [];
+  const upcomingBookings = useMemo(() => {
+    const now = Date.now();
+    return (bookings || []).filter((booking) =>
+      new Date(booking.scheduled_at).getTime() >= now &&
+      booking.status !== "cancelled" &&
+      booking.status !== "completed"
+    );
+  }, [bookings]);
+  const pastBookings = useMemo(() => {
+    const now = Date.now();
+    return (bookings || []).filter((booking) =>
+      (new Date(booking.scheduled_at).getTime() < now || booking.status === "completed") &&
+      booking.status !== "cancelled"
+    );
+  }, [bookings]);
+  const cancelledBookings = useMemo(
+    () => (bookings || []).filter((booking) => booking.status === "cancelled"),
+    [bookings],
+  );
 
-  const displayedBookings = activeTab === "upcoming" ? upcomingBookings :
-                            activeTab === "past" ? pastBookings :
-                            cancelledBookings;
+  const displayedBookings = useMemo(() => {
+    const rows = activeTab === "upcoming"
+      ? upcomingBookings
+      : activeTab === "past"
+        ? pastBookings
+        : cancelledBookings;
+    return selectedDate
+      ? rows.filter((booking) => isSameDay(new Date(booking.scheduled_at), selectedDate))
+      : rows;
+  }, [activeTab, upcomingBookings, pastBookings, cancelledBookings, selectedDate]);
+
+  const bookingDates = useMemo(
+    () => (bookings || []).map((booking) => new Date(booking.scheduled_at)),
+    [bookings],
+  );
+
+  const availableTimes = useMemo(
+    () => rescheduleDate && reschedulingBooking
+      ? getOpenTimes(rescheduleDate, reschedulingBooking.duration_minutes, availability, busyBookings, reschedulingBooking.id)
+      : [],
+    [rescheduleDate, reschedulingBooking, availability, busyBookings],
+  );
+
+  const openReschedule = async (booking: Booking) => {
+    setReschedulingBooking(booking);
+    setRescheduleDate(undefined);
+    setRescheduleTime("");
+    setAvailability([]);
+    setBusyBookings([]);
+    setAvailabilityError("");
+    setAvailabilityLoading(true);
+
+    try {
+      const [availabilityResult, bookingsResult] = await Promise.all([
+        supabase
+          .from("coach_availability")
+          .select("day_of_week,start_time,end_time")
+          .eq("coach_id", booking.coach_id)
+          .eq("is_available", true),
+        supabase
+          .from("bookings")
+          .select("id,scheduled_at,duration_minutes")
+          .eq("coach_id", booking.coach_id)
+          .gte("scheduled_at", new Date().toISOString())
+          .in("status", ["pending", "confirmed", "in_progress"]),
+      ]);
+
+      if (availabilityResult.error) throw availabilityResult.error;
+      if (bookingsResult.error) throw bookingsResult.error;
+      setAvailability(availabilityResult.data || []);
+      setBusyBookings(bookingsResult.data || []);
+      if (!availabilityResult.data?.length) {
+        setAvailabilityError("This coach has not added any available hours yet. Please message them to arrange a new time.");
+      }
+    } catch (loadError) {
+      const message = loadError instanceof Error ? loadError.message : "Could not load available times.";
+      setAvailabilityError(message);
+      toast.error("Could not load the coach’s calendar.");
+    } finally {
+      setAvailabilityLoading(false);
+    }
+  };
+
+  const closeDialog = () => {
+    if (actingId) return;
+    setReschedulingBooking(null);
+    setCancelTarget(null);
+    setAvailabilityError("");
+  };
+
+  const cancelBooking = async () => {
+    if (!cancelTarget || !user?.id) return;
+    setActingId(cancelTarget.id);
+    try {
+      const { data, error: updateError } = await supabase
+        .from("bookings")
+        .update({ status: "cancelled" })
+        .eq("id", cancelTarget.id)
+        .eq("learner_id", user.id)
+        .eq("status", "confirmed")
+        .select("id")
+        .maybeSingle();
+
+      if (updateError) throw updateError;
+      if (!data) throw new Error("This booking has changed and can no longer be cancelled.");
+
+      toast.success("Booking cancelled. The coach has been notified.");
+      setCancelTarget(null);
+      setActiveTab("cancelled");
+      setSelectedDate(undefined);
+      refetch();
+    } catch (cancelError) {
+      const message = cancelError instanceof Error ? cancelError.message : "Could not cancel this booking.";
+      toast.error(message);
+    } finally {
+      setActingId(null);
+    }
+  };
+
+  const saveReschedule = async () => {
+    if (!reschedulingBooking || !rescheduleDate || !rescheduleTime || !user?.id) return;
+
+    const newStart = toLocalDateTime(rescheduleDate, rescheduleTime);
+    if (newStart <= new Date()) {
+      toast.error("Choose a future time.");
+      return;
+    }
+
+    const [freshAvailability, freshBookings] = await Promise.all([
+      supabase
+        .from("coach_availability")
+        .select("day_of_week,start_time,end_time")
+        .eq("coach_id", reschedulingBooking.coach_id)
+        .eq("is_available", true),
+      supabase
+        .from("bookings")
+        .select("id,scheduled_at,duration_minutes")
+        .eq("coach_id", reschedulingBooking.coach_id)
+        .gte("scheduled_at", new Date().toISOString())
+        .in("status", ["pending", "confirmed", "in_progress"]),
+    ]);
+    if (freshAvailability.error || freshBookings.error) {
+      toast.error("Could not verify the coach’s current calendar. Please try again.");
+      return;
+    }
+    const validTimes = getOpenTimes(
+      rescheduleDate,
+      reschedulingBooking.duration_minutes,
+      freshAvailability.data || [],
+      freshBookings.data || [],
+      reschedulingBooking.id,
+    );
+    if (!validTimes.includes(rescheduleTime)) {
+      toast.error("That time is no longer available. Choose another slot.");
+      setAvailability(freshAvailability.data || []);
+    setBusyBookings(freshBookings.data || []);
+    setRescheduleTime("");
+    return;
+    }
+
+    setActingId(reschedulingBooking.id);
+    try {
+      const { data, error: updateError } = await supabase
+        .from("bookings")
+        .update({ scheduled_at: newStart.toISOString() })
+        .eq("id", reschedulingBooking.id)
+        .eq("learner_id", user.id)
+        .eq("status", "confirmed")
+        .select("id")
+        .maybeSingle();
+
+      if (updateError) throw updateError;
+      if (!data) throw new Error("This booking has changed and can no longer be rescheduled.");
+
+      toast.success("Session rescheduled. You and the coach have been notified.");
+      setReschedulingBooking(null);
+      setRescheduleDate(undefined);
+      setRescheduleTime("");
+      setSelectedDate(undefined);
+      refetch();
+    } catch (rescheduleError) {
+      const message = rescheduleError instanceof Error ? rescheduleError.message : "Could not reschedule this booking.";
+      toast.error(message);
+    } finally {
+      setActingId(null);
+    }
+  };
+
+  const openDates = useMemo(() => {
+    if (!reschedulingBooking) return [];
+    return Array.from({ length: 91 }, (_, index) => addDays(startOfDay(new Date()), index))
+      .filter((day) => getOpenTimes(
+        day,
+        reschedulingBooking.duration_minutes,
+        availability,
+        busyBookings,
+        reschedulingBooking.id,
+      ).length > 0);
+  }, [reschedulingBooking, availability, busyBookings]);
+
+  const fullName = profile?.full_name?.trim() || "";
 
   return (
     <DashboardLayout role="learner">
-    <div style={{ minHeight: "100vh", background: "#FAFAFA", padding: "32px 24px" }}>
-      <div style={{ maxWidth: 1000, margin: "0 auto" }}>
-        {/* ── Header ── */}
-        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", marginBottom: 32, gap: 16, flexWrap: "wrap" }}>
+      <div className="learner-bookings">
+        <header className="learner-bookings__header">
           <div>
-            <h1 style={{ fontFamily: "Inter,sans-serif", fontWeight: 700, fontSize: 28, color: D, margin: "0 0 8px" }}>
-              My Sessions
-            </h1>
-            <p style={{ fontFamily: "Inter,sans-serif", fontSize: 14, color: TS }}>
-              {loading ? "Loading your sessions..." : `${bookings?.length || 0} total booking${bookings?.length !== 1 ? "s" : ""}`}
-            </p>
+            <h1>My Bookings</h1>
+            <p>Manage your coaching sessions, reschedule meetings, and book new expert classes.</p>
+            {fullName && <span className="learner-bookings__greeting">Your sessions, {fullName.split(/\s+/)[0]}</span>}
           </div>
-          <Link 
-            to="/explore/sessions" 
-            style={{
-              padding: "10px 20px",
-              borderRadius: 8,
-              background: A,
-              fontFamily: "Inter,sans-serif",
-              fontWeight: 600,
-              fontSize: 14,
-              color: "#fff",
-              textDecoration: "none",
-            }}
-          >
-            Book New Session
+          <Link className="learner-bookings__new-button" to="/coaches">
+            <CalendarPlus size={16} /> Book New Session
           </Link>
-        </div>
+        </header>
 
-        {/* ── Tabs ── */}
-        <div style={{ display: "flex", gap: 8, marginBottom: 24, background: "#fff", padding: 4, borderRadius: 10, border: `1px solid ${B}`, width: "fit-content" }}>
-          <button
-            onClick={() => setActiveTab("upcoming")}
-            style={{
-              padding: "8px 20px",
-              borderRadius: 8,
-              border: "none",
-              background: activeTab === "upcoming" ? A : "transparent",
-              fontFamily: "Inter,sans-serif",
-              fontWeight: 600,
-              fontSize: 13,
-              color: activeTab === "upcoming" ? "#fff" : TS,
-              cursor: "pointer",
-              transition: "all 0.2s",
-            }}
-          >
-            Upcoming {upcomingBookings.length > 0 && `(${upcomingBookings.length})`}
-          </button>
-          <button
-            onClick={() => setActiveTab("past")}
-            style={{
-              padding: "8px 20px",
-              borderRadius: 8,
-              border: "none",
-              background: activeTab === "past" ? A : "transparent",
-              fontFamily: "Inter,sans-serif",
-              fontWeight: 600,
-              fontSize: 13,
-              color: activeTab === "past" ? "#fff" : TS,
-              cursor: "pointer",
-              transition: "all 0.2s",
-            }}
-          >
-            Past {pastBookings.length > 0 && `(${pastBookings.length})`}
-          </button>
-          <button
-            onClick={() => setActiveTab("cancelled")}
-            style={{
-              padding: "8px 20px",
-              borderRadius: 8,
-              border: "none",
-              background: activeTab === "cancelled" ? A : "transparent",
-              fontFamily: "Inter,sans-serif",
-              fontWeight: 600,
-              fontSize: 13,
-              color: activeTab === "cancelled" ? "#fff" : TS,
-              cursor: "pointer",
-              transition: "all 0.2s",
-            }}
-          >
-            Cancelled {cancelledBookings.length > 0 && `(${cancelledBookings.length})`}
-          </button>
-        </div>
+        <div className="learner-bookings__layout">
+          <section className="learner-bookings__list-column" aria-label="Your bookings">
+            <div className="learner-bookings__tabs" role="tablist" aria-label="Booking status">
+              {([
+                ["upcoming", "Upcoming", upcomingBookings.length],
+                ["past", "Past", pastBookings.length],
+                ["cancelled", "Cancelled", cancelledBookings.length],
+              ] as const).map(([tab, label, count]) => (
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={activeTab === tab}
+                  className={activeTab === tab ? "learner-bookings__tab learner-bookings__tab--active" : "learner-bookings__tab"}
+                  key={tab}
+                  onClick={() => {
+                    setActiveTab(tab);
+                    setSelectedDate(undefined);
+                  }}
+                >
+                  {label}<span>{count}</span>
+                </button>
+              ))}
+            </div>
 
-        {/* ── Bookings List ── */}
-        {loading ? (
-          <div style={{ display: "flex", justifyContent: "center", alignItems: "center", minHeight: 400 }}>
-            <Loader2 size={40} className="animate-spin" style={{ color: A }} />
-          </div>
-        ) : displayedBookings.length === 0 ? (
-          <div style={{ textAlign: "center", padding: "80px 20px", background: "#fff", borderRadius: 16, border: `1px solid ${B}` }}>
-            <Calendar size={64} style={{ color: TS, margin: "0 auto 16px" }} />
-            <h3 style={{ fontFamily: "Inter,sans-serif", fontWeight: 600, fontSize: 18, color: D, margin: "0 0 8px" }}>
-              {activeTab === "upcoming" ? "No upcoming sessions" :
-               activeTab === "past" ? "No past sessions" :
-               "No cancelled sessions"}
-            </h3>
-            <p style={{ fontFamily: "Inter,sans-serif", fontSize: 14, color: TS, margin: "0 0 20px" }}>
-              {activeTab === "upcoming" && "Book a session with a coach or therapist"}
-            </p>
-            {activeTab === "upcoming" && (
-              <Link 
-                to="/explore/sessions" 
-                style={{
-                  display: "inline-block",
-                  padding: "12px 24px",
-                  borderRadius: 8,
-                  background: A,
-                  fontFamily: "Inter,sans-serif",
-                  fontWeight: 600,
-                  fontSize: 14,
-                  color: "#fff",
-                  textDecoration: "none",
-                }}
-              >
-                Browse Sessions
-              </Link>
+            {selectedDate && (
+              <div className="learner-bookings__filter">
+                <span>Showing bookings for {format(selectedDate, "MMMM d, yyyy")}</span>
+                <button type="button" onClick={() => setSelectedDate(undefined)}>Clear date</button>
+              </div>
             )}
-          </div>
-        ) : (
-          <div style={{ display: "flex", flexDirection: "column", gap: 16 }}>
-            {displayedBookings.map(booking => (
-              <BookingCard key={booking.id} booking={booking} />
-            ))}
-          </div>
-        )}
+
+            {error && (
+              <div className="learner-bookings__error" role="alert">
+                <span>We couldn’t load your bookings: {error}</span>
+                <button type="button" onClick={refetch}>Retry</button>
+              </div>
+            )}
+
+            {loading ? (
+              <div className="learner-bookings__loading" role="status">
+                <LoaderCircle size={30} className="animate-spin" />
+                <span>Loading your bookings…</span>
+              </div>
+            ) : !error && displayedBookings.length === 0 ? (
+              <div className="learner-bookings__empty">
+                <CalendarDays size={34} />
+                <h2>
+                  {selectedDate
+                    ? "No bookings on this date"
+                    : activeTab === "upcoming"
+                      ? "No upcoming sessions"
+                      : activeTab === "past"
+                        ? "No past sessions"
+                        : "No cancelled sessions"}
+                </h2>
+                <p>
+                  {activeTab === "upcoming"
+                    ? "Book a session with a coach and it will appear here."
+                    : "Bookings in this category will appear here."}
+                </p>
+                {activeTab === "upcoming" && (
+                  <Link to="/coaches">Browse coaches</Link>
+                )}
+              </div>
+            ) : !error ? (
+              <div className="learner-bookings__cards">
+                {displayedBookings.map((booking) => (
+                  <BookingCard
+                    key={booking.id}
+                    booking={booking}
+                    tab={activeTab}
+                    busy={actingId === booking.id}
+                    onReschedule={openReschedule}
+                    onCancel={setCancelTarget}
+                  />
+                ))}
+              </div>
+            ) : null}
+          </section>
+
+          <aside className="learner-bookings__calendar-panel" aria-label="Bookings calendar">
+            <div className="learner-bookings__calendar-heading">
+              <h2>{format(calendarMonth, "MMMM yyyy")}</h2>
+              <div>
+                <button type="button" aria-label="Previous month" onClick={() => setCalendarMonth((month) => new Date(month.getFullYear(), month.getMonth() - 1, 1))}>
+                  <ChevronLeft size={18} />
+                </button>
+                <button type="button" aria-label="Next month" onClick={() => setCalendarMonth((month) => new Date(month.getFullYear(), month.getMonth() + 1, 1))}>
+                  <ChevronRight size={18} />
+                </button>
+              </div>
+            </div>
+            <Calendar
+              mode="single"
+              month={calendarMonth}
+              onMonthChange={setCalendarMonth}
+              selected={selectedDate}
+              onSelect={setSelectedDate}
+              modifiers={{ hasBooking: bookingDates }}
+              modifiersClassNames={{ hasBooking: "learner-bookings__calendar-day--booked" }}
+              showOutsideDays
+              className="learner-bookings__calendar"
+              classNames={{
+                caption: "sr-only",
+                nav: "hidden",
+                head_cell: "learner-bookings__calendar-weekday",
+                day: "learner-bookings__calendar-day",
+                day_selected: "learner-bookings__calendar-day--selected",
+                day_today: "learner-bookings__calendar-day--today",
+                day_outside: "learner-bookings__calendar-day--outside",
+                cell: "learner-bookings__calendar-cell",
+                row: "learner-bookings__calendar-row",
+                head_row: "learner-bookings__calendar-head",
+              }}
+            />
+            <div className="learner-bookings__calendar-key">
+              <span><i /> Booking date</span>
+              {selectedDate && (
+                <button type="button" onClick={() => setSelectedDate(undefined)}>Clear selection</button>
+              )}
+            </div>
+          </aside>
+        </div>
       </div>
-    </div>
+
+      <Dialog
+        open={Boolean(reschedulingBooking || cancelTarget)}
+        onOpenChange={(open) => {
+          if (!open) closeDialog();
+        }}
+      >
+        <DialogContent className="learner-bookings__dialog">
+          {reschedulingBooking ? (
+            <>
+              <DialogHeader>
+                <DialogTitle>Reschedule your session</DialogTitle>
+                <DialogDescription>
+                  Choose a date and time from {reschedulingBooking.coach_name}’s available calendar.
+                </DialogDescription>
+              </DialogHeader>
+
+              {availabilityLoading ? (
+                <div className="learner-bookings__dialog-loading">
+                  <LoaderCircle size={24} className="animate-spin" />
+                  <span>Checking available times…</span>
+                </div>
+              ) : availabilityError ? (
+                <div className="learner-bookings__availability-error" role="alert">{availabilityError}</div>
+              ) : (
+                <div className="learner-bookings__reschedule-grid">
+                  <div className="learner-bookings__reschedule-calendar-wrap">
+                    <p className="learner-bookings__field-label">Choose a date</p>
+                    <Calendar
+                      mode="single"
+                      selected={rescheduleDate}
+                      onSelect={(day) => {
+                        setRescheduleDate(day);
+                        setRescheduleTime("");
+                      }}
+                      disabled={(day) =>
+                        isBefore(startOfDay(day), startOfDay(new Date())) ||
+                        isBefore(addDays(startOfDay(new Date()), 90), startOfDay(day)) ||
+                        !openDates.some((availableDay) => isSameDay(availableDay, day))
+                      }
+                      modifiers={{ available: openDates }}
+                      modifiersClassNames={{ available: "learner-bookings__available-day" }}
+                      className="learner-bookings__reschedule-calendar"
+                    />
+                    <p className="learner-bookings__availability-note">
+                      Available days are highlighted. Times use your local timezone.
+                    </p>
+                  </div>
+                  <div className="learner-bookings__times">
+                    <p className="learner-bookings__field-label">
+                      {rescheduleDate ? format(rescheduleDate, "EEEE, MMMM d") : "Available times"}
+                    </p>
+                    {rescheduleDate ? (
+                      availableTimes.length ? (
+                        <div className="learner-bookings__time-grid">
+                          {availableTimes.map((time) => (
+                            <button
+                              type="button"
+                              key={time}
+                              aria-pressed={rescheduleTime === time}
+                              className={rescheduleTime === time
+                                ? "learner-bookings__time-option learner-bookings__time-option--selected"
+                                : "learner-bookings__time-option"}
+                              onClick={() => setRescheduleTime(time)}
+                            >
+                              {format(toLocalDateTime(rescheduleDate, time), "h:mm a")}
+                            </button>
+                          ))}
+                        </div>
+                      ) : (
+                        <p className="learner-bookings__no-times">No available times on this date.</p>
+                      )
+                    ) : (
+                      <p className="learner-bookings__no-times">Select a highlighted date to see open times.</p>
+                    )}
+                  </div>
+                </div>
+              )}
+
+              <DialogFooter>
+                <button type="button" className="learner-bookings__dialog-secondary" onClick={closeDialog} disabled={Boolean(actingId)}>
+                  Keep current time
+                </button>
+                <button
+                  type="button"
+                  className="learner-bookings__dialog-primary"
+                  onClick={saveReschedule}
+                  disabled={!rescheduleDate || !rescheduleTime || availabilityLoading || Boolean(availabilityError) || Boolean(actingId)}
+                >
+                  {actingId === reschedulingBooking.id && <LoaderCircle size={15} className="animate-spin" />}
+                  Confirm new time
+                </button>
+              </DialogFooter>
+            </>
+          ) : cancelTarget ? (
+            <>
+              <DialogHeader>
+                <DialogTitle>Cancel this session?</DialogTitle>
+                <DialogDescription>
+                  Your session with {cancelTarget.coach_name} on {format(new Date(cancelTarget.scheduled_at), "EEEE, MMMM d 'at' h:mm a")} will be cancelled. Both you and the coach will be notified.
+                </DialogDescription>
+              </DialogHeader>
+              <DialogFooter>
+                <button type="button" className="learner-bookings__dialog-secondary" onClick={closeDialog} disabled={Boolean(actingId)}>
+                  Keep booking
+                </button>
+                <button type="button" className="learner-bookings__dialog-danger" onClick={cancelBooking} disabled={Boolean(actingId)}>
+                  {actingId && <LoaderCircle size={15} className="animate-spin" />}
+                  Cancel session
+                </button>
+              </DialogFooter>
+            </>
+          ) : null}
+        </DialogContent>
+      </Dialog>
     </DashboardLayout>
   );
 }

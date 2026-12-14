@@ -1,7 +1,13 @@
-import { useState, useEffect, useRef } from "react";
-import { Search, Send, Paperclip, MoreVertical, Star, Archive } from "lucide-react";
-import { getConversations, getConversation, sendMessage, subscribeToConversation } from "@/lib/api/messagingService";
-import { formatNotificationTime } from "@/lib/api/notificationService";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { useSearchParams } from "react-router-dom";
+import { LoaderCircle, Search, Send, ShieldCheck } from "lucide-react";
+import { toast } from "sonner";
+import { useAuth } from "@/contexts/AuthContext";
+import { supabase } from "@/integrations/supabase/client";
+import { sendMessage, useConversations, useMessages, type Conversation } from "@/lib/portalEngine";
+import { redactContactDetails } from "@/lib/api/messageSafety";
+
+type Person = NonNullable<Conversation["other_user"]>;
 
 const S = {
   accent: "#4F46E5",
@@ -11,329 +17,332 @@ const S = {
   border: "#E2E8F0",
   dim: "#64748B",
   full: "#0F172A",
-  success: "#10B981",
-  warning: "#F59E0B",
 };
 
+function getConversationId(userId: string, otherUserId: string) {
+  return [userId, otherUserId].sort().join("_");
+}
+
+function getInitials(name: string | null | undefined) {
+  return name?.trim().split(/\s+/).slice(0, 2).map((part) => part[0]?.toUpperCase()).join("") || "?";
+}
+
+function formatTime(value: string) {
+  return new Intl.DateTimeFormat("en", { hour: "numeric", minute: "2-digit" }).format(new Date(value));
+}
+
 export default function CreatorMessages() {
-  const [loading, setLoading] = useState(true);
-  const [conversations, setConversations] = useState<any[]>([]);
-  const [selectedConv, setSelectedConv] = useState<any>(null);
-  const [messages, setMessages] = useState<any[]>([]);
-  const [newMessage, setNewMessage] = useState("");
+  const { user } = useAuth();
+  const [searchParams, setSearchParams] = useSearchParams();
+  const requestedUserId = searchParams.get("user");
+  const {
+    data: conversations,
+    loading: loadingConversations,
+    error: conversationsError,
+    refetch: refetchConversations,
+  } = useConversations(user?.id);
+  const [selectedUserId, setSelectedUserId] = useState<string | null>(requestedUserId);
+  const [directPerson, setDirectPerson] = useState<Person | null>(null);
+  const [directProfileLoading, setDirectProfileLoading] = useState(false);
+  const [directProfileError, setDirectProfileError] = useState("");
   const [searchQuery, setSearchQuery] = useState("");
+  const [newMessage, setNewMessage] = useState("");
+  const [sending, setSending] = useState(false);
   const messagesEndRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
-    loadConversations();
-  }, []);
+    if (requestedUserId) {
+      setSelectedUserId(requestedUserId);
+    } else if (!selectedUserId && conversations?.length) {
+      setSelectedUserId(conversations[0].other_user?.user_id || null);
+    }
+  }, [requestedUserId, conversations, selectedUserId]);
+
+  const activeConversation = useMemo(
+    () => conversations?.find((conversation) =>
+      conversation.other_user?.user_id === selectedUserId
+    ) || null,
+    [conversations, selectedUserId],
+  );
+  const selectedPerson = activeConversation?.other_user || directPerson;
+  const conversationId = user?.id && selectedUserId
+    ? activeConversation?.id || getConversationId(user.id, selectedUserId)
+    : undefined;
+  const {
+    data: messages,
+    loading: loadingMessages,
+    error: messagesError,
+    refetch: refetchMessages,
+  } = useMessages(conversationId);
 
   useEffect(() => {
-    if (selectedConv) {
-      loadMessages(selectedConv.otherUserId);
+    if (!requestedUserId || !user?.id || requestedUserId === user.id) {
+      setDirectPerson(null);
+      setDirectProfileError("");
+      return;
     }
-  }, [selectedConv]);
+    if (activeConversation?.other_user) {
+      setDirectPerson(null);
+      setDirectProfileError("");
+      return;
+    }
+
+    let active = true;
+    setDirectProfileLoading(true);
+    setDirectProfileError("");
+    supabase
+      .from("profiles")
+      .select("user_id, full_name, avatar_url, email, role")
+      .eq("user_id", requestedUserId)
+      .maybeSingle()
+      .then(({ data, error }) => {
+        if (!active) return;
+        if (error) {
+          setDirectProfileError(error.message);
+          return;
+        }
+        if (!data) {
+          setDirectProfileError("This profile could not be found.");
+          return;
+        }
+        setDirectPerson(data);
+      })
+      .finally(() => {
+        if (active) setDirectProfileLoading(false);
+      });
+
+    return () => {
+      active = false;
+    };
+  }, [requestedUserId, user?.id, activeConversation?.other_user]);
+
+  useEffect(() => {
+    if (!messages?.length || !user?.id || !selectedUserId) return;
+    supabase
+      .from("messages")
+      .update({ is_read: true })
+      .eq("sender_id", selectedUserId)
+      .eq("receiver_id", user.id)
+      .eq("is_read", false)
+      .then(({ error }) => {
+        if (error) console.error("Could not mark creator messages as read", error);
+        else refetchConversations();
+      });
+  }, [messages, selectedUserId, user?.id, refetchConversations]);
 
   useEffect(() => {
     messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
   }, [messages]);
 
   useEffect(() => {
-    if (!selectedConv) return;
-
-    const channel = subscribeToConversation(
-      selectedConv.courseId,
-      selectedConv.otherUserId,
-      (message) => {
-        setMessages(prev => [...prev, message]);
-      }
-    );
+    if (!conversationId) return;
+    const channel = supabase
+      .channel(`creator-messages:${conversationId}`)
+      .on(
+        "postgres_changes",
+        { event: "INSERT", schema: "public", table: "messages", filter: `conversation_id=eq.${conversationId}` },
+        () => {
+          refetchMessages();
+          refetchConversations();
+        },
+      )
+      .subscribe();
 
     return () => {
-      channel.unsubscribe();
+      void supabase.removeChannel(channel);
     };
-  }, [selectedConv]);
-
-  const loadConversations = async () => {
-    setLoading(true);
-    const { data } = await getConversations({ limit: 50 });
-    if (data) {
-      setConversations(data);
-      if (data.length > 0) {
-        setSelectedConv(data[0]);
-      }
-    }
-    setLoading(false);
-  };
-
-  const loadMessages = async (otherUserId: string) => {
-    const { data } = await getConversation(selectedConv.courseId, otherUserId, { limit: 100 });
-    if (data) {
-      setMessages(data);
-    }
-  };
+  }, [conversationId, refetchMessages, refetchConversations]);
 
   const handleSendMessage = async () => {
-    if (!newMessage.trim() || !selectedConv) return;
-
-    const { data } = await sendMessage(
-      selectedConv.courseId,
-      selectedConv.otherUserId,
-      newMessage
-    );
-
-    if (data) {
-      setMessages(prev => [...prev, data]);
+    if (!user?.id || !selectedUserId || !newMessage.trim() || sending) return;
+    setSending(true);
+    try {
+      await sendMessage(user.id, selectedUserId, newMessage);
       setNewMessage("");
+      refetchMessages();
+      refetchConversations();
+    } catch (error) {
+      const message = error instanceof Error ? error.message : "Your message could not be sent.";
+      toast.error(message);
+    } finally {
+      setSending(false);
     }
   };
 
-  const getInitials = (name: string) => {
-    return name.split(' ').map(n => n[0]).join('').toUpperCase().slice(0, 2);
+  const selectConversation = (conversation: Conversation) => {
+    const otherUserId = conversation.other_user?.user_id;
+    if (!otherUserId) return;
+    setSelectedUserId(otherUserId);
+    setDirectPerson(null);
+    if (requestedUserId) setSearchParams({});
   };
 
-  const filteredConversations = conversations.filter(conv =>
-    conv.otherUserName?.toLowerCase().includes(searchQuery.toLowerCase()) ||
-    conv.courseTitle?.toLowerCase().includes(searchQuery.toLowerCase())
+  const filteredConversations = (conversations || []).filter((conversation) =>
+    conversation.other_user?.full_name?.toLowerCase().includes(searchQuery.toLowerCase()) ||
+    redactContactDetails(conversation.last_message || "").toLowerCase().includes(searchQuery.toLowerCase())
   );
-
-  if (loading) {
-    return (
-      <div style={{ fontFamily: "Inter,sans-serif", display: "flex", alignItems: "center", justifyContent: "center", minHeight: "400px" }}>
-        <div style={{ fontSize: 16, color: S.dim }}>Loading messages...</div>
-      </div>
-    );
-  }
+  const roleLabel = selectedPerson?.role === "creator"
+    ? "Course creator"
+    : selectedPerson?.role === "therapist"
+      ? "Therapist"
+      : selectedPerson?.role === "coach"
+        ? "Coach"
+        : "Coursevia member";
 
   return (
-    <div style={{ fontFamily: "Inter,sans-serif" }}>
+    <div style={{ fontFamily: "Inter,sans-serif", color: S.full }}>
       <div style={{ marginBottom: 24 }}>
-        <h1 style={{ fontSize: 28, fontWeight: 700, color: S.full, margin: 0, marginBottom: 8 }}>
-          Messages
-        </h1>
-        <p style={{ fontSize: 15, color: S.dim, margin: 0 }}>
-          Communicate with your students
-        </p>
+        <h1 style={{ fontSize: 28, fontWeight: 700, margin: "0 0 8px" }}>Messages</h1>
+        <p style={{ fontSize: 15, color: S.dim, margin: 0 }}>Communicate with your students and learning community.</p>
       </div>
 
-      <div style={{ display: "grid", gridTemplateColumns: "350px 1fr", gap: 24, height: "calc(100vh - 220px)" }}>
-        {/* Conversations sidebar */}
-        <div style={{ background: S.card, borderRadius: 12, border: `1px solid ${S.border}`, display: "flex", flexDirection: "column", overflow: "hidden" }}>
-          {/* Search */}
-          <div style={{ padding: 16, borderBottom: `1px solid ${S.border}` }}>
-            <div style={{ position: "relative" }}>
-              <Search size={18} style={{ position: "absolute", left: 12, top: "50%", transform: "translateY(-50%)", color: S.dim }} />
-              <input
-                type="text"
-                placeholder="Search conversations..."
-                value={searchQuery}
-                onChange={(e) => setSearchQuery(e.target.value)}
-                style={{
-                  width: "100%",
-                  padding: "10px 12px 10px 40px",
-                  border: `1px solid ${S.border}`,
-                  borderRadius: 8,
-                  fontSize: 14,
-                  fontFamily: "Inter,sans-serif",
-                  outline: "none",
-                }}
-              />
-            </div>
-          </div>
+      <div style={{ display: "grid", gridTemplateColumns: "minmax(260px, 350px) minmax(0, 1fr)", gap: 20, height: "calc(100vh - 220px)", minHeight: 420 }}>
+        <aside style={{ background: S.card, borderRadius: 12, border: `1px solid ${S.border}`, display: "flex", flexDirection: "column", overflow: "hidden" }}>
+          <label style={{ position: "relative", padding: 16, borderBottom: `1px solid ${S.border}` }}>
+            <Search size={18} style={{ position: "absolute", left: 28, top: "50%", transform: "translateY(-50%)", color: S.dim }} />
+            <input
+              type="search"
+              placeholder="Search conversations..."
+              value={searchQuery}
+              onChange={(event) => setSearchQuery(event.target.value)}
+              style={{ boxSizing: "border-box", width: "100%", padding: "10px 12px 10px 40px", border: `1px solid ${S.border}`, borderRadius: 8, fontSize: 14, fontFamily: "inherit", outline: "none" }}
+            />
+          </label>
 
-          {/* Conversation list */}
           <div style={{ flex: 1, overflowY: "auto" }}>
-            {filteredConversations.map((conv) => (
-              <div
-                key={`${conv.courseId}-${conv.otherUserId}`}
-                onClick={() => setSelectedConv(conv)}
-                style={{
-                  padding: 16,
-                  borderBottom: `1px solid ${S.border}`,
-                  cursor: "pointer",
-                  background: selectedConv?.otherUserId === conv.otherUserId ? S.accentLight : "transparent",
-                  transition: "background 0.15s",
-                }}
-                onMouseEnter={(e) => {
-                  if (selectedConv?.otherUserId !== conv.otherUserId) {
-                    e.currentTarget.style.background = S.bg;
-                  }
-                }}
-                onMouseLeave={(e) => {
-                  if (selectedConv?.otherUserId !== conv.otherUserId) {
-                    e.currentTarget.style.background = "transparent";
-                  }
-                }}
-              >
-                <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
-                  <div style={{
-                    width: 48,
-                    height: 48,
-                    borderRadius: "50%",
-                    background: S.accentLight,
-                    color: S.accent,
-                    display: "flex",
-                    alignItems: "center",
-                    justifyContent: "center",
-                    fontWeight: 600,
-                    fontSize: 16,
-                    flexShrink: 0,
-                  }}>
-                    {getInitials(conv.otherUserName)}
-                  </div>
-                  <div style={{ flex: 1, minWidth: 0 }}>
-                    <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: 4 }}>
-                      <span style={{ fontSize: 15, fontWeight: 600, color: S.full }}>{conv.otherUserName}</span>
-                      {conv.unreadCount > 0 && (
-                        <div style={{
-                          minWidth: 20,
-                          height: 20,
-                          borderRadius: 10,
-                          background: S.accent,
-                          color: "#FFFFFF",
-                          display: "flex",
-                          alignItems: "center",
-                          justifyContent: "center",
-                          fontSize: 11,
-                          fontWeight: 600,
-                          padding: "0 6px",
-                        }}>
-                          {conv.unreadCount}
-                        </div>
-                      )}
-                    </div>
-                    <div style={{ fontSize: 12, color: S.dim, marginBottom: 4 }}>
-                      {conv.courseTitle}
-                    </div>
-                    <div style={{ fontSize: 13, color: S.dim, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
-                      {conv.lastMessage}
-                    </div>
-                  </div>
-                </div>
+            {conversationsError ? (
+              <div role="alert" style={{ padding: 24, color: S.dim, textAlign: "center" }}>
+                <p>Couldn’t load your conversations.</p>
+                <button type="button" onClick={refetchConversations}>Try again</button>
               </div>
-            ))}
-            {filteredConversations.length === 0 && (
+            ) : loadingConversations ? (
+              <div role="status" style={{ padding: 40, display: "grid", placeItems: "center", color: S.dim }}>
+                <LoaderCircle size={20} className="animate-spin" />
+              </div>
+            ) : filteredConversations.map((conversation) => {
+              const isSelected = selectedUserId === conversation.other_user?.user_id;
+              return (
+                <button
+                  key={conversation.id}
+                  type="button"
+                  onClick={() => selectConversation(conversation)}
+                  style={{ boxSizing: "border-box", display: "flex", width: "100%", alignItems: "center", gap: 12, padding: 16, border: 0, borderBottom: `1px solid ${S.border}`, cursor: "pointer", textAlign: "left", background: isSelected ? S.accentLight : S.card }}
+                >
+                  <span style={{ width: 44, height: 44, flex: "0 0 44px", display: "grid", placeItems: "center", overflow: "hidden", borderRadius: "50%", background: S.accentLight, color: S.accent, fontWeight: 700 }}>
+                    {conversation.other_user?.avatar_url
+                      ? <img src={conversation.other_user.avatar_url} alt="" style={{ width: "100%", height: "100%", objectFit: "cover" }} />
+                      : getInitials(conversation.other_user?.full_name)}
+                  </span>
+                  <span style={{ minWidth: 0, flex: 1 }}>
+                    <span style={{ display: "flex", justifyContent: "space-between", gap: 8, marginBottom: 4 }}>
+                      <strong style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", fontSize: 14 }}>
+                        {conversation.other_user?.full_name || "Coursevia member"}
+                      </strong>
+                      {Boolean(conversation.unread_count) && (
+                        <span style={{ minWidth: 20, height: 20, borderRadius: 10, display: "grid", placeItems: "center", padding: "0 5px", background: S.accent, color: "#fff", fontSize: 11 }}>
+                          {conversation.unread_count}
+                        </span>
+                      )}
+                    </span>
+                    <span style={{ display: "block", overflow: "hidden", color: S.dim, fontSize: 12, textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+                      {redactContactDetails(conversation.last_message || "Start a conversation")}
+                    </span>
+                  </span>
+                </button>
+              );
+            })}
+            {!loadingConversations && !conversationsError && filteredConversations.length === 0 && (
               <div style={{ padding: "60px 20px", textAlign: "center", color: S.dim, fontSize: 14 }}>
-                {searchQuery ? 'No conversations found' : 'No messages yet'}
+                {searchQuery ? "No conversations found." : "Your conversations with learners will appear here."}
               </div>
             )}
           </div>
-        </div>
+        </aside>
 
-        {/* Chat panel */}
-        {selectedConv ? (
-          <div style={{ background: S.card, borderRadius: 12, border: `1px solid ${S.border}`, display: "flex", flexDirection: "column", overflow: "hidden" }}>
-            {/* Chat header */}
-            <div style={{ padding: "16px 24px", borderBottom: `1px solid ${S.border}`, display: "flex", alignItems: "center", justifyContent: "space-between" }}>
-              <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
-                <div style={{
-                  width: 40,
-                  height: 40,
-                  borderRadius: "50%",
-                  background: S.accentLight,
-                  color: S.accent,
-                  display: "flex",
-                  alignItems: "center",
-                  justifyContent: "center",
-                  fontWeight: 600,
-                  fontSize: 14,
-                }}>
-                  {getInitials(selectedConv.otherUserName)}
-                </div>
-                <div>
-                  <div style={{ fontSize: 16, fontWeight: 600, color: S.full }}>{selectedConv.otherUserName}</div>
-                  <div style={{ fontSize: 13, color: S.dim }}>{selectedConv.courseTitle}</div>
-                </div>
-              </div>
-              <div style={{ display: "flex", gap: 8 }}>
-                <button style={{ width: 36, height: 36, borderRadius: 8, border: "none", background: "transparent", display: "flex", alignItems: "center", justifyContent: "center", cursor: "pointer" }}>
-                  <Star size={18} style={{ color: S.dim }} />
-                </button>
-                <button style={{ width: 36, height: 36, borderRadius: 8, border: "none", background: "transparent", display: "flex", alignItems: "center", justifyContent: "center", cursor: "pointer" }}>
-                  <Archive size={18} style={{ color: S.dim }} />
-                </button>
-                <button style={{ width: 36, height: 36, borderRadius: 8, border: "none", background: "transparent", display: "flex", alignItems: "center", justifyContent: "center", cursor: "pointer" }}>
-                  <MoreVertical size={18} style={{ color: S.dim }} />
-                </button>
-              </div>
-            </div>
+        <section style={{ minWidth: 0, background: S.card, borderRadius: 12, border: `1px solid ${S.border}`, display: "flex", flexDirection: "column", overflow: "hidden" }} aria-label="Conversation">
+          {selectedPerson ? (
+            <>
+              <header style={{ minHeight: 72, boxSizing: "border-box", padding: "14px 20px", borderBottom: `1px solid ${S.border}`, display: "flex", alignItems: "center", gap: 12 }}>
+                <span style={{ width: 42, height: 42, flex: "0 0 42px", display: "grid", placeItems: "center", overflow: "hidden", borderRadius: "50%", background: S.accentLight, color: S.accent, fontWeight: 700 }}>
+                  {selectedPerson.avatar_url
+                    ? <img src={selectedPerson.avatar_url} alt="" style={{ width: "100%", height: "100%", objectFit: "cover" }} />
+                    : getInitials(selectedPerson.full_name)}
+                </span>
+                <span style={{ display: "flex", flexDirection: "column", gap: 3 }}>
+                  <strong>{selectedPerson.full_name || "Coursevia member"}</strong>
+                  <span style={{ color: S.dim, fontSize: 12 }}>{roleLabel}</span>
+                </span>
+                <span style={{ marginLeft: "auto", display: "inline-flex", alignItems: "center", gap: 6, color: S.dim, fontSize: 11 }}>
+                  <ShieldCheck size={15} /> Coursevia messages
+                </span>
+              </header>
 
-            {/* Messages */}
-            <div style={{ flex: 1, overflowY: "auto", padding: 24, display: "flex", flexDirection: "column", gap: 16 }}>
-              {messages.map((msg) => {
-                const isCreator = msg.sender_id !== selectedConv.otherUserId;
-                return (
-                  <div key={msg.id} style={{ display: "flex", justifyContent: isCreator ? "flex-end" : "flex-start" }}>
-                    <div style={{
-                      maxWidth: "70%",
-                      padding: "12px 16px",
-                      borderRadius: 12,
-                      background: isCreator ? S.accent : S.bg,
-                      color: isCreator ? "#FFFFFF" : S.full,
-                    }}>
-                      <div style={{ fontSize: 15, lineHeight: 1.5, marginBottom: 4 }}>
-                        {msg.content}
-                      </div>
-                      <div style={{ fontSize: 12, opacity: 0.7, textAlign: "right" }}>
-                        {formatNotificationTime(msg.created_at)}
+              <div style={{ flex: 1, minHeight: 0, overflowY: "auto", padding: 20, display: "flex", flexDirection: "column", gap: 12 }}>
+                {directProfileError ? (
+                  <p role="alert" style={{ color: "#b4232a" }}>{directProfileError}</p>
+                ) : directProfileLoading || loadingMessages ? (
+                  <div role="status" style={{ margin: "auto", color: S.dim }}><LoaderCircle size={22} className="animate-spin" /></div>
+                ) : messagesError ? (
+                  <div role="alert" style={{ margin: "auto", color: "#b4232a", textAlign: "center" }}>
+                    <p>Couldn’t load messages: {messagesError}</p>
+                    <button type="button" onClick={refetchMessages}>Retry</button>
+                  </div>
+                ) : messages?.length ? messages.map((message) => {
+                  const isMine = message.sender_id === user?.id;
+                  return (
+                    <div key={message.id} style={{ display: "flex", justifyContent: isMine ? "flex-end" : "flex-start" }}>
+                      <div style={{ maxWidth: "75%", padding: "10px 14px", borderRadius: 12, background: isMine ? S.accent : S.bg, color: isMine ? "#fff" : S.full }}>
+                        <div style={{ fontSize: 14, lineHeight: 1.5, overflowWrap: "anywhere", whiteSpace: "pre-wrap" }}>
+                          {redactContactDetails(message.content)}
+                        </div>
+                        <div style={{ marginTop: 4, fontSize: 11, opacity: 0.72, textAlign: "right" }}>
+                          {formatTime(message.created_at)}
+                        </div>
                       </div>
                     </div>
+                  );
+                }) : (
+                  <div style={{ margin: "auto", color: S.dim, textAlign: "center", fontSize: 14 }}>
+                    No messages yet. Send a message to start the conversation.
                   </div>
-                );
-              })}
-              <div ref={messagesEndRef} />
-            </div>
+                )}
+                <div ref={messagesEndRef} />
+              </div>
 
-            {/* Message input */}
-            <div style={{ padding: 16, borderTop: `1px solid ${S.border}` }}>
-              <div style={{ display: "flex", gap: 12, alignItems: "center" }}>
-                <button style={{ width: 40, height: 40, borderRadius: 8, border: `1px solid ${S.border}`, background: "transparent", display: "flex", alignItems: "center", justifyContent: "center", cursor: "pointer" }}>
-                  <Paperclip size={18} style={{ color: S.dim }} />
-                </button>
+              <form
+                onSubmit={(event) => {
+                  event.preventDefault();
+                  void handleSendMessage();
+                }}
+                style={{ display: "flex", gap: 10, padding: 16, borderTop: `1px solid ${S.border}` }}
+              >
                 <input
                   type="text"
-                  placeholder="Type your message..."
+                  maxLength={4000}
+                  placeholder="Type a message..."
                   value={newMessage}
-                  onChange={(e) => setNewMessage(e.target.value)}
-                  onKeyDown={(e) => e.key === 'Enter' && handleSendMessage()}
-                  style={{
-                    flex: 1,
-                    padding: "12px 16px",
-                    border: `1px solid ${S.border}`,
-                    borderRadius: 8,
-                    fontSize: 15,
-                    fontFamily: "Inter,sans-serif",
-                    outline: "none",
-                  }}
+                  onChange={(event) => setNewMessage(event.target.value)}
+                  aria-label="Write a message"
+                  style={{ minWidth: 0, flex: 1, padding: "12px 14px", border: `1px solid ${S.border}`, borderRadius: 9, fontSize: 14, fontFamily: "inherit" }}
                 />
                 <button
-                  onClick={handleSendMessage}
-                  disabled={!newMessage.trim()}
-                  style={{
-                    width: 40,
-                    height: 40,
-                    borderRadius: 8,
-                    border: "none",
-                    background: newMessage.trim() ? S.accent : S.border,
-                    display: "flex",
-                    alignItems: "center",
-                    justifyContent: "center",
-                    cursor: newMessage.trim() ? "pointer" : "not-allowed",
-                    transition: "all 0.15s",
-                  }}
+                  type="submit"
+                  disabled={!newMessage.trim() || sending}
+                  aria-label="Send message"
+                  style={{ width: 44, height: 44, flex: "0 0 44px", display: "grid", placeItems: "center", border: 0, borderRadius: 9, background: S.accent, color: "#fff", cursor: "pointer", opacity: !newMessage.trim() || sending ? 0.5 : 1 }}
                 >
-                  <Send size={18} style={{ color: "#FFFFFF" }} />
+                  {sending ? <LoaderCircle size={18} className="animate-spin" /> : <Send size={17} />}
                 </button>
-              </div>
+              </form>
+            </>
+          ) : (
+            <div style={{ margin: "auto", padding: 24, color: directProfileError ? "#b4232a" : S.dim, textAlign: "center" }}>
+              {directProfileLoading
+                ? <LoaderCircle size={22} className="animate-spin" />
+                : directProfileError || "Select a conversation to view messages."}
             </div>
-          </div>
-        ) : (
-          <div style={{ background: S.card, borderRadius: 12, border: `1px solid ${S.border}`, display: "flex", alignItems: "center", justifyContent: "center" }}>
-            <div style={{ textAlign: "center", color: S.dim }}>
-              <p style={{ fontSize: 16, margin: 0 }}>Select a conversation to start messaging</p>
-            </div>
-          </div>
-        )}
+          )}
+        </section>
       </div>
     </div>
   );

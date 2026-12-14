@@ -1,0 +1,682 @@
+.learner-messages {
+  min-height: 100%;
+  margin: -2rem;
+  padding: 2rem 2.5rem;
+  background: #f7f9fc;
+  color: #141d31;
+}
+
+.learner-messages__content {
+  width: 100%;
+  max-width: 1100px;
+  margin: 0 auto;
+}
+
+.learner-messages__page-heading {
+  margin-bottom: 46px;
+}
+
+.learner-messages__page-heading h1 {
+  margin: 0;
+  color: #141d31;
+  font-size: 28px;
+  font-weight: 700;
+  letter-spacing: -0.045em;
+  line-height: 1.2;
+}
+
+.learner-messages__page-heading p {
+  margin: 5px 0 0;
+  color: #52617a;
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+.learner-messages__greeting {
+  display: block;
+  margin-top: 5px;
+  color: #8997aa;
+  font-size: 12px;
+}
+
+.learner-messages__panel {
+  display: grid;
+  height: min(680px, calc(100vh - 230px));
+  min-height: 440px;
+  grid-template-columns: minmax(270px, 35%) minmax(0, 1fr);
+  overflow: hidden;
+  border: 1px solid #dfe6ef;
+  border-radius: 17px;
+  background: #fff;
+  box-shadow: 0 4px 12px rgb(22 38 59 / 0.035);
+}
+
+.learner-messages__inbox {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  border-right: 1px solid #dfe6ef;
+  background: #fff;
+}
+
+.learner-messages__inbox-heading {
+  display: flex;
+  min-height: 59px;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 0 19px;
+  border-bottom: 1px solid #dfe6ef;
+}
+
+.learner-messages__inbox-heading h2 {
+  margin: 0;
+  color: #172136;
+  font-size: 14px;
+  font-weight: 700;
+}
+
+.learner-messages__inbox-heading > button {
+  display: grid;
+  width: 32px;
+  height: 32px;
+  place-items: center;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: #52617a;
+  font: inherit;
+  font-size: 23px;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.learner-messages__inbox-heading > button:hover {
+  background: #f0f5f8;
+  color: #10998e;
+}
+
+.learner-messages__search {
+  display: flex;
+  min-width: 0;
+  flex: 1;
+  align-items: center;
+  gap: 8px;
+  color: #8592a4;
+}
+
+.learner-messages__search input {
+  width: 100%;
+  min-width: 0;
+  border: 0;
+  outline: 0;
+  background: transparent;
+  color: #172136;
+  font: inherit;
+  font-size: 12px;
+}
+
+.learner-messages__search input::placeholder {
+  color: #91a0b3;
+}
+
+.learner-messages__conversation-list {
+  min-height: 0;
+  overflow-y: auto;
+}
+
+.learner-messages__conversation {
+  display: flex;
+  width: 100%;
+  min-height: 88px;
+  align-items: center;
+  gap: 12px;
+  padding: 13px 17px;
+  border: 0;
+  border-bottom: 1px solid #dfe6ef;
+  background: #fff;
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition: background-color 140ms ease;
+}
+
+.learner-messages__conversation:hover {
+  background: #f8fafc;
+}
+
+.learner-messages__conversation--active {
+  background: #f7fafc;
+}
+
+.learner-messages__avatar {
+  display: grid;
+  flex: 0 0 auto;
+  place-items: center;
+  overflow: hidden;
+  border-radius: 50%;
+  background: #e7efed;
+  object-fit: cover;
+}
+
+.learner-messages__avatar--normal {
+  width: 48px;
+  height: 48px;
+}
+
+.learner-messages__avatar--large {
+  width: 40px;
+  height: 40px;
+}
+
+.learner-messages__avatar--fallback {
+  color: #52617a;
+  font-size: 14px;
+  font-weight: 700;
+}
+
+.learner-messages__conversation-copy {
+  display: flex;
+  min-width: 0;
+  flex: 1;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.learner-messages__conversation-top,
+.learner-messages__conversation-bottom {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.learner-messages__conversation-top strong {
+  overflow: hidden;
+  color: #182238;
+  font-size: 13px;
+  font-weight: 650;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.learner-messages__conversation-top time {
+  flex: 0 0 auto;
+  color: #96a4b8;
+  font-size: 10px;
+}
+
+.learner-messages__conversation-bottom > span:first-child {
+  overflow: hidden;
+  color: #52617a;
+  font-size: 11px;
+  line-height: 1.35;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.learner-messages__unread {
+  display: grid;
+  width: 20px;
+  height: 20px;
+  flex: 0 0 20px;
+  place-items: center;
+  border-radius: 50%;
+  background: #10998e;
+  color: #fff;
+  font-size: 10px;
+  font-weight: 700;
+}
+
+.learner-messages__chat {
+  display: flex;
+  min-width: 0;
+  min-height: 0;
+  flex-direction: column;
+  background: #fff;
+}
+
+.learner-messages__chat-heading {
+  display: flex;
+  min-height: 78px;
+  align-items: center;
+  gap: 12px;
+  padding: 0 19px;
+  border-bottom: 1px solid #dfe6ef;
+  background: #f8fafc;
+}
+
+.learner-messages__chat-person {
+  display: flex;
+  min-width: 0;
+  flex: 1;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.learner-messages__chat-person strong {
+  overflow: hidden;
+  color: #172136;
+  font-size: 13px;
+  font-weight: 700;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.learner-messages__chat-person > span {
+  color: #52617a;
+  font-size: 11px;
+}
+
+.learner-messages__secure {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: #718198;
+  font-size: 10px;
+}
+
+.learner-messages__secure svg {
+  color: #10998e;
+}
+
+.learner-messages__back {
+  display: none;
+  width: 34px;
+  height: 34px;
+  place-items: center;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: #506079;
+}
+
+.learner-messages__thread {
+  display: flex;
+  min-height: 0;
+  flex: 1;
+  flex-direction: column;
+  gap: 8px;
+  overflow-y: auto;
+  padding: 18px 22px;
+  background: #fff;
+}
+
+.learner-messages__thread-state {
+  display: flex;
+  min-height: 180px;
+  align-items: center;
+  justify-content: center;
+  gap: 9px;
+  color: #718198;
+  font-size: 12px;
+}
+
+.learner-messages__thread-state svg {
+  color: #10998e;
+}
+
+.learner-messages__thread-state--error {
+  flex-direction: column;
+  color: #991b1b;
+  text-align: center;
+}
+
+.learner-messages__thread-state--error button {
+  padding: 6px 10px;
+  border: 1px solid #fca5a5;
+  border-radius: 7px;
+  background: #fff;
+  color: #991b1b;
+  font: inherit;
+  font-size: 11px;
+  cursor: pointer;
+}
+
+.learner-messages__date-divider {
+  display: flex;
+  justify-content: center;
+  padding: 8px 0;
+}
+
+.learner-messages__date-divider span {
+  padding: 4px 9px;
+  border-radius: 999px;
+  background: #f4f6f9;
+  color: #8795a9;
+  font-size: 10px;
+}
+
+.learner-messages__message-row {
+  display: flex;
+  align-items: flex-end;
+  gap: 9px;
+  padding: 3px 0;
+}
+
+.learner-messages__message-row--mine {
+  justify-content: flex-end;
+}
+
+.learner-messages__bubble {
+  display: flex;
+  max-width: min(76%, 500px);
+  flex-direction: column;
+  gap: 3px;
+  padding: 10px 14px 8px;
+  border-radius: 13px 13px 13px 3px;
+  background: #f4f7fa;
+  color: #182238;
+}
+
+.learner-messages__bubble--mine {
+  border-radius: 13px 13px 3px 13px;
+  background: #10998e;
+  color: #fff;
+}
+
+.learner-messages__bubble p {
+  margin: 0;
+  font-size: 12px;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+
+.learner-messages__bubble > span {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 4px;
+  color: #8d9bb0;
+  font-size: 9px;
+}
+
+.learner-messages__bubble--mine > span {
+  color: rgb(255 255 255 / 0.78);
+}
+
+.learner-messages__thread-empty,
+.learner-messages__select-state {
+  display: flex;
+  min-height: 220px;
+  flex: 1;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 9px;
+  color: #8795a9;
+  text-align: center;
+}
+
+.learner-messages__thread-empty strong,
+.learner-messages__select-state strong {
+  color: #243049;
+  font-size: 13px;
+  font-weight: 650;
+}
+
+.learner-messages__thread-empty > span,
+.learner-messages__select-state > span {
+  color: #718198;
+  font-size: 11px;
+}
+
+.learner-messages__select-state {
+  margin: auto;
+  padding: 24px;
+}
+
+.learner-messages__select-state svg {
+  color: #10998e;
+}
+
+.learner-messages__composer {
+  position: relative;
+  padding: 11px 20px 14px;
+  border-top: 1px solid #dfe6ef;
+  background: #fff;
+}
+
+.learner-messages__composer-tools {
+  display: flex;
+  min-height: 30px;
+  align-items: center;
+  gap: 10px;
+}
+
+.learner-messages__composer-tools > button {
+  display: grid;
+  width: 28px;
+  height: 28px;
+  flex: 0 0 28px;
+  place-items: center;
+  border: 0;
+  border-radius: 7px;
+  background: transparent;
+  color: #506079;
+  cursor: pointer;
+}
+
+.learner-messages__composer-tools > button:hover {
+  background: #eff5f5;
+  color: #10998e;
+}
+
+.learner-messages__composer-tools > span:nth-child(2) {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  color: #8290a4;
+  font-size: 10px;
+}
+
+.learner-messages__composer-tools > span:nth-child(2) svg {
+  color: #10998e;
+}
+
+.learner-messages__character-count {
+  margin-left: auto;
+  color: #a0acbc;
+  font-size: 9px;
+}
+
+.learner-messages__composer-row {
+  display: flex;
+  align-items: flex-end;
+  gap: 10px;
+}
+
+.learner-messages__composer-row textarea {
+  width: 100%;
+  min-height: 42px;
+  max-height: 130px;
+  resize: vertical;
+  padding: 12px 14px;
+  border: 1px solid transparent;
+  border-radius: 11px;
+  outline: 0;
+  background: #f5f7fa;
+  color: #182238;
+  font: inherit;
+  font-size: 12px;
+  line-height: 1.4;
+  transition: border-color 150ms ease, background-color 150ms ease;
+}
+
+.learner-messages__composer-row textarea:focus {
+  border-color: #9fe2d7;
+  background: #fff;
+}
+
+.learner-messages__composer-row textarea::placeholder {
+  color: #718198;
+}
+
+.learner-messages__composer-row > button {
+  display: grid;
+  width: 40px;
+  height: 40px;
+  flex: 0 0 40px;
+  place-items: center;
+  border: 0;
+  border-radius: 50%;
+  background: #10998e;
+  color: #fff;
+  cursor: pointer;
+  transition: background-color 150ms ease, opacity 150ms ease;
+}
+
+.learner-messages__composer-row > button:hover:not(:disabled) {
+  background: #087e75;
+}
+
+.learner-messages__composer-row > button:disabled {
+  opacity: 0.46;
+  cursor: not-allowed;
+}
+
+.learner-messages__composer-error,
+.learner-messages__composer-warning {
+  margin: 2px 0 7px;
+  font-size: 10px;
+  line-height: 1.4;
+}
+
+.learner-messages__composer-error {
+  color: #b4232a;
+}
+
+.learner-messages__composer-warning {
+  color: #9a5d19;
+}
+
+.learner-messages__inbox-loading,
+.learner-messages__inbox-empty,
+.learner-messages__inbox-error {
+  display: flex;
+  min-height: 160px;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 9px;
+  padding: 20px;
+  color: #8391a5;
+  text-align: center;
+}
+
+.learner-messages__inbox-loading svg,
+.learner-messages__inbox-empty svg {
+  color: #10998e;
+}
+
+.learner-messages__inbox-empty p,
+.learner-messages__inbox-error p {
+  margin: 0;
+  color: #718198;
+  font-size: 11px;
+  line-height: 1.5;
+}
+
+.learner-messages__inbox-empty a,
+.learner-messages__inbox-error button {
+  color: #078f84;
+  font-size: 11px;
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.learner-messages__inbox-error button {
+  padding: 6px 10px;
+  border: 1px solid #fca5a5;
+  border-radius: 7px;
+  background: #fff;
+  cursor: pointer;
+}
+
+@media (max-width: 900px) {
+  .learner-messages {
+    margin: -1rem;
+    padding: 1.5rem 1.25rem;
+  }
+
+  .learner-messages__page-heading {
+    margin-bottom: 28px;
+  }
+}
+
+@media (max-width: 640px) {
+  .learner-messages {
+    margin: -1rem;
+    padding: 1rem;
+  }
+
+  .learner-messages__page-heading h1 {
+    font-size: 25px;
+  }
+
+  .learner-messages__panel {
+    position: relative;
+    height: calc(100dvh - 240px);
+    min-height: 430px;
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .learner-messages__inbox,
+  .learner-messages__chat {
+    grid-column: 1;
+    grid-row: 1;
+  }
+
+  .learner-messages__panel--chat-open .learner-messages__inbox {
+    display: none;
+  }
+
+  .learner-messages__panel:not(.learner-messages__panel--chat-open) .learner-messages__chat {
+    display: none;
+  }
+
+  .learner-messages__back {
+    display: grid;
+  }
+
+  .learner-messages__back:hover {
+    background: #eaf0f4;
+  }
+
+  .learner-messages__chat-heading {
+    min-height: 66px;
+    gap: 9px;
+    padding: 0 12px;
+  }
+
+  .learner-messages__secure {
+    max-width: 90px;
+    font-size: 9px;
+  }
+
+  .learner-messages__thread {
+    padding: 14px 12px;
+  }
+
+  .learner-messages__composer {
+    padding: 9px 11px 11px;
+  }
+
+  .learner-messages__composer-tools > span:nth-child(2) {
+    font-size: 9px;
+  }
+
+  .learner-messages__bubble {
+    max-width: 84%;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .learner-messages__conversation,
+  .learner-messages__composer-row textarea,
+  .learner-messages__composer-row > button {
+    transition: none;
+  }
+}

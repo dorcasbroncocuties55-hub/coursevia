@@ -65,6 +65,7 @@ const LearnerBookings = lazy(() => import("./pages/dashboard/LearnerBookings"));
 const NewLearnerDashboard = lazy(() => import("./pages/learner/LearnerDashboard"));
 const NewLearnerCourses = lazy(() => import("./pages/learner/LearnerCourses"));
 const NewLearnerBookings = lazy(() => import("./pages/learner/LearnerBookings"));
+const LearnerMessages = lazy(() => import("./pages/learner/LearnerMessages"));
 const NewLearnerPaymentMethods = lazy(() => import("./pages/learner/LearnerPaymentMethods"));
 const NewLearnerPayments = lazy(() => import("./pages/learner/LearnerPayments"));
 const CourseCheckout = lazy(() => import("./pages/learner/CourseCheckout"));
@@ -378,7 +379,7 @@ const App = () => {
                       path="/dashboard/messages"
                       element={
                         <ProtectedRoute requiredRole="learner">
-                          <NewLearnerDashboard />
+                          <LearnerMessages />
                         </ProtectedRoute>
                       }
                     />

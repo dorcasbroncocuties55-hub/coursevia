@@ -1,5 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { supabase } from "@/integrations/supabase/client";
+import { sendMessage } from "@/lib/portalEngine";
+import { getContactDetailTypes, getContactDetailWarning, redactContactDetails } from "@/lib/api/messageSafety";
 import CustomOfferForm from "@/components/messages/CustomOfferForm";
 import CustomOfferCard from "@/components/messages/CustomOfferCard";
 
@@ -64,20 +66,19 @@ export default function MessagesPage({
   const sendTextMessage = async () => {
     if (!text.trim()) return;
 
-    const { error } = await supabase.from("messages").insert({
-      sender_id: currentUserId,
-      receiver_id: otherUserId,
-      content: text.trim(),
-      message_type: "text",
-    });
-
-    if (error) {
-      alert(error.message || "Failed to send message");
+    const warning = getContactDetailWarning(getContactDetailTypes(text));
+    if (warning) {
+      alert(warning);
       return;
     }
 
-    setText("");
-    loadMessages();
+    try {
+      await sendMessage(currentUserId, otherUserId, text.trim());
+      setText("");
+      await loadMessages();
+    } catch (error) {
+      alert(error instanceof Error ? error.message : "Failed to send message");
+    }
   };
 
   useEffect(() => {
@@ -136,7 +137,7 @@ export default function MessagesPage({
                           : "bg-slate-100 text-slate-900"
                       }`}
                     >
-                      {message.content}
+                      {redactContactDetails(message.content)}
                     </div>
                   )}
                 </div>

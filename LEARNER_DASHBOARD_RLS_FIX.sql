@@ -9,6 +9,7 @@ ALTER TABLE public.coach_profiles ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.lessons ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.coach_services ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.profiles ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.coach_availability ENABLE ROW LEVEL SECURITY;
 
 DROP POLICY IF EXISTS "Students view own enrollments" ON public.course_enrollments;
 CREATE POLICY "Students view own enrollments" ON public.course_enrollments
@@ -25,6 +26,12 @@ DROP POLICY IF EXISTS "Learners view own bookings" ON public.bookings;
 CREATE POLICY "Learners view own bookings" ON public.bookings
   FOR SELECT TO authenticated
   USING (learner_id = auth.uid());
+
+DROP POLICY IF EXISTS "Learners update own bookings" ON public.bookings;
+CREATE POLICY "Learners update own bookings" ON public.bookings
+  FOR UPDATE TO authenticated
+  USING (learner_id = auth.uid())
+  WITH CHECK (learner_id = auth.uid());
 
 DROP POLICY IF EXISTS "Learners view own payments" ON public.payments;
 CREATE POLICY "Learners view own payments" ON public.payments
@@ -77,6 +84,30 @@ CREATE POLICY "Learners view booked coach profiles" ON public.coach_profiles
     )
   );
 
+DROP POLICY IF EXISTS "Learners view coach availability" ON public.coach_availability;
+DROP POLICY IF EXISTS "Anyone can view available coach hours" ON public.coach_availability;
+CREATE POLICY "Anyone can view available coach hours" ON public.coach_availability
+  FOR SELECT TO authenticated, anon
+  USING (is_available = true);
+
+DROP POLICY IF EXISTS "Coaches manage own availability" ON public.coach_availability;
+CREATE POLICY "Coaches manage own availability" ON public.coach_availability
+  FOR ALL TO authenticated
+  USING (
+    EXISTS (
+      SELECT 1 FROM public.coach_profiles
+      WHERE coach_profiles.id = coach_availability.coach_id
+        AND coach_profiles.user_id = auth.uid()
+    )
+  )
+  WITH CHECK (
+    EXISTS (
+      SELECT 1 FROM public.coach_profiles
+      WHERE coach_profiles.id = coach_availability.coach_id
+        AND coach_profiles.user_id = auth.uid()
+    )
+  );
+
 DROP POLICY IF EXISTS "Anyone can view published courses" ON public.courses;
 CREATE POLICY "Anyone can view published courses" ON public.courses
   FOR SELECT TO authenticated, anon
@@ -115,3 +146,185 @@ CREATE POLICY "Providers view own coach bookings" ON public.bookings
     coach_id = auth.uid()
     OR learner_id = auth.uid()
   );
+
+CREATE OR REPLACE FUNCTION public.notify_learner_booking_changes()
+RETURNS trigger
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public, pg_temp
+AS $$
+DECLARE
+  provider_user_id uuid;
+  previous_time text;
+  updated_time text;
+BEGIN
+  IF NEW.status IS DISTINCT FROM OLD.status AND NEW.status = 'cancelled' THEN
+    SELECT user_id INTO provider_user_id
+    FROM public.coach_profiles
+    WHERE id = NEW.coach_id;
+
+    INSERT INTO public.notifications (user_id, type, title, message, link, is_read)
+    VALUES (
+      NEW.learner_id,
+      'booking_cancelled',
+      'Session cancelled',
+      'Your coaching session has been cancelled.',
+      '/dashboard/bookings',
+      false
+    );
+
+    IF provider_user_id IS NOT NULL AND provider_user_id <> NEW.learner_id THEN
+      INSERT INTO public.notifications (user_id, type, title, message, link, is_read)
+      VALUES (
+        provider_user_id,
+        'booking_cancelled',
+        'Booking cancelled',
+        'A learner cancelled a coaching session.',
+        '/coach/bookings',
+        false
+      );
+    END IF;
+  ELSIF NEW.scheduled_at IS DISTINCT FROM OLD.scheduled_at THEN
+    SELECT user_id INTO provider_user_id
+    FROM public.coach_profiles
+    WHERE id = NEW.coach_id;
+
+    previous_time := to_char(OLD.scheduled_at, 'FMDay, FMMonth DD at HH12:MI AM');
+    updated_time := to_char(NEW.scheduled_at, 'FMDay, FMMonth DD at HH12:MI AM');
+
+    INSERT INTO public.notifications (user_id, type, title, message, link, is_read)
+    VALUES (
+      NEW.learner_id,
+      'booking_rescheduled',
+      'Session rescheduled',
+      'Your session was moved from ' || previous_time || ' to ' || updated_time || '.',
+      '/dashboard/bookings',
+      false
+    );
+
+    IF provider_user_id IS NOT NULL AND provider_user_id <> NEW.learner_id THEN
+      INSERT INTO public.notifications (user_id, type, title, message, link, is_read)
+      VALUES (
+        provider_user_id,
+        'booking_rescheduled',
+        'Booking rescheduled',
+        'A learner moved a session from ' || previous_time || ' to ' || updated_time || '.',
+        '/coach/bookings',
+        false
+      );
+    END IF;
+  END IF;
+
+  RETURN NEW;
+END;
+$$;
+
+DROP TRIGGER IF EXISTS notify_learner_booking_changes ON public.bookings;
+CREATE TRIGGER notify_learner_booking_changes
+  AFTER UPDATE OF status, scheduled_at ON public.bookings
+  FOR EACH ROW
+  WHEN (
+    NEW.status IS DISTINCT FROM OLD.status
+    OR NEW.scheduled_at IS DISTINCT FROM OLD.scheduled_at
+  )
+  EXECUTE FUNCTION public.notify_learner_booking_changes();
+
+ALTER TABLE public.messages
+  ADD COLUMN IF NOT EXISTS conversation_id text;
+
+ALTER TABLE public.messages
+  ADD COLUMN IF NOT EXISTS message_type varchar(20) DEFAULT 'text';
+
+ALTER TABLE public.messages
+  ALTER COLUMN conversation_id TYPE text USING conversation_id::text;
+
+UPDATE public.messages
+SET conversation_id = LEAST(sender_id::text, receiver_id::text)
+  || '_' || GREATEST(sender_id::text, receiver_id::text)
+WHERE conversation_id IS NULL
+  AND sender_id IS NOT NULL
+  AND receiver_id IS NOT NULL;
+
+DO $$
+BEGIN
+  IF to_regclass('public.course_messages') IS NOT NULL THEN
+    EXECUTE $migrate$
+      INSERT INTO public.messages (
+        id,
+        sender_id,
+        receiver_id,
+        content,
+        is_read,
+        created_at,
+        message_type,
+        conversation_id
+      )
+      SELECT
+        cm.id,
+        cm.sender_id,
+        cm.recipient_id,
+        cm.content,
+        (coalesce(cm.is_read, false) OR cm.read_at IS NOT NULL),
+        coalesce(cm.created_at, now()),
+        'text',
+        LEAST(cm.sender_id::text, cm.recipient_id::text)
+          || '_' || GREATEST(cm.sender_id::text, cm.recipient_id::text)
+      FROM public.course_messages AS cm
+      WHERE cm.sender_id IS NOT NULL
+        AND cm.recipient_id IS NOT NULL
+        AND cm.content IS NOT NULL
+      ON CONFLICT (id) DO NOTHING
+    $migrate$;
+  END IF;
+END;
+$$;
+
+CREATE INDEX IF NOT EXISTS messages_conversation_created_at_idx
+  ON public.messages (conversation_id, created_at);
+
+DROP POLICY IF EXISTS "Recipients mark messages as read" ON public.messages;
+CREATE POLICY "Recipients mark messages as read" ON public.messages
+  FOR UPDATE TO authenticated
+  USING (receiver_id = auth.uid())
+  WITH CHECK (receiver_id = auth.uid());
+
+CREATE OR REPLACE FUNCTION public.reject_message_contact_details()
+RETURNS trigger
+LANGUAGE plpgsql
+SET search_path = public, pg_temp
+AS $$
+DECLARE
+  normalized_content text;
+BEGIN
+  normalized_content := lower(coalesce(NEW.content, ''));
+  normalized_content := regexp_replace(
+    normalized_content,
+    '[[:space:]]*(\[at\]|\(at\))[[:space:]]*',
+    '@',
+    'g'
+  );
+  normalized_content := regexp_replace(
+    normalized_content,
+    '[[:space:]]*(\[dot\]|\(dot\))[[:space:]]*',
+    '.',
+    'g'
+  );
+
+  IF normalized_content ~ '(^|[^[:alnum:]._%+-])[[:alnum:]._%+-]+@[[:alnum:].-]+\.[a-z]{2,}([^[:alnum:]-]|$)'
+    OR normalized_content ~ '(^|[[:space:]])(https?://|www\.)[^[:space:]]+'
+    OR normalized_content ~ '(^|[^[:alnum:]-])[[:alnum:]-]+(\.[[:alnum:]-]+)*\.(com|net|org|io|co|edu|gov|app|dev|me|info|biz|uk|ca|au|us|ai|design|studio)(/[^[:space:]]*)?([^[:alnum:]-]|$)'
+    OR normalized_content ~ '(^|[^[:alnum:]])\+?[0-9]([[:space:]().-]*[0-9]){7,14}([^[:alnum:]]|$)'
+  THEN
+    RAISE EXCEPTION 'Please keep conversations on Coursevia. Links, email addresses, and phone numbers are not allowed in messages.'
+      USING ERRCODE = 'check_violation';
+  END IF;
+
+  RETURN NEW;
+END;
+$$;
+
+DROP TRIGGER IF EXISTS reject_message_contact_details ON public.messages;
+CREATE TRIGGER reject_message_contact_details
+  BEFORE INSERT OR UPDATE OF content ON public.messages
+  FOR EACH ROW
+  EXECUTE FUNCTION public.reject_message_contact_details();

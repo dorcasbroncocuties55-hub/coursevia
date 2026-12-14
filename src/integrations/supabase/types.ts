@@ -507,28 +507,34 @@ export type Database = {
       messages: {
         Row: {
           content: string
+          conversation_id: string | null
           created_at: string
           id: string
           is_flagged: boolean | null
           is_read: boolean | null
+          message_type: string | null
           receiver_id: string
           sender_id: string
         }
         Insert: {
           content: string
+          conversation_id?: string | null
           created_at?: string
           id?: string
           is_flagged?: boolean | null
           is_read?: boolean | null
+          message_type?: string | null
           receiver_id: string
           sender_id: string
         }
         Update: {
           content?: string
+          conversation_id?: string | null
           created_at?: string
           id?: string
           is_flagged?: boolean | null
           is_read?: boolean | null
+          message_type?: string | null
           receiver_id?: string
           sender_id?: string
         }

@@ -7,6 +7,7 @@
 
 import { useEffect, useState, useCallback } from "react";
 import { supabase } from "@/integrations/supabase/client";
+import { getContactDetailTypes, getContactDetailWarning } from "@/lib/api/messageSafety";
 
 const BACKEND = import.meta.env.VITE_BACKEND_URL || "";
 
@@ -70,10 +71,12 @@ export interface Booking {
 
 export interface Message {
   id: string;
-  conversation_id: string;
+  conversation_id: string | null;
   sender_id: string;
+  receiver_id: string;
   content: string;
   created_at: string;
+  is_read?: boolean | null;
   read_at?: string | null;
 }
 
@@ -84,7 +87,13 @@ export interface Conversation {
   updated_at: string;
   last_message?: string | null;
   // joined
-  other_user?: { user_id: string; full_name: string | null; avatar_url: string | null; email: string | null } | null;
+  other_user?: {
+    user_id: string;
+    full_name: string | null;
+    avatar_url: string | null;
+    email: string | null;
+    role?: string | null;
+  } | null;
   unread_count?: number;
 }
 
@@ -206,35 +215,50 @@ export function useConversations(userId: string | undefined): AsyncState<Convers
     if (!userId) return [];
     const { data, error } = await supabase
       .from("messages")
-      .select("conversation_id, sender_id, receiver_id, content, created_at")
+      .select("conversation_id, sender_id, receiver_id, content, created_at, is_read")
       .or(`sender_id.eq.${userId},receiver_id.eq.${userId}`)
       .order("created_at", { ascending: false });
     if (error) throw error;
-    // Group by conversation_id — deduplicate
-    const seen = new Set<string>();
-    const convs: Conversation[] = [];
-    for (const m of (data || []) as any[]) {
-      if (!seen.has(m.conversation_id)) {
-        seen.add(m.conversation_id);
-        const otherId = m.sender_id === userId ? m.receiver_id : m.sender_id;
-        // fetch other participant profile
-        const { data: prof } = await supabase
-          .from("profiles")
-          .select("user_id, full_name, avatar_url, email")
-          .eq("user_id", otherId)
-          .maybeSingle();
-        convs.push({
-          id: m.conversation_id,
-          participant_ids: [userId, otherId],
-          created_at: m.created_at,
-          updated_at: m.created_at,
-          last_message: m.content,
-          other_user: prof as any,
-          unread_count: 0,
-        });
+    const grouped = new Map<string, {
+      otherId: string;
+      latestMessage: (typeof data)[number];
+      unreadCount: number;
+    }>();
+
+    for (const message of data || []) {
+      if (!message.conversation_id) continue;
+      const existing = grouped.get(message.conversation_id);
+      if (existing) {
+        if (message.receiver_id === userId && !message.is_read) existing.unreadCount += 1;
+        continue;
       }
+
+      grouped.set(message.conversation_id, {
+        otherId: message.sender_id === userId ? message.receiver_id : message.sender_id,
+        latestMessage: message,
+        unreadCount: message.receiver_id === userId && !message.is_read ? 1 : 0,
+      });
     }
-    return convs;
+
+    const otherIds = [...new Set([...grouped.values()].map(({ otherId }) => otherId))];
+    if (!otherIds.length) return [];
+
+    const { data: profiles, error: profilesError } = await supabase
+      .from("profiles")
+      .select("user_id, full_name, avatar_url, email, role")
+      .in("user_id", otherIds);
+    if (profilesError) throw profilesError;
+
+    const profileById = new Map((profiles || []).map((profile) => [profile.user_id, profile]));
+    return [...grouped.entries()].map(([id, conversation]) => ({
+      id,
+      participant_ids: [userId, conversation.otherId],
+      created_at: conversation.latestMessage.created_at,
+      updated_at: conversation.latestMessage.created_at,
+      last_message: conversation.latestMessage.content,
+      other_user: profileById.get(conversation.otherId) || null,
+      unread_count: conversation.unreadCount,
+    }));
   }, [userId]);
 }
 
@@ -254,11 +278,23 @@ export function useMessages(conversationId: string | undefined): AsyncState<Mess
 
 // ── useSendMessage ────────────────────────────────────────────────────────────
 export async function sendMessage(senderId: string, receiverId: string, content: string): Promise<void> {
+  const trimmedContent = content.trim();
+  const warning = getContactDetailWarning(getContactDetailTypes(trimmedContent));
+  if (warning) throw new Error(warning);
+  if (trimmedContent.length > 4000) {
+    throw new Error("Messages must be 4,000 characters or fewer.");
+  }
+  if (!trimmedContent) throw new Error("Message cannot be empty.");
+  if (senderId === receiverId) throw new Error("You can’t message yourself.");
+
   const conversationId = [senderId, receiverId].sort().join("_");
   const { error } = await supabase.from("messages").insert({
     conversation_id: conversationId,
     sender_id: senderId,
-    content,
+    receiver_id: receiverId,
+    content: trimmedContent,
+    is_read: false,
+    message_type: "text",
     created_at: new Date().toISOString(),
   });
   if (error) throw error;
