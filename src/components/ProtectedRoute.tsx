@@ -26,7 +26,7 @@ const ProtectedRoute = ({
   requiredRole,
   requireOnboarding = true,
 }: ProtectedRouteProps) => {
-  const { user, roles, profile, primaryRole, loading } = useAuth();
+  const { user, roles, profile, primaryRole, loading, refreshAll } = useAuth();
   const location = useLocation();
 
   const metadataRole = parseRole(
@@ -87,8 +87,23 @@ const ProtectedRoute = ({
     if (requiredRole && resolvedRoles.includes(requiredRole)) {
       return <>{children}</>;
     }
-    // Otherwise wait — profile is still being fetched
-    return <Spinner />;
+    return (
+      <div className="min-h-screen bg-background flex items-center justify-center p-6">
+        <div className="max-w-md text-center">
+          <h1 className="text-lg font-semibold">We couldn’t load your account details</h1>
+          <p className="mt-2 text-sm text-muted-foreground">
+            Your account profile is unavailable. Check your connection and try again.
+          </p>
+          <button
+            type="button"
+            className="mt-4 rounded-md bg-primary px-4 py-2 text-sm font-medium text-primary-foreground"
+            onClick={() => void refreshAll()}
+          >
+            Retry
+          </button>
+        </div>
+      </div>
+    );
   }
 
   // Profile loaded — send incomplete users to onboarding
