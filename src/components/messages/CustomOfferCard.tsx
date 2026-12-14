@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { CalendarDays, Check, Clock3, FileText, LoaderCircle, Sparkles, Video } from "lucide-react";
 import { toast } from "sonner";
-import { supabase } from "@/integrations/supabase/client";
+import { respondToMessageOffer } from "@/lib/api/messageOffers";
 import "./CustomOfferCard.css";
 
 export type CustomOffer = {
@@ -17,6 +17,7 @@ export type CustomOffer = {
   scheduled_at?: string | null;
   session_mode?: string | null;
   status?: string | null;
+  offerTable?: "custom_offers" | "message_offers";
 };
 
 type Props = {
@@ -52,7 +53,7 @@ const formatSchedule = (value?: string | null) => {
 export default function CustomOfferCard({
   offer,
   currentUserId,
-  offerTable = "custom_offers",
+  offerTable,
   loading: offerLoading,
   error,
   onAction,
@@ -76,6 +77,7 @@ export default function CustomOfferCard({
   const isRecipient = offer.receiver_id === currentUserId;
   const isPending = (offer.status || "pending").toLowerCase() === "pending";
   const status = (offer.status || "pending").toLowerCase();
+  const table = offerTable || offer.offerTable || "custom_offers";
   const price = formatPrice(offer.price);
   const scheduledAt = formatSchedule(offer.scheduled_at);
   const statusLabel = status.charAt(0).toUpperCase() + status.slice(1);
@@ -84,18 +86,12 @@ export default function CustomOfferCard({
     if (loading) return;
     setLoading(true);
     try {
-      const { error } = offerTable === "message_offers"
-        ? await supabase
-          .from("message_offers")
-          .update({ status: nextStatus, updated_at: new Date().toISOString() })
-          .eq("id", offer.id)
-        : await supabase
-          .from("custom_offers")
-          .update({ status: nextStatus })
-          .eq("id", offer.id);
-      if (error) throw error;
+      const result = await respondToMessageOffer(offer.id, table, nextStatus);
 
       toast.success(nextStatus === "accepted" ? "Offer accepted." : "Offer declined.");
+      if (nextStatus === "accepted" && !result.emailSent) {
+        toast.warning(result.notificationMessage || "The offer was accepted, but the provider could not be emailed.");
+      }
       onAction?.();
     } catch (error) {
       console.error(`Could not ${nextStatus} custom offer:`, error);

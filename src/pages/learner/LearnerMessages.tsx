@@ -156,16 +156,26 @@ export default function LearnerMessages() {
     setOffersLoading(true);
     setOffersError("");
     try {
-      const { data, error } = await supabase
-        .from("custom_offers")
-        .select("*")
-        .in("id", offerIds);
-      if (error) throw error;
+      const [{ data: messageOffers, error: messageOffersError }, { data: customOffers, error: customOffersError }] = await Promise.all([
+        supabase
+          .from("message_offers")
+          .select("*")
+          .in("id", offerIds),
+        supabase
+          .from("custom_offers")
+          .select("*")
+          .in("id", offerIds),
+      ]);
+      if (messageOffersError) throw messageOffersError;
+      if (customOffersError) throw customOffersError;
       if (requestId !== offerLoadId.current) return;
 
       const mapped: Record<string, CustomOffer> = {};
-      (data || []).forEach((offer) => {
-        mapped[offer.id] = offer as CustomOffer;
+      (customOffers || []).forEach((offer) => {
+        mapped[offer.id] = { ...offer, offerTable: "custom_offers" } as CustomOffer;
+      });
+      (messageOffers || []).forEach((offer) => {
+        mapped[offer.id] = { ...offer, offerTable: "message_offers" } as CustomOffer;
       });
       setOffers(mapped);
     } catch (error) {
@@ -471,6 +481,7 @@ export default function LearnerMessages() {
                                   <CustomOfferCard
                                     offer={offers[offerMessage.offer_id]}
                                     currentUserId={user?.id || ""}
+                                    offerTable={offers[offerMessage.offer_id]?.offerTable}
                                     loading={offersLoading}
                                     error={offersError}
                                     onAction={() => {

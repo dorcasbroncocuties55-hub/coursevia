@@ -7,6 +7,7 @@
 
 import { useEffect, useState, useCallback } from "react";
 import { supabase } from "@/integrations/supabase/client";
+import type { Database } from "@/integrations/supabase/types";
 import { getContactDetailTypes, getContactDetailWarning } from "@/lib/api/messageSafety";
 
 const BACKEND = import.meta.env.VITE_BACKEND_URL || "";
@@ -292,7 +293,7 @@ export function useMessages(conversationId: string | undefined): AsyncState<Mess
 }
 
 // ── useSendMessage ────────────────────────────────────────────────────────────
-export async function sendMessage(senderId: string, receiverId: string, content: string): Promise<void> {
+export async function sendMessage(senderId: string, receiverId: string, content: string, offerId?: string): Promise<void> {
   const trimmedContent = content.trim();
   const warning = getContactDetailWarning(getContactDetailTypes(trimmedContent));
   if (warning) throw new Error(warning);
@@ -303,15 +304,17 @@ export async function sendMessage(senderId: string, receiverId: string, content:
   if (senderId === receiverId) throw new Error("You can’t message yourself.");
 
   const conversationId = [senderId, receiverId].sort().join("_");
-  const { error } = await supabase.from("messages").insert({
+  const message: Database["public"]["Tables"]["messages"]["Insert"] & { offer_id?: string | null } = {
     conversation_id: conversationId,
     sender_id: senderId,
     receiver_id: receiverId,
     content: trimmedContent,
     is_read: false,
-    message_type: "text",
+    message_type: offerId ? "custom_offer" : "text",
     created_at: new Date().toISOString(),
-  });
+    ...(offerId ? { offer_id: offerId } : {}),
+  };
+  const { error } = await supabase.from("messages").insert(message);
   if (error) throw error;
 }
 

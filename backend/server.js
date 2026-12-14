@@ -87,6 +87,70 @@ const safeNumber = (value, fallback = 0) => {
   return Number.isFinite(parsed) ? parsed : fallback;
 };
 
+const escapeHtml = (value) => String(value ?? "").replace(/[&<>"']/g, (character) => ({
+  "&": "&amp;",
+  "<": "&lt;",
+  ">": "&gt;",
+  '"': "&quot;",
+  "'": "&#39;",
+}[character]));
+
+const getAuthenticatedUser = async (req) => {
+  if (!supabaseAdmin) throw new Error("Authentication service is unavailable.");
+  const token = (req.get("authorization") || "").match(/^Bearer\s+(.+)$/i)?.[1];
+  if (!token) return null;
+  const { data, error } = await supabaseAdmin.auth.getUser(token);
+  if (error || !data.user) return null;
+  return data.user;
+};
+
+const getUserEmailProfile = async (userId) => {
+  const { data: profile, error } = await supabaseAdmin
+    .from("profiles")
+    .select("full_name")
+    .eq("user_id", userId)
+    .maybeSingle();
+  if (error) throw error;
+
+  const { data: authData, error: authError } = await supabaseAdmin.auth.admin.getUserById(userId);
+  if (authError) throw authError;
+  if (!authData.user?.email) return null;
+  return {
+    email: authData.user.email,
+    full_name: profile?.full_name || authData.user.user_metadata?.full_name || "Coursevia member",
+  };
+};
+
+const sendOfferEmail = async ({ userId, subject, heading, message, offer }) => {
+  const recipient = await getUserEmailProfile(userId);
+  if (!recipient?.email) {
+    console.warn(`[Offer Email] No email address available for user ${userId}.`);
+    return false;
+  }
+
+  const price = safeNumber(offer.price);
+  const details = [
+    offer.description ? `<p>${escapeHtml(offer.description)}</p>` : "",
+    `<p><strong>Price:</strong> $${price.toFixed(2)}</p>`,
+    offer.duration_minutes ? `<p><strong>Duration:</strong> ${escapeHtml(offer.duration_minutes)} minutes</p>` : "",
+    offer.scheduled_at ? `<p><strong>Scheduled:</strong> ${escapeHtml(new Date(offer.scheduled_at).toLocaleString())}</p>` : "",
+    offer.session_mode ? `<p><strong>Session type:</strong> ${escapeHtml(offer.session_mode)}</p>` : "",
+  ].filter(Boolean).join("");
+  const result = await courtRoomEmailService.sendEmail({
+    to: recipient.email,
+    subject,
+    html: `<div style="font-family:Arial,sans-serif;line-height:1.6;color:#173b2d">
+      <h2>${escapeHtml(heading)}</h2>
+      <p>${escapeHtml(message)}</p>
+      <h3>${escapeHtml(offer.title || "Custom offer")}</h3>
+      ${details}
+      <p><a href="${APP_URL}">Open Coursevia</a></p>
+    </div>`,
+  });
+
+  return result?.ok === true;
+};
+
 const toCents = (amount) => Math.max(0, Math.round(safeNumber(amount) * 100));
 
 const buildReference = (prefix = "cv") => `${prefix}_${Date.now()}_${crypto.randomBytes(5).toString("hex")}`;
@@ -1494,6 +1558,157 @@ app.post("/api/admin/create-account", async (req, res) => {
 });
 
 // ── Email Notifications ───────────────────────────────────────────────────────
+
+app.post("/api/message-offers", async (req, res) => {
+  try {
+    if (!supabaseAdmin) return res.status(503).json({ message: "Offer service is unavailable." });
+    const user = await getAuthenticatedUser(req);
+    if (!user) return res.status(401).json({ message: "Please sign in to send an offer." });
+
+    const { receiver_id, title, description, price, duration_minutes, scheduled_at, session_mode } = req.body || {};
+    const parsedPrice = Number(price);
+    const parsedDuration = Number(duration_minutes);
+    if (
+      typeof receiver_id !== "string" ||
+      receiver_id === user.id ||
+      typeof title !== "string" ||
+      !title.trim() ||
+      !Number.isFinite(parsedPrice) ||
+      parsedPrice <= 0 ||
+      !Number.isInteger(parsedDuration) ||
+      parsedDuration <= 0
+    ) {
+      return res.status(400).json({ message: "A recipient, title, valid price, and duration are required." });
+    }
+
+    const { data: roles, error: rolesError } = await supabaseAdmin
+      .from("user_roles")
+      .select("role")
+      .eq("user_id", user.id);
+    if (rolesError) throw rolesError;
+    if (!roles?.some(({ role }) => ["coach", "therapist", "creator"].includes(role))) {
+      return res.status(403).json({ message: "Only providers can send custom offers." });
+    }
+
+    const { data: recipientProfile, error: recipientError } = await supabaseAdmin
+      .from("profiles")
+      .select("user_id")
+      .eq("user_id", receiver_id)
+      .maybeSingle();
+    if (recipientError) throw recipientError;
+    if (!recipientProfile) return res.status(404).json({ message: "The offer recipient could not be found." });
+    const { data: recipientRoles, error: recipientRolesError } = await supabaseAdmin
+      .from("user_roles")
+      .select("role")
+      .eq("user_id", receiver_id);
+    if (recipientRolesError) throw recipientRolesError;
+    if (!recipientRoles?.some(({ role }) => role === "learner")) {
+      return res.status(400).json({ message: "Custom offers can only be sent to learners." });
+    }
+    const conversationId = [user.id, receiver_id].sort().join("_");
+    const { data: conversation, error: conversationError } = await supabaseAdmin
+      .from("messages")
+      .select("id")
+      .eq("conversation_id", conversationId)
+      .limit(1)
+      .maybeSingle();
+    if (conversationError) throw conversationError;
+    if (!conversation) return res.status(403).json({ message: "Start a conversation before sending an offer." });
+
+    const { data: offer, error: insertError } = await supabaseAdmin
+      .from("message_offers")
+      .insert({
+        sender_id: user.id,
+        receiver_id,
+        title: title.trim(),
+        description: typeof description === "string" ? description.trim() : "",
+        price: parsedPrice,
+        duration_minutes: parsedDuration,
+        scheduled_at: scheduled_at || null,
+        session_mode: session_mode === "in_person" ? "in_person" : "online",
+        status: "pending",
+      })
+      .select("*")
+      .single();
+    if (insertError) throw insertError;
+
+    const safeTitle = offer.title.replace(/[\r\n]+/g, " ").trim();
+    const emailSent = await sendOfferEmail({
+      userId: receiver_id,
+      subject: `New Coursevia offer: ${safeTitle}`,
+      heading: "You received a custom offer",
+      message: "A provider sent you a custom offer. Review it in your Coursevia messages.",
+      offer,
+    });
+
+    return res.status(201).json({
+      success: true,
+      offer,
+      emailSent,
+      notificationMessage: emailSent ? undefined : "The offer was created, but the learner could not be emailed. Check your email delivery configuration.",
+    });
+  } catch (error) {
+    console.error("[Offer] Could not create message offer:", error);
+    return res.status(500).json({ message: "Could not create the offer." });
+  }
+});
+
+app.post("/api/message-offers/:offerId/respond", async (req, res) => {
+  try {
+    if (!supabaseAdmin) return res.status(503).json({ message: "Offer service is unavailable." });
+    const user = await getAuthenticatedUser(req);
+    if (!user) return res.status(401).json({ message: "Please sign in to respond to this offer." });
+
+    const { table, status } = req.body || {};
+    if (!["custom_offers", "message_offers"].includes(table) || !["accepted", "declined"].includes(status)) {
+      return res.status(400).json({ message: "A valid offer table and response are required." });
+    }
+
+    const { data: offer, error: offerError } = await supabaseAdmin
+      .from(table)
+      .select("*")
+      .eq("id", req.params.offerId)
+      .maybeSingle();
+    if (offerError) throw offerError;
+    if (!offer) return res.status(404).json({ message: "This offer could not be found." });
+    if (offer.receiver_id !== user.id) return res.status(403).json({ message: "You cannot respond to this offer." });
+    if ((offer.status || "pending").toLowerCase() !== "pending") {
+      return res.status(409).json({ message: "This offer has already been answered." });
+    }
+
+    const { data: updatedOffer, error: updateError } = await supabaseAdmin
+      .from(table)
+      .update({ status })
+      .eq("id", offer.id)
+      .eq("status", "pending")
+      .select("*")
+      .maybeSingle();
+    if (updateError) throw updateError;
+    if (!updatedOffer) return res.status(409).json({ message: "This offer has already been answered." });
+
+    const emailSent = status === "accepted"
+      ? await sendOfferEmail({
+        userId: offer.sender_id,
+        subject: `Your Coursevia offer was accepted: ${offer.title || "Custom offer"}`,
+        heading: "Your offer was accepted",
+        message: "The learner accepted your custom offer. Follow up in Coursevia messages to arrange next steps.",
+        offer: updatedOffer,
+      })
+      : true;
+
+    return res.json({
+      success: true,
+      offer: updatedOffer,
+      emailSent,
+      notificationMessage: status === "accepted" && !emailSent
+        ? "The offer was accepted, but the provider could not be emailed. Check your email delivery configuration."
+        : undefined,
+    });
+  } catch (error) {
+    console.error("[Offer] Could not respond to message offer:", error);
+    return res.status(500).json({ message: "Could not update the offer." });
+  }
+});
 
 app.post("/api/notifications/booking-confirmation", async (req, res) => {
   try {

@@ -4,6 +4,7 @@ import TherapistLayout from "@/components/layouts/TherapistLayout";
 import CustomOfferCard, { type CustomOffer } from "@/components/messages/CustomOfferCard";
 import { useConversations, useMessages, sendMessage, getInitials } from "@/lib/portalEngine";
 import { supabase } from "@/integrations/supabase/client";
+import { createMessageOffer } from "@/lib/api/messageOffers";
 import { Loader2, Send, FileText, DollarSign, X } from "lucide-react";
 import { toast } from "sonner";
 
@@ -98,8 +99,7 @@ export default function TherapistMessages() {
     }
     setCreatingOffer(true);
     try {
-      const { error } = await supabase.from("message_offers").insert({
-        sender_id: user.id,
+      const result = await createMessageOffer({
         receiver_id: activeConv.other_user.user_id,
         title: offerForm.title.trim(),
         description: offerForm.description.trim(),
@@ -107,15 +107,21 @@ export default function TherapistMessages() {
         duration_minutes: parseInt(offerForm.duration_minutes),
         scheduled_at: offerForm.scheduled_at || null,
         session_mode: offerForm.session_mode,
-        status: "pending"
       });
 
-      if (error) throw error;
-
-      // Send a message to notify about the offer
-      await sendMessage(user.id, activeConv.other_user.user_id, `📋 Custom Offer Sent: ${offerForm.title}`);
+      let offerMessageSent = true;
+      try {
+        await sendMessage(user.id, activeConv.other_user.user_id, "A custom offer has been sent.", result.offer.id);
+      } catch (error) {
+        offerMessageSent = false;
+        console.error("Offer was created, but its message card could not be posted:", error);
+      }
 
       toast.success("Offer sent successfully!");
+      if (!result.emailSent) {
+        toast.warning(result.notificationMessage || "The offer was sent, but the learner could not be emailed.");
+      }
+      if (!offerMessageSent) toast.warning("Offer created, but its card could not be added to this conversation.");
       setShowOfferModal(false);
       setOfferForm({ title: "", description: "", price: "", duration_minutes: "60", scheduled_at: "", session_mode: "online" });
       void fetchOffers();
@@ -202,6 +208,7 @@ export default function TherapistMessages() {
                         .sort((a, b) => new Date(a.created_at).getTime() - new Date(b.created_at).getTime())
                         .map((item: any) => {
                           if (item.type === 'message') {
+                            if (item.message_type === "custom_offer") return null;
                             const isMine = item.sender_id === user?.id;
                             return (
                               <div key={`msg-${item.id}`} style={{ display: "flex", justifyContent: isMine ? "flex-end" : "flex-start" }}>
