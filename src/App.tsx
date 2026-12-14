@@ -63,6 +63,7 @@ const SubscriptionCallback = lazy(() => import("./pages/billing/SubscriptionCall
 // New Learner Portal Pages
 const NewLearnerDashboard = lazy(() => import("./pages/learner/LearnerDashboard"));
 const NewLearnerCourses = lazy(() => import("./pages/learner/LearnerCourses"));
+const LearnerCoursePlayer = lazy(() => import("./pages/learner/LearnerCoursePlayer"));
 const NewLearnerBookings = lazy(() => import("./pages/learner/LearnerBookings"));
 const LearnerMessages = lazy(() => import("./pages/learner/LearnerMessages"));
 const LearnerSubscription = lazy(() => import("./pages/learner/LearnerSubscription"));
@@ -469,6 +470,14 @@ const App = () => {
                     <Route
                       path="/learner/bookings"
                       element={<Navigate to="/dashboard/bookings" replace />}
+                    />
+                    <Route
+                      path="/learner/courses/:courseId"
+                      element={
+                        <ProtectedRoute requiredRole="learner">
+                          <LearnerCoursePlayer />
+                        </ProtectedRoute>
+                      }
                     />
                     <Route
                       path="/learner/payment-methods"
