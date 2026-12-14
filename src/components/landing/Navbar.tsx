@@ -135,16 +135,15 @@ const Navbar = () => {
 
               <Link
                 to={dashboardHref}
-                className="flex items-center gap-2 rounded-full px-2 py-1.5 transition-colors hover:bg-muted"
+                aria-label="Open dashboard"
+                title="Open dashboard"
+                className="flex items-center rounded-full p-1.5 transition-colors hover:bg-muted"
               >
                 <ProfileAvatar
                   src={profile?.avatar_url}
                   name={accountName}
                   className="h-8 w-8"
                 />
-                <span className="max-w-[130px] truncate text-sm font-medium text-foreground">
-                  {accountName}
-                </span>
               </Link>
 
               <Button
@@ -191,7 +190,8 @@ const Navbar = () => {
               {user ? (
                 <Link
                   to={dashboardHref}
-                  className="mb-1 flex items-center gap-3 rounded-2xl border border-border bg-card px-3 py-3"
+                  aria-label="Open dashboard"
+                  className="mb-1 flex items-center justify-center rounded-2xl border border-border bg-card px-3 py-3"
                   onClick={() => setMobileOpen(false)}
                 >
                   <ProfileAvatar
@@ -199,12 +199,6 @@ const Navbar = () => {
                     name={accountName}
                     className="h-11 w-11"
                   />
-                  <div>
-                    <p className="font-semibold text-foreground">{accountName}</p>
-                    <p className="text-xs uppercase tracking-[0.16em] text-muted-foreground">
-                      {primaryRole || profile?.role || "account"}
-                    </p>
-                  </div>
                 </Link>
               ) : null}
 
