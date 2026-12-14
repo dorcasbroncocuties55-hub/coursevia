@@ -550,65 +550,43 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
     const restoreSession = async () => {
       setLoading(true);
+      try {
+        // Skip session restoration on the auth callback page —
+        // AuthCallback.tsx handles everything there
+        if (window.location.pathname === "/auth/callback") return;
 
-      // Skip session restoration on the auth callback page —
-      // AuthCallback.tsx handles everything there
-      if (window.location.pathname === "/auth/callback") {
-        if (mounted) setLoading(false);
-        return;
-      }
+        const url = new URL(window.location.href);
+        const code = url.searchParams.get("code");
 
-      const url = new URL(window.location.href);
-      const code = url.searchParams.get("code");
-
-      if (code) {
-        const { error: exchangeError } = await supabase.auth.exchangeCodeForSession(code);
-        if (exchangeError) {
-          logSupabaseError("exchangeCodeForSession error:", exchangeError);
-        }
-
-        url.searchParams.delete("code");
-        window.history.replaceState({}, document.title, url.toString());
-      }
-
-      const {
-        data: { session: nextSession },
-        error,
-      } = await supabase.auth.getSession();
-
-      if (error) {
-        logSupabaseError("getSession error:", error);
-      }
-
-      // If we have a session but the user was deleted from Supabase,
-      // the profile fetch will fail - auto logout in that case
-      if (nextSession?.user) {
-        const { data: profile, error: profileError } = await supabase
-          .from("profiles")
-          .select("user_id")
-          .eq("user_id", nextSession.user.id)
-          .maybeSingle();
-
-        if (profileError?.code === "PGRST301") {
-          // User deleted - clear everything and redirect
-          try { await supabase.auth.signOut({ scope: "local" }); } catch { }
-          try { window.localStorage.clear(); window.sessionStorage.clear(); } catch { }
-          if (mounted) {
-            clearAuthState();
-            setLoading(false);
-            window.location.replace("/login");
+        if (code) {
+          const { error: exchangeError } = await supabase.auth.exchangeCodeForSession(code);
+          if (exchangeError) {
+            logSupabaseError("exchangeCodeForSession error:", exchangeError);
           }
-          return;
+
+          url.searchParams.delete("code");
+          window.history.replaceState({}, document.title, url.toString());
         }
-      }
 
-      if (!mounted) return;
+        const {
+          data: { session: nextSession },
+          error,
+        } = await supabase.auth.getSession();
 
-      await syncAuthState(nextSession ?? null);
+        if (error) {
+          logSupabaseError("getSession error:", error);
+        }
 
-      if (mounted) {
-        initialSessionHandledRef.current = true;
-        setLoading(false);
+        if (!mounted) return;
+        await syncAuthState(nextSession ?? null);
+      } catch (error) {
+        logSupabaseError("restoreSession error:", error);
+        if (mounted) clearAuthState();
+      } finally {
+        if (mounted) {
+          initialSessionHandledRef.current = true;
+          setLoading(false);
+        }
       }
     };
 

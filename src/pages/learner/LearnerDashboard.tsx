@@ -72,6 +72,7 @@ interface LearnerDashboardData {
   certificatesEarned: number;
   upcomingSessions: LearnerSession[];
   recentActivity: ActivityItem[];
+  warnings: string[];
 }
 
 async function getDashboardRows<T>(
@@ -152,8 +153,19 @@ async function loadLearnerDashboard(
   }
 
   const now = new Date().toISOString();
+  const warnings: string[] = [];
+  const loadRows = <T,>(label: string, request: Promise<T[]>): Promise<T[]> =>
+    request.catch((error: unknown) => {
+      const message = error instanceof Error ? error.message : "Request failed.";
+      console.error(`Could not load learner dashboard ${label}:`, error);
+      warnings.push(`${label}: ${message}`);
+      return [];
+    });
+
   const [
     activeEnrollments,
+    courseAccess,
+    currentCourseProgress,
     learningTime,
     certificates,
     upcomingBookings,
@@ -161,54 +173,70 @@ async function loadLearnerDashboard(
     recentEnrollments,
     recentCertificates,
   ] = await Promise.all([
-    getDashboardRows<{ id: string }>("course_enrollments", accessToken, {
-      select: "id",
+    loadRows("active course enrollments", getDashboardRows<{ id: string; course_id: string }>("course_enrollments", accessToken, {
+      select: "id,course_id",
       student_id: `eq.${userId}`,
       status: "eq.active",
-    }),
-    getDashboardRows<{ time_spent_minutes: number | null }>("lesson_progress", accessToken, {
+    })),
+    loadRows("course access", getDashboardRows<{ content_id: string }>("content_access", accessToken, {
+      select: "content_id",
+      user_id: `eq.${userId}`,
+      content_type: "eq.course",
+    })),
+    loadRows("course progress", getDashboardRows<{ course_id: string }>("course_progress", accessToken, {
+      select: "course_id",
+      user_id: `eq.${userId}`,
+    })),
+    loadRows("learning time", getDashboardRows<{ time_spent_minutes: number | null }>("lesson_progress", accessToken, {
       select: "time_spent_minutes",
       student_id: `eq.${userId}`,
-    }),
-    getDashboardRows<{ id: string }>("certificates", accessToken, {
+    })),
+    loadRows("certificates", getDashboardRows<{ id: string }>("certificates", accessToken, {
       select: "id",
       student_id: `eq.${userId}`,
-    }),
-    getDashboardRows<DashboardBooking>("bookings", accessToken, {
+    })),
+    loadRows("upcoming sessions", getDashboardRows<DashboardBooking>("bookings", accessToken, {
       select: "id,scheduled_at,duration_minutes,meeting_url,coach_id,coach_services(title)",
       learner_id: `eq.${userId}`,
       scheduled_at: `gte.${now}`,
       status: "eq.confirmed",
       order: "scheduled_at.asc",
       limit: "3",
-    }),
-    getDashboardRows<DashboardBooking>("bookings", accessToken, {
+    })),
+    loadRows("completed sessions", getDashboardRows<DashboardBooking>("bookings", accessToken, {
       select: "id,scheduled_at,duration_minutes,meeting_url,coach_id,coach_services(title)",
       learner_id: `eq.${userId}`,
       scheduled_at: `lt.${now}`,
       status: "eq.completed",
       order: "scheduled_at.desc",
       limit: "5",
-    }),
-    getDashboardRows<CourseEnrollment>("course_enrollments", accessToken, {
+    })),
+    loadRows("recent course enrollments", getDashboardRows<CourseEnrollment>("course_enrollments", accessToken, {
       select: "id,course_id,status,enrolled_at,courses(title)",
       student_id: `eq.${userId}`,
       order: "enrolled_at.desc",
       limit: "5",
-    }),
-    getDashboardRows<CertificateRecord>("certificates", accessToken, {
+    })),
+    loadRows("recent certificates", getDashboardRows<CertificateRecord>("certificates", accessToken, {
       select: "id,created_at,courses(title)",
       student_id: `eq.${userId}`,
       order: "created_at.desc",
       limit: "5",
-    }),
+    })),
   ]);
 
   const coachIds = [
     ...upcomingBookings.map((booking) => booking.coach_id),
     ...completedBookings.map((booking) => booking.coach_id),
   ];
-  const coachesById = await getCoachProfiles(coachIds, accessToken);
+  let coachesById = new Map<string, PersonProfile>();
+  try {
+    coachesById = await getCoachProfiles(coachIds, accessToken);
+  } catch (error) {
+    const message = error instanceof Error ? error.message : "Request failed.";
+    console.error("Could not load learner dashboard coach details:", error);
+    warnings.push(`Coach details: ${message}`);
+  }
 
   const upcomingSessions = upcomingBookings.map((booking) => {
     const coach = coachesById.get(booking.coach_id);
@@ -257,11 +285,16 @@ async function loadLearnerDashboard(
   );
 
   return {
-    coursesInProgress: activeEnrollments.length,
+    coursesInProgress: new Set([
+      ...activeEnrollments.map((enrollment) => enrollment.course_id),
+      ...courseAccess.map((access) => access.content_id),
+      ...currentCourseProgress.map((progress) => progress.course_id),
+    ]).size,
     hoursLearned: totalMinutesLearned / 60,
     certificatesEarned: certificates.length,
     upcomingSessions,
     recentActivity,
+    warnings,
   };
 }
 
@@ -327,6 +360,17 @@ export default function LearnerDashboard() {
           {error && (
             <div className="learner-dashboard__error" role="alert">
               <span>We couldn’t load your dashboard data: {error}</span>
+              <button type="button" onClick={refetch}>Retry</button>
+            </div>
+          )}
+          {data && data.warnings.length > 0 && (
+            <div className="learner-dashboard__warning" role="status">
+              <div>
+                <strong>Some dashboard information could not be loaded.</strong>
+                <ul>
+                  {data.warnings.map((warning) => <li key={warning}>{warning}</li>)}
+                </ul>
+              </div>
               <button type="button" onClick={refetch}>Retry</button>
             </div>
           )}

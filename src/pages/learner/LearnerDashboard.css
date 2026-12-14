@@ -515,6 +515,46 @@
   font-weight: 600;
 }
 
+.learner-dashboard__warning {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+  margin-bottom: 20px;
+  padding: 14px 16px;
+  border: 1px solid #f1d39a;
+  border-radius: 10px;
+  background: #fffbeb;
+  color: #854d0e;
+  font-size: 13px;
+}
+
+.learner-dashboard__warning strong {
+  display: block;
+  margin-bottom: 5px;
+}
+
+.learner-dashboard__warning ul {
+  display: grid;
+  gap: 3px;
+  margin: 0;
+  padding-left: 18px;
+  overflow-wrap: anywhere;
+  font-size: 12px;
+}
+
+.learner-dashboard__warning button {
+  flex: 0 0 auto;
+  padding: 7px 12px;
+  border: 1px solid #e8c77d;
+  border-radius: 7px;
+  background: #fff;
+  color: #854d0e;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
 @media (max-width: 1180px) {
   .learner-dashboard {
     padding: 2rem;

@@ -406,3 +406,25 @@ CREATE POLICY "Learners update own notification preferences" ON public.learner_n
   FOR UPDATE TO authenticated
   USING (user_id = auth.uid())
   WITH CHECK (user_id = auth.uid());
+
+ALTER TABLE public.content_access ENABLE ROW LEVEL SECURITY;
+DROP POLICY IF EXISTS "Learners view own course access" ON public.content_access;
+CREATE POLICY "Learners view own course access" ON public.content_access
+  FOR SELECT TO authenticated
+  USING (user_id = auth.uid());
+GRANT SELECT ON public.content_access TO authenticated;
+
+ALTER TABLE public.course_progress ENABLE ROW LEVEL SECURITY;
+DROP POLICY IF EXISTS "Learners manage own course progress" ON public.course_progress;
+CREATE POLICY "Learners manage own course progress" ON public.course_progress
+  FOR ALL TO authenticated
+  USING (user_id = auth.uid())
+  WITH CHECK (user_id = auth.uid());
+GRANT SELECT, INSERT, UPDATE, DELETE ON public.course_progress TO authenticated;
+
+ALTER TABLE public.certificates ENABLE ROW LEVEL SECURITY;
+DROP POLICY IF EXISTS "Learners view own dashboard certificates" ON public.certificates;
+CREATE POLICY "Learners view own dashboard certificates" ON public.certificates
+  FOR SELECT TO authenticated
+  USING (student_id = auth.uid());
+GRANT SELECT ON public.certificates TO authenticated;
