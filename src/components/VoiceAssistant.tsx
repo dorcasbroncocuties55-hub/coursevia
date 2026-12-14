@@ -1,6 +1,6 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import { useCallback, useEffect, useRef, useState } from "react";
-import { useNavigate } from "react-router-dom";
+import { useLocation, useNavigate } from "react-router-dom";
 import { motion, AnimatePresence } from "framer-motion";
 import { useAuth } from "@/contexts/AuthContext";
 import { supabase } from "@/integrations/supabase/client";
@@ -654,7 +654,9 @@ const think = async (text: string, ctx: Ctx): Promise<Result> => {
 // ── Component ─────────────────────────────────────────────────────────────────
 const VoiceAssistant = () => {
   const navigate = useNavigate();
+  const location = useLocation();
   const { user, profile, primaryRole } = useAuth();
+  const isDashboardRoute = /^\/(dashboard|learner|coach|therapist|creator|admin)(\/|$)/.test(location.pathname);
   const [open, setOpen] = useState(false);
   const [minimized, setMinimized] = useState(false);
   const [voiceState, setVoiceState] = useState<VoiceState>("idle");
@@ -901,7 +903,7 @@ const VoiceAssistant = () => {
           transition={{ type: "spring", stiffness: 260, damping: 20, delay: 1.2 }}
           onClick={handleOpen}
           aria-label="Open Coursevia AI Assistant"
-          className="fixed bottom-24 left-4 z-50 flex items-center gap-2 px-4 h-12 rounded-full shadow-2xl"
+          className={`fixed bottom-24 z-50 flex items-center gap-2 px-4 h-12 rounded-full shadow-2xl ${isDashboardRoute ? "right-4" : "left-4"}`}
           style={{ background: "linear-gradient(135deg,#10b981,#059669)", boxShadow: "0 8px 32px rgba(16,185,129,0.45)" }}
           whileHover={{ scale: 1.06 }}
           whileTap={{ scale: 0.96 }}
@@ -920,7 +922,7 @@ const VoiceAssistant = () => {
             initial={{ opacity: 0, y: 28, scale: 0.92 }} animate={{ opacity: 1, y: 0, scale: 1 }}
             exit={{ opacity: 0, y: 28, scale: 0.92 }} transition={{ type: "spring", stiffness: 300, damping: 28 }}
             className="fixed z-50"
-            style={{ bottom: 16, left: 16, width: miniMode ? "min(310px, calc(100vw - 32px))" : "min(370px, calc(100vw - 32px))", borderRadius: 22, background: "linear-gradient(160deg,#0a1628 0%,#0d2137 60%,#071520 100%)", border: `1px solid rgba(16,185,129,0.2)`, boxShadow: `0 28px 72px rgba(0,0,0,0.55), 0 0 0 1px rgba(16,185,129,0.08)` }}
+            style={{ bottom: 16, ...(isDashboardRoute ? { right: 16 } : { left: 16 }), width: miniMode ? "min(310px, calc(100vw - 32px))" : "min(370px, calc(100vw - 32px))", borderRadius: 22, background: "linear-gradient(160deg,#0a1628 0%,#0d2137 60%,#071520 100%)", border: `1px solid rgba(16,185,129,0.2)`, boxShadow: `0 28px 72px rgba(0,0,0,0.55), 0 0 0 1px rgba(16,185,129,0.08)` }}
           >
             {/* Header */}
             <div className="flex items-center justify-between px-4 py-3" style={{ borderBottom: "1px solid rgba(255,255,255,0.07)" }}>
