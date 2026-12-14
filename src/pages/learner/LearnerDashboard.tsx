@@ -63,19 +63,15 @@ const StatCard = ({ icon, label, value, color }: { icon: React.ReactNode; label:
 );
 
 // ── Data Hooks ────────────────────────────────────────────────────────────────
-async function withQueryTimeout<T>(operation: PromiseLike<T>, milliseconds = 8000): Promise<T> {
-  let timeoutId: ReturnType<typeof setTimeout>;
-  const timeout = new Promise<never>((_, reject) => {
-    timeoutId = setTimeout(
-      () => reject(new Error(`Dashboard query timed out after ${milliseconds / 1000} seconds.`)),
-      milliseconds
-    );
-  });
-
+async function runDashboardQuery<T>(label: string, operation: PromiseLike<T>): Promise<T> {
+  console.log(`📊 Starting learner dashboard query: ${label}`);
   try {
-    return await Promise.race([Promise.resolve(operation), timeout]);
-  } finally {
-    clearTimeout(timeoutId);
+    const result = await Promise.resolve(operation);
+    console.log(`✅ Learner dashboard query completed: ${label}`);
+    return result;
+  } catch (error) {
+    console.error(`💥 Learner dashboard query failed: ${label}`, error);
+    throw error;
   }
 }
 
@@ -91,17 +87,17 @@ function useDashboardStats(userId: string | undefined) {
     if (!userId) return { totalEnrolled: 0, completedCourses: 0, upcomingSessions: 0, totalSpent: 0 };
 
     const [enrollmentResult, bookingResult, paymentResult] = await Promise.all([
-      withQueryTimeout(supabase
+      runDashboardQuery("enrollments", supabase
         .from("course_enrollments")
         .select("id, status")
         .eq("student_id", userId)),
-      withQueryTimeout(supabase
+      runDashboardQuery("confirmed bookings", supabase
         .from("bookings")
         .select("id")
         .eq("learner_id", userId)
         .gte("scheduled_at", new Date().toISOString())
         .eq("status", "confirmed")),
-      withQueryTimeout(supabase
+      runDashboardQuery("completed payments", supabase
         .from("payments")
         .select("amount")
         .eq("payer_id", userId)
@@ -138,7 +134,7 @@ function useInProgressCourses(userId: string | undefined) {
   return useAsync<InProgressCourse[]>(async () => {
     if (!userId) return [];
 
-    const enrollmentResult = await withQueryTimeout(supabase
+    const enrollmentResult = await runDashboardQuery("in-progress enrollments", supabase
       .from("course_enrollments")
       .select(`
         id,
@@ -164,7 +160,7 @@ function useInProgressCourses(userId: string | undefined) {
         const totalLessons = course.lessons?.length || 0;
 
         // Get completed lessons
-        const progressResult = await withQueryTimeout(supabase
+        const progressResult = await runDashboardQuery("completed lessons", supabase
           .from("lesson_progress")
           .select("id")
           .eq("student_id", userId)
@@ -205,7 +201,7 @@ function useUpcomingSessions(userId: string | undefined) {
   return useAsync<UpcomingSession[]>(async () => {
     if (!userId) return [];
 
-    const bookingResult = await withQueryTimeout(supabase
+    const bookingResult = await runDashboardQuery("upcoming sessions", supabase
       .from("bookings")
       .select(`
         id,
