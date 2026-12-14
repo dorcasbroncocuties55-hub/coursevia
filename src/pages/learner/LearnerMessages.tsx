@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import {
   ArrowLeft,
@@ -14,6 +14,7 @@ import {
 } from "lucide-react";
 import { toast } from "sonner";
 import DashboardLayout from "@/components/layouts/DashboardLayout";
+import CustomOfferCard, { type CustomOffer } from "@/components/messages/CustomOfferCard";
 import { useAuth } from "@/contexts/AuthContext";
 import { sendMessage, useConversations, useMessages, type Conversation } from "@/lib/portalEngine";
 import { supabase } from "@/integrations/supabase/client";
@@ -100,9 +101,13 @@ export default function LearnerMessages() {
   const [draft, setDraft] = useState("");
   const [sending, setSending] = useState(false);
   const [sendError, setSendError] = useState("");
+  const [offers, setOffers] = useState<Record<string, CustomOffer>>({});
+  const [offersLoading, setOffersLoading] = useState(false);
+  const [offersError, setOffersError] = useState("");
   const [mobileChatOpen, setMobileChatOpen] = useState(Boolean(requestedUserId));
   const bottomRef = useRef<HTMLDivElement>(null);
   const composerRef = useRef<HTMLTextAreaElement>(null);
+  const offerLoadId = useRef(0);
 
   useEffect(() => {
     if (requestedUserId) {
@@ -132,6 +137,49 @@ export default function LearnerMessages() {
     error: messagesError,
     refetch: refetchMessages,
   } = useMessages(conversationId);
+
+  const loadOffers = useCallback(async () => {
+    const requestId = ++offerLoadId.current;
+    const offerIds = Array.from(new Set(
+      (messages || [])
+        .map((message) => (message as typeof message & { offer_id?: string | null }).offer_id)
+        .filter((offerId): offerId is string => Boolean(offerId)),
+    ));
+
+    if (!offerIds.length) {
+      setOffers({});
+      setOffersError("");
+      setOffersLoading(false);
+      return;
+    }
+
+    setOffersLoading(true);
+    setOffersError("");
+    try {
+      const { data, error } = await supabase
+        .from("custom_offers")
+        .select("*")
+        .in("id", offerIds);
+      if (error) throw error;
+      if (requestId !== offerLoadId.current) return;
+
+      const mapped: Record<string, CustomOffer> = {};
+      (data || []).forEach((offer) => {
+        mapped[offer.id] = offer as CustomOffer;
+      });
+      setOffers(mapped);
+    } catch (error) {
+      if (requestId !== offerLoadId.current) return;
+      console.error("Could not load custom offers in learner messages:", error);
+      setOffersError(error instanceof Error ? error.message : "Could not load offer details.");
+    } finally {
+      if (requestId === offerLoadId.current) setOffersLoading(false);
+    }
+  }, [messages]);
+
+  useEffect(() => {
+    void loadOffers();
+  }, [loadOffers]);
 
   useEffect(() => {
     if (!requestedUserId || !user?.id || requestedUserId === user.id) {
@@ -404,6 +452,11 @@ export default function LearnerMessages() {
                         const showDate = !previous ||
                           new Date(previous.created_at).toDateString() !== new Date(message.created_at).toDateString();
                         const displayedContent = redactContactDetails(message.content);
+                        const offerMessage = message as typeof message & {
+                          message_type?: string | null;
+                          offer_id?: string | null;
+                        };
+                        const isCustomOffer = offerMessage.message_type === "custom_offer" && Boolean(offerMessage.offer_id);
                         return (
                           <div key={message.id}>
                             {showDate && (
@@ -411,15 +464,34 @@ export default function LearnerMessages() {
                                 <span>{getMessageDate(message.created_at)}</span>
                               </div>
                             )}
-                            <article className={`learner-messages__message-row${mine ? " learner-messages__message-row--mine" : ""}`}>
+                            <article className={`learner-messages__message-row${mine ? " learner-messages__message-row--mine" : ""}${isCustomOffer ? " learner-messages__message-row--offer" : ""}`}>
                               {!mine && <Avatar person={activePerson} size="large" />}
-                              <div className={`learner-messages__bubble${mine ? " learner-messages__bubble--mine" : ""}`}>
-                                <p>{displayedContent}</p>
-                                <span>
-                                  {getMessageTime(message.created_at)}
-                                  {mine && (message.is_read ? <CheckCheck size={13} /> : <Check size={13} />)}
-                                </span>
-                              </div>
+                              {isCustomOffer && offerMessage.offer_id ? (
+                                <div className="learner-messages__offer-message">
+                                  <CustomOfferCard
+                                    offer={offers[offerMessage.offer_id]}
+                                    currentUserId={user?.id || ""}
+                                    loading={offersLoading}
+                                    error={offersError}
+                                    onAction={() => {
+                                      void loadOffers();
+                                      refetchMessages();
+                                    }}
+                                  />
+                                  <span className="learner-messages__offer-time">
+                                    {getMessageTime(message.created_at)}
+                                    {mine && (message.is_read ? <CheckCheck size={13} /> : <Check size={13} />)}
+                                  </span>
+                                </div>
+                              ) : (
+                                <div className={`learner-messages__bubble${mine ? " learner-messages__bubble--mine" : ""}`}>
+                                  <p>{displayedContent}</p>
+                                  <span>
+                                    {getMessageTime(message.created_at)}
+                                    {mine && (message.is_read ? <CheckCheck size={13} /> : <Check size={13} />)}
+                                  </span>
+                                </div>
+                              )}
                             </article>
                           </div>
                         );

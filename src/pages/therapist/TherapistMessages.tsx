@@ -1,6 +1,7 @@
-import { useState, useEffect, useRef } from "react";
+import { useState, useEffect, useRef, useCallback } from "react";
 import { useAuth } from "@/contexts/AuthContext";
 import TherapistLayout from "@/components/layouts/TherapistLayout";
+import CustomOfferCard, { type CustomOffer } from "@/components/messages/CustomOfferCard";
 import { useConversations, useMessages, sendMessage, getInitials } from "@/lib/portalEngine";
 import { supabase } from "@/integrations/supabase/client";
 import { Loader2, Send, FileText, DollarSign, X } from "lucide-react";
@@ -34,33 +35,37 @@ export default function TherapistMessages() {
 
   const activeConv = convs?.find(c => c.id === (activeConvId ?? convs[0]?.id)) ?? convs?.[0] ?? null;
   const { data: messages, loading: loadingMsgs, refetch: refetchMsgs } = useMessages(activeConv?.id);
-  const [offers, setOffers] = useState<any[]>([]);
+  const [offers, setOffers] = useState<CustomOffer[]>([]);
   const [loadingOffers, setLoadingOffers] = useState(false);
 
-  // Fetch offers for the active conversation
+  const fetchOffers = useCallback(async () => {
+    const otherUserId = activeConv?.other_user?.user_id;
+    if (!otherUserId || !user?.id) {
+      setOffers([]);
+      return;
+    }
+
+    setLoadingOffers(true);
+    try {
+      const { data, error } = await supabase
+        .from("message_offers")
+        .select("*")
+        .or(`and(sender_id.eq.${user.id},receiver_id.eq.${otherUserId}),and(sender_id.eq.${otherUserId},receiver_id.eq.${user.id})`)
+        .order("created_at", { ascending: true });
+
+      if (error) throw error;
+      setOffers((data || []) as CustomOffer[]);
+    } catch (error) {
+      console.error("Failed to fetch therapist message offers:", error);
+      toast.error("Could not load custom offers.");
+    } finally {
+      setLoadingOffers(false);
+    }
+  }, [activeConv?.other_user?.user_id, user?.id]);
+
   useEffect(() => {
-    if (!activeConv?.other_user?.user_id || !user?.id) return;
-
-    const fetchOffers = async () => {
-      setLoadingOffers(true);
-      try {
-        const { data, error } = await supabase
-          .from("message_offers")
-          .select("*")
-          .or(`and(sender_id.eq.${user.id},receiver_id.eq.${activeConv.other_user.user_id}),and(sender_id.eq.${activeConv.other_user.user_id},receiver_id.eq.${user.id})`)
-          .order("created_at", { ascending: true });
-
-        if (error) throw error;
-        setOffers(data || []);
-      } catch (e: any) {
-        console.error("Failed to fetch offers:", e);
-      } finally {
-        setLoadingOffers(false);
-      }
-    };
-
-    fetchOffers();
-  }, [activeConv?.id, activeConv?.other_user?.user_id, user?.id]);
+    void fetchOffers();
+  }, [fetchOffers]);
 
   useEffect(() => { bottomRef.current?.scrollIntoView({ behavior: "smooth" }); }, [messages]);
 
@@ -113,37 +118,13 @@ export default function TherapistMessages() {
       toast.success("Offer sent successfully!");
       setShowOfferModal(false);
       setOfferForm({ title: "", description: "", price: "", duration_minutes: "60", scheduled_at: "", session_mode: "online" });
+      void fetchOffers();
       refetchMsgs();
       refetchConvs();
     } catch (e: any) {
       toast.error(e.message || "Failed to create offer");
     } finally {
       setCreatingOffer(false);
-    }
-  };
-
-  const handleOfferAction = async (offerId: string, action: "accept" | "decline") => {
-    try {
-      const { error } = await supabase
-        .from("message_offers")
-        .update({ status: action === "accept" ? "accepted" : "declined", updated_at: new Date().toISOString() })
-        .eq("id", offerId);
-
-      if (error) throw error;
-
-      toast.success(`Offer ${action}ed successfully!`);
-      refetchMsgs();
-
-      // Refetch offers to show updated status
-      const { data, error: fetchError } = await supabase
-        .from("message_offers")
-        .select("*")
-        .or(`and(sender_id.eq.${user?.id},receiver_id.eq.${activeConv?.other_user?.user_id}),and(sender_id.eq.${activeConv?.other_user?.user_id},receiver_id.eq.${user?.id})`)
-        .order("created_at", { ascending: true });
-
-      if (!fetchError && data) setOffers(data);
-    } catch (e: any) {
-      toast.error(e.message || `Failed to ${action} offer`);
     }
   };
 
@@ -208,7 +189,9 @@ export default function TherapistMessages() {
               <div style={{ flex: 1, overflowY: "auto", display: "flex", flexDirection: "column", gap: 12, padding: "12px 0" }}>
                 {loadingMsgs
                   ? <div style={{ display: "flex", justifyContent: "center", padding: 20 }}><Loader2 size={20} className="animate-spin" style={{ color: A }} /></div>
-                  : !messages?.length && !offers?.length
+                  : loadingOffers && !offers.length
+                    ? <div style={{ display: "flex", justifyContent: "center", padding: 20 }}><Loader2 size={20} className="animate-spin" style={{ color: A }} /></div>
+                  : !messages?.length && !offers?.length && !loadingOffers
                     ? <p style={{ fontFamily: "Inter,sans-serif", fontSize: 13, color: TS, textAlign: "center" }}>No messages yet. Start the conversation.</p>
                     : <>
                       {/* Merge messages and offers by timestamp */}
@@ -231,70 +214,21 @@ export default function TherapistMessages() {
                               </div>
                             );
                           } else {
-                            // Offer card
                             const isMine = item.sender_id === user?.id;
-                            const statusColor = item.status === 'accepted' ? '#166534' : item.status === 'declined' ? '#DC2626' : '#CA8A04';
-                            const statusBg = item.status === 'accepted' ? '#F0FDF4' : item.status === 'declined' ? '#FEF2F2' : '#FFFBEB';
-
                             return (
                               <div key={`offer-${item.id}`} style={{ display: "flex", justifyContent: isMine ? "flex-end" : "flex-start" }}>
-                                <div style={{ maxWidth: 380, padding: 16, borderRadius: 12, background: "#fff", border: `2px solid ${A}`, display: "flex", flexDirection: "column", gap: 10 }}>
-                                  <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
-                                    <DollarSign size={18} color={A} />
-                                    <span style={{ fontFamily: "Inter,sans-serif", fontWeight: 700, fontSize: 14, color: D }}>Custom Offer</span>
-                                    <span style={{ marginLeft: "auto", padding: "3px 10px", borderRadius: 999, background: statusBg, fontFamily: "Inter,sans-serif", fontWeight: 600, fontSize: 11, color: statusColor, textTransform: "capitalize" }}>
-                                      {item.status}
-                                    </span>
-                                  </div>
-
-                                  <div>
-                                    <h4 style={{ fontFamily: "Inter,sans-serif", fontWeight: 700, fontSize: 15, color: TM, margin: "0 0 4px" }}>{item.title}</h4>
-                                    {item.description && <p style={{ fontFamily: "Inter,sans-serif", fontSize: 13, color: TS, margin: 0, lineHeight: 1.4 }}>{item.description}</p>}
-                                  </div>
-
-                                  <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 8, padding: "8px 0", borderTop: `1px solid ${B}`, borderBottom: `1px solid ${B}` }}>
-                                    <div>
-                                      <span style={{ fontFamily: "Inter,sans-serif", fontSize: 11, color: TS, display: "block" }}>Price</span>
-                                      <span style={{ fontFamily: "Inter,sans-serif", fontWeight: 700, fontSize: 16, color: A }}>${parseFloat(item.price).toFixed(2)}</span>
-                                    </div>
-                                    <div>
-                                      <span style={{ fontFamily: "Inter,sans-serif", fontSize: 11, color: TS, display: "block" }}>Duration</span>
-                                      <span style={{ fontFamily: "Inter,sans-serif", fontWeight: 600, fontSize: 14, color: TM }}>{item.duration_minutes} min</span>
-                                    </div>
-                                  </div>
-
-                                  {item.scheduled_at && (
-                                    <div style={{ padding: "6px 10px", background: "#F9F8F6", borderRadius: 6 }}>
-                                      <span style={{ fontFamily: "Inter,sans-serif", fontSize: 11, color: TS }}>Scheduled: </span>
-                                      <span style={{ fontFamily: "Inter,sans-serif", fontWeight: 600, fontSize: 12, color: TM }}>
-                                        {new Date(item.scheduled_at).toLocaleString("en-US", {
-                                          month: "short",
-                                          day: "numeric",
-                                          hour: "numeric",
-                                          minute: "2-digit"
-                                        })}
-                                      </span>
-                                    </div>
-                                  )}
-
-                                  {!isMine && item.status === 'pending' && (
-                                    <div style={{ display: "flex", gap: 8, marginTop: 4 }}>
-                                      <button
-                                        onClick={() => handleOfferAction(item.id, "decline")}
-                                        style={{ flex: 1, padding: "8px 16px", borderRadius: 6, border: `1px solid ${B}`, background: "#fff", fontFamily: "Inter,sans-serif", fontWeight: 600, fontSize: 13, color: TM, cursor: "pointer" }}
-                                      >
-                                        Decline
-                                      </button>
-                                      <button
-                                        onClick={() => handleOfferAction(item.id, "accept")}
-                                        style={{ flex: 1, padding: "8px 16px", borderRadius: 6, border: "none", background: A, fontFamily: "Inter,sans-serif", fontWeight: 600, fontSize: 13, color: "#fff", cursor: "pointer" }}
-                                      >
-                                        Accept Offer
-                                      </button>
-                                    </div>
-                                  )}
-
-                                  <span style={{ fontFamily: "Inter,sans-serif", fontSize: 10, color: TS, textAlign: "right", marginTop: 4 }}>
+                                <div style={{ width: "min(100%, 380px)" }}>
+                                  <CustomOfferCard
+                                    offer={item as CustomOffer}
+                                    currentUserId={user?.id || ""}
+                                    offerTable="message_offers"
+                                    onAction={() => {
+                                      void fetchOffers();
+                                      refetchMsgs();
+                                      refetchConvs();
+                                    }}
+                                  />
+                                  <span style={{ display: "block", fontFamily: "Inter,sans-serif", fontSize: 10, color: TS, textAlign: "right", marginTop: 4 }}>
                                     {new Date(item.created_at).toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" })}
                                   </span>
                                 </div>

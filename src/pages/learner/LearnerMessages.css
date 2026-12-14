@@ -397,6 +397,31 @@
   color: rgb(255 255 255 / 0.78);
 }
 
+.learner-messages__message-row--offer {
+  align-items: flex-start;
+}
+
+.learner-messages__offer-message {
+  display: flex;
+  width: min(100%, 430px);
+  min-width: 0;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.learner-messages__message-row--mine .learner-messages__offer-message {
+  align-items: flex-end;
+}
+
+.learner-messages__offer-time {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 0 4px;
+  color: #8d9bb0;
+  font-size: 9px;
+}
+
 .learner-messages__thread-empty,
 .learner-messages__select-state {
   display: flex;
@@ -671,6 +696,11 @@
   .learner-messages__bubble {
     max-width: 84%;
   }
+
+  .learner-messages__offer-message {
+    width: min(100%, 360px);
+  }
+
 }
 
 @media (prefers-reduced-motion: reduce) {

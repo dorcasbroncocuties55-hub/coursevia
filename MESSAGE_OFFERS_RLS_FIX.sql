@@ -22,6 +22,24 @@ $$;
 REVOKE ALL ON FUNCTION public.is_current_user_provider() FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION public.is_current_user_provider() TO authenticated;
 
+CREATE OR REPLACE FUNCTION public.has_message_exchange_with(other_user_id uuid)
+RETURNS boolean
+LANGUAGE sql
+STABLE
+SECURITY DEFINER
+SET search_path = ''
+AS $$
+  SELECT EXISTS (
+    SELECT 1
+    FROM public.messages
+    WHERE (sender_id = auth.uid() AND receiver_id = other_user_id)
+       OR (sender_id = other_user_id AND receiver_id = auth.uid())
+  );
+$$;
+
+REVOKE ALL ON FUNCTION public.has_message_exchange_with(uuid) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION public.has_message_exchange_with(uuid) TO authenticated;
+
 DROP POLICY IF EXISTS "Participants can view message offers" ON public.message_offers;
 CREATE POLICY "Participants can view message offers" ON public.message_offers
   FOR SELECT TO authenticated
@@ -34,6 +52,7 @@ CREATE POLICY "Providers can create own message offers" ON public.message_offers
     sender_id = auth.uid()
     AND receiver_id <> auth.uid()
     AND public.is_current_user_provider()
+    AND public.has_message_exchange_with(receiver_id)
   );
 
 DROP POLICY IF EXISTS "Recipients can respond to pending offers" ON public.message_offers;

@@ -1,102 +1,183 @@
 import { useState } from "react";
+import { CalendarDays, Check, Clock3, FileText, LoaderCircle, Sparkles, Video } from "lucide-react";
+import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
+import "./CustomOfferCard.css";
+
+export type CustomOffer = {
+  id: string;
+  sender_id: string;
+  receiver_id: string;
+  created_at?: string | null;
+  title?: string | null;
+  description?: string | null;
+  price?: number | string | null;
+  duration_minutes?: number | null;
+  sessions?: number | null;
+  scheduled_at?: string | null;
+  session_mode?: string | null;
+  status?: string | null;
+};
 
 type Props = {
-  offer: any;
+  offer: CustomOffer | undefined;
   currentUserId: string;
+  offerTable?: "custom_offers" | "message_offers";
+  loading?: boolean;
+  error?: string;
   onAction?: () => void;
 };
 
-export default function CustomOfferCard({ offer, currentUserId, onAction }: Props) {
+const formatPrice = (value: CustomOffer["price"]) => {
+  if (value == null || value === "") return null;
+  const amount = Number(value);
+  return Number.isFinite(amount)
+    ? new Intl.NumberFormat("en-US", { style: "currency", currency: "USD" }).format(amount)
+    : null;
+};
+
+const formatSchedule = (value?: string | null) => {
+  if (!value) return null;
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return null;
+  return new Intl.DateTimeFormat("en", {
+    month: "short",
+    day: "numeric",
+    year: "numeric",
+    hour: "numeric",
+    minute: "2-digit",
+  }).format(date);
+};
+
+export default function CustomOfferCard({
+  offer,
+  currentUserId,
+  offerTable = "custom_offers",
+  loading: offerLoading,
+  error,
+  onAction,
+}: Props) {
   const [loading, setLoading] = useState(false);
 
   if (!offer) {
     return (
-      <div className="rounded-2xl border border-slate-200 bg-slate-50 px-4 py-3 text-sm text-slate-500">
-        Offer details unavailable.
+      <div className="learner-custom-offer learner-custom-offer--unavailable" role="status">
+        {offerLoading ? <LoaderCircle size={18} className="animate-spin" /> : <FileText size={18} />}
+        <span>{offerLoading ? "Loading offer details…" : error || "Offer details are unavailable."}</span>
+        {!offerLoading && onAction && (
+          <button type="button" className="learner-custom-offer__retry" onClick={onAction}>
+            Retry
+          </button>
+        )}
       </div>
     );
   }
 
   const isRecipient = offer.receiver_id === currentUserId;
-  const isPending = offer.status === "pending";
+  const isPending = (offer.status || "pending").toLowerCase() === "pending";
+  const status = (offer.status || "pending").toLowerCase();
+  const price = formatPrice(offer.price);
+  const scheduledAt = formatSchedule(offer.scheduled_at);
+  const statusLabel = status.charAt(0).toUpperCase() + status.slice(1);
 
-  const handleAccept = async () => {
+  const updateStatus = async (nextStatus: "accepted" | "declined") => {
+    if (loading) return;
     setLoading(true);
-    await supabase.from("custom_offers").update({ status: "accepted" }).eq("id", offer.id);
-    setLoading(false);
-    onAction?.();
-  };
+    try {
+      const { error } = offerTable === "message_offers"
+        ? await supabase
+          .from("message_offers")
+          .update({ status: nextStatus, updated_at: new Date().toISOString() })
+          .eq("id", offer.id)
+        : await supabase
+          .from("custom_offers")
+          .update({ status: nextStatus })
+          .eq("id", offer.id);
+      if (error) throw error;
 
-  const handleDecline = async () => {
-    setLoading(true);
-    await supabase.from("custom_offers").update({ status: "declined" }).eq("id", offer.id);
-    setLoading(false);
-    onAction?.();
+      toast.success(nextStatus === "accepted" ? "Offer accepted." : "Offer declined.");
+      onAction?.();
+    } catch (error) {
+      console.error(`Could not ${nextStatus} custom offer:`, error);
+      toast.error(error instanceof Error ? error.message : "Could not update this offer.");
+    } finally {
+      setLoading(false);
+    }
   };
-
-  const statusColor =
-    offer.status === "accepted"
-      ? "text-emerald-600 bg-emerald-50 border-emerald-200"
-      : offer.status === "declined"
-        ? "text-red-600 bg-red-50 border-red-200"
-        : "text-amber-700 bg-amber-50 border-amber-200";
 
   return (
-    <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
-      <div className="flex items-start justify-between gap-3">
-        <div>
-          <div className="text-xs font-semibold uppercase tracking-widest text-[#0b7e84]">Custom Offer</div>
-          <div className="mt-1 text-lg font-semibold text-slate-900">{offer.title || "Session Offer"}</div>
-        </div>
-        <span className={`rounded-full border px-3 py-1 text-xs font-semibold capitalize ${statusColor}`}>
-          {offer.status || "pending"}
+    <section className="learner-custom-offer" aria-label="Custom offer">
+      <div className="learner-custom-offer__topline">
+        <span className="learner-custom-offer__eyebrow">
+          <Sparkles size={14} />
+          Custom offer
+        </span>
+        <span className={`learner-custom-offer__status learner-custom-offer__status--${status}`}>
+          {statusLabel}
         </span>
       </div>
 
-      {offer.description ? (
-        <p className="mt-2 text-sm leading-6 text-slate-600">{offer.description}</p>
-      ) : null}
+      <h3 className="learner-custom-offer__title">{offer.title?.trim() || "Coaching offer"}</h3>
+      {offer.description?.trim() && (
+        <p className="learner-custom-offer__description">{offer.description}</p>
+      )}
 
-      <div className="mt-3 flex flex-wrap gap-4 text-sm text-slate-700">
-        {offer.price != null && (
-          <div>
-            <span className="text-slate-500">Price:</span>{" "}
-            <span className="font-semibold">${Number(offer.price).toFixed(2)}</span>
+      <div className="learner-custom-offer__details">
+        {price && (
+          <div className="learner-custom-offer__price">
+            <span>Total investment</span>
+            <strong>{price}</strong>
           </div>
         )}
-        {offer.duration_minutes != null && (
-          <div>
-            <span className="text-slate-500">Duration:</span>{" "}
-            <span className="font-semibold">{offer.duration_minutes} mins</span>
-          </div>
-        )}
-        {offer.sessions != null && (
-          <div>
-            <span className="text-slate-500">Sessions:</span>{" "}
-            <span className="font-semibold">{offer.sessions}</span>
-          </div>
-        )}
+        <div className="learner-custom-offer__meta">
+          {offer.sessions != null && (
+            <span>
+              <FileText size={15} />
+              {offer.sessions} {Number(offer.sessions) === 1 ? "session" : "sessions"}
+            </span>
+          )}
+          {offer.duration_minutes != null && (
+            <span>
+              <Clock3 size={15} />
+              {offer.duration_minutes} min each
+            </span>
+          )}
+          {offer.session_mode && (
+            <span>
+              <Video size={15} />
+              {offer.session_mode.replace(/[-_]/g, " ")}
+            </span>
+          )}
+          {scheduledAt && (
+            <span>
+              <CalendarDays size={15} />
+              {scheduledAt}
+            </span>
+          )}
+        </div>
       </div>
 
       {isRecipient && isPending && (
-        <div className="mt-4 flex gap-2">
+        <div className="learner-custom-offer__actions">
           <button
-            onClick={handleAccept}
+            type="button"
+            onClick={() => void updateStatus("accepted")}
             disabled={loading}
-            className="rounded-xl bg-[#0b7e84] px-4 py-2 text-sm font-semibold text-white disabled:opacity-60"
+            className="learner-custom-offer__accept"
           >
-            Accept
+            {loading ? <LoaderCircle size={16} className="animate-spin" /> : <Check size={16} />}
+            Accept offer
           </button>
           <button
-            onClick={handleDecline}
+            type="button"
+            onClick={() => void updateStatus("declined")}
             disabled={loading}
-            className="rounded-xl border border-slate-200 px-4 py-2 text-sm font-semibold text-slate-700 disabled:opacity-60"
+            className="learner-custom-offer__decline"
           >
             Decline
           </button>
         </div>
       )}
-    </div>
+    </section>
   );
 }

@@ -675,9 +675,15 @@ const VoiceAssistant = () => {
   const [micErr, setMicErr] = useState("");
   const [muted, setMuted] = useState(false);
 
-  // Draggable position
-  const [pos, setPos] = useState({ x: 16, y: -100 }); // bottom-left by default
+  const [pos, setPos] = useState(() => ({
+    x: typeof window !== "undefined" && isDashboardRoute
+      ? Math.max(16, window.innerWidth - 210)
+      : 16,
+    y: 24,
+  }));
   const dragging = useRef(false);
+  const dragMoved = useRef(false);
+  const userPositioned = useRef(false);
   const dragStart = useRef({ mx: 0, my: 0, px: 0, py: 0 });
   const widgetRef = useRef<HTMLDivElement>(null);
 
@@ -698,41 +704,55 @@ const VoiceAssistant = () => {
       window.speechSynthesis.getVoices();
       window.speechSynthesis.onvoiceschanged = () => window.speechSynthesis.getVoices();
     }
-    // Default position: bottom-left
-    setPos({ x: 16, y: window.innerHeight - 120 });
   }, []);
 
-  // Drag handlers — mouse + touch
-  const onDragStart = (e: React.MouseEvent | React.TouchEvent) => {
-    if ((e.target as HTMLElement).closest("button,input")) return;
+  useEffect(() => {
+    if (userPositioned.current) return;
+    setPos({
+      x: isDashboardRoute ? Math.max(16, window.innerWidth - 210) : 16,
+      y: 24,
+    });
+  }, [isDashboardRoute]);
+
+  const onDragStart = (e: React.PointerEvent, allowInteractiveTarget = false) => {
+    if (!allowInteractiveTarget && (e.target as HTMLElement).closest("button,input")) return;
     dragging.current = true;
-    const client = "touches" in e ? e.touches[0] : e;
-    dragStart.current = { mx: client.clientX, my: client.clientY, px: pos.x, py: pos.y };
-    e.preventDefault();
+    dragMoved.current = false;
+    dragStart.current = { mx: e.clientX, my: e.clientY, px: pos.x, py: pos.y };
   };
 
   useEffect(() => {
-    const onMove = (e: MouseEvent | TouchEvent) => {
+    const onMove = (e: PointerEvent) => {
       if (!dragging.current) return;
-      const client = "touches" in e ? (e as TouchEvent).touches[0] : e as MouseEvent;
-      const dx = client.clientX - dragStart.current.mx;
-      const dy = client.clientY - dragStart.current.my;
-      const newX = Math.max(0, Math.min(window.innerWidth - 60, dragStart.current.px + dx));
-      const newY = Math.max(0, Math.min(window.innerHeight - 60, dragStart.current.py + dy));
-      setPos({ x: newX, y: newY });
+      const dx = e.clientX - dragStart.current.mx;
+      const dy = e.clientY - dragStart.current.my;
+      if (Math.abs(dx) + Math.abs(dy) > 4) {
+        dragMoved.current = true;
+        userPositioned.current = true;
+      }
+      const bounds = widgetRef.current?.getBoundingClientRect();
+      const width = bounds?.width ?? 160;
+      const height = bounds?.height ?? 48;
+      const x = Math.max(16, Math.min(window.innerWidth - width - 16, dragStart.current.px + dx));
+      const bottom = Math.max(16, Math.min(
+        window.innerHeight - height - 16,
+        dragStart.current.py - dy,
+      ));
+      setPos({ x, y: bottom });
     };
-    const onUp = () => { dragging.current = false; };
-    window.addEventListener("mousemove", onMove);
-    window.addEventListener("mouseup", onUp);
-    window.addEventListener("touchmove", onMove, { passive: false });
-    window.addEventListener("touchend", onUp);
+    const onUp = () => {
+      dragging.current = false;
+      window.setTimeout(() => { dragMoved.current = false; }, 250);
+    };
+    window.addEventListener("pointermove", onMove);
+    window.addEventListener("pointerup", onUp);
+    window.addEventListener("pointercancel", onUp);
     return () => {
-      window.removeEventListener("mousemove", onMove);
-      window.removeEventListener("mouseup", onUp);
-      window.removeEventListener("touchmove", onMove);
-      window.removeEventListener("touchend", onUp);
+      window.removeEventListener("pointermove", onMove);
+      window.removeEventListener("pointerup", onUp);
+      window.removeEventListener("pointercancel", onUp);
     };
-  }, [pos]);
+  }, []);
 
   const addMsg = (role: ChatMsg["role"], text: string, cards?: Card[]) =>
     setMsgs(prev => [...prev, { id: `${Date.now()}-${Math.random()}`, role, text, cards }]);
@@ -876,6 +896,10 @@ const VoiceAssistant = () => {
   };
 
   const handleOpen = () => {
+    setPos((current) => ({
+      ...current,
+      x: Math.max(16, Math.min(window.innerWidth - 386, current.x)),
+    }));
     setOpen(true); setMinimized(false); setMsgs([]); setMicErr("");
     const n = profile?.full_name?.split(" ")[0] || "";
     const g = `Hi${n ? ` ${n}` : ""}! I'm Coursevia AI Assistant. Let me know if you need help.`;
@@ -901,10 +925,17 @@ const VoiceAssistant = () => {
           initial={{ scale: 0, opacity: 0 }}
           animate={{ scale: 1, opacity: 1 }}
           transition={{ type: "spring", stiffness: 260, damping: 20, delay: 1.2 }}
-          onClick={handleOpen}
+          onPointerDown={(event) => onDragStart(event, true)}
+          onClick={() => {
+            if (dragMoved.current) {
+              dragMoved.current = false;
+              return;
+            }
+            handleOpen();
+          }}
           aria-label="Open Coursevia AI Assistant"
-          className={`fixed bottom-24 z-50 flex items-center gap-2 px-4 h-12 rounded-full shadow-2xl ${isDashboardRoute ? "right-4" : "left-4"}`}
-          style={{ background: "linear-gradient(135deg,#10b981,#059669)", boxShadow: "0 8px 32px rgba(16,185,129,0.45)" }}
+          className="fixed z-50 flex h-12 items-center gap-2 rounded-full px-4 shadow-2xl"
+          style={{ left: pos.x, bottom: pos.y, touchAction: "none", cursor: dragging.current ? "grabbing" : "grab", background: "linear-gradient(135deg,#10b981,#059669)", boxShadow: "0 8px 32px rgba(16,185,129,0.45)" }}
           whileHover={{ scale: 1.06 }}
           whileTap={{ scale: 0.96 }}
         >
@@ -919,13 +950,18 @@ const VoiceAssistant = () => {
       <AnimatePresence>
         {open && (
           <motion.div
+            ref={widgetRef}
             initial={{ opacity: 0, y: 28, scale: 0.92 }} animate={{ opacity: 1, y: 0, scale: 1 }}
             exit={{ opacity: 0, y: 28, scale: 0.92 }} transition={{ type: "spring", stiffness: 300, damping: 28 }}
             className="fixed z-50"
-            style={{ bottom: 16, ...(isDashboardRoute ? { right: 16 } : { left: 16 }), width: miniMode ? "min(310px, calc(100vw - 32px))" : "min(370px, calc(100vw - 32px))", borderRadius: 22, background: "linear-gradient(160deg,#0a1628 0%,#0d2137 60%,#071520 100%)", border: `1px solid rgba(16,185,129,0.2)`, boxShadow: `0 28px 72px rgba(0,0,0,0.55), 0 0 0 1px rgba(16,185,129,0.08)` }}
+            style={{ left: pos.x, bottom: pos.y, width: miniMode ? "min(310px, calc(100vw - 32px))" : "min(370px, calc(100vw - 32px))", borderRadius: 22, background: "linear-gradient(160deg,#0a1628 0%,#0d2137 60%,#071520 100%)", border: `1px solid rgba(16,185,129,0.2)`, boxShadow: `0 28px 72px rgba(0,0,0,0.55), 0 0 0 1px rgba(16,185,129,0.08)` }}
           >
             {/* Header */}
-            <div className="flex items-center justify-between px-4 py-3" style={{ borderBottom: "1px solid rgba(255,255,255,0.07)" }}>
+            <div
+              onPointerDown={onDragStart}
+              className="flex cursor-grab items-center justify-between px-4 py-3 active:cursor-grabbing"
+              style={{ borderBottom: "1px solid rgba(255,255,255,0.07)", touchAction: "none" }}
+            >
               <div className="flex items-center gap-3">
                 <Avatar state={voiceState} />
                 <div>
