@@ -833,6 +833,42 @@ export type Database = {
         }
         Relationships: []
       }
+      learner_learning_preferences: {
+        Row: {
+          autoplay_next_lesson: boolean
+          captions_language: string
+          created_at: string
+          playback_speed: string
+          remember_playback_position: boolean
+          updated_at: string
+          user_id: string
+          video_quality: string
+          weekly_learning_reminder: boolean
+        }
+        Insert: {
+          autoplay_next_lesson?: boolean
+          captions_language?: string
+          created_at?: string
+          playback_speed?: string
+          remember_playback_position?: boolean
+          updated_at?: string
+          user_id: string
+          video_quality?: string
+          weekly_learning_reminder?: boolean
+        }
+        Update: {
+          autoplay_next_lesson?: boolean
+          captions_language?: string
+          created_at?: string
+          playback_speed?: string
+          remember_playback_position?: boolean
+          updated_at?: string
+          user_id?: string
+          video_quality?: string
+          weekly_learning_reminder?: boolean
+        }
+        Relationships: []
+      }
       transactions: {
         Row: {
           amount: number

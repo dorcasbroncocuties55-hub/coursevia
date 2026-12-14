@@ -41,7 +41,7 @@ const learnerNav: NavItem[] = [
   { label: "Payments", href: "/dashboard/payments", icon: CreditCard },
   { label: "Messages", href: "/dashboard/messages", icon: MessageSquare },
   { label: "Subscription", href: "/dashboard/subscription", icon: FileText },
-  { label: "Settings", href: "/dashboard/profile", icon: Settings },
+  { label: "Settings", href: "/dashboard/settings", icon: Settings },
 ];
 
 const coachNav: NavItem[] = [
@@ -136,7 +136,7 @@ const DashboardLayout = ({ children, role }: DashboardLayoutProps) => {
   const navMap = { learner: learnerNav, coach: coachNav, creator: creatorNav, therapist: therapistNav, admin: adminNav };
   const nav = navMap[role];
   const homeHref = roleToDashboardPath(role);
-  const profileHref = role === "learner" ? "/dashboard/profile" : `/${role}/profile-settings`;
+  const profileHref = role === "learner" ? "/dashboard/settings" : `/${role}/profile-settings`;
 
   useEffect(() => {
     setMobileNavOpen(false);
