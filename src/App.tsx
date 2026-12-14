@@ -404,7 +404,9 @@ const App = () => {
                       path="/dashboard/payment-methods"
                       element={
                         <ProtectedRoute requiredRole="learner">
-                          <NewLearnerPaymentMethods />
+                          <StripeProvider>
+                            <NewLearnerPaymentMethods />
+                          </StripeProvider>
                         </ProtectedRoute>
                       }
                     />

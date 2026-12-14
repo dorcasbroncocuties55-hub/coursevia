@@ -38,7 +38,7 @@ const learnerNav: NavItem[] = [
   { label: "Dashboard", href: "/dashboard", icon: LayoutDashboard },
   { label: "Bookings", href: "/dashboard/bookings", icon: Calendar },
   { label: "Video Courses", href: "/dashboard/videos", icon: Video },
-  { label: "Payments", href: "/dashboard/payments", icon: CreditCard },
+  { label: "Payments", href: "/dashboard/payment-methods", icon: CreditCard },
   { label: "Messages", href: "/dashboard/messages", icon: MessageSquare },
   { label: "Subscription", href: "/dashboard/subscription", icon: FileText },
   { label: "Settings", href: "/dashboard/settings", icon: Settings },
