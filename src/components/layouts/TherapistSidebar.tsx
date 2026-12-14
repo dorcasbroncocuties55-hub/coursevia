@@ -1,3 +1,4 @@
+import { useState } from "react";
 import { Link, useLocation } from "react-router-dom";
 import { useAuth } from "@/contexts/AuthContext";
 import { supabase } from "@/integrations/supabase/client";
@@ -12,6 +13,8 @@ import {
   CreditCard,
   Settings,
   LogOut,
+  ChevronDown,
+  ChevronUp,
 } from "lucide-react";
 import { toast } from "sonner";
 import { useNavigate } from "react-router-dom";
@@ -48,11 +51,13 @@ const MOBILE_NAV = [
   { href: "/therapist/messages", label: "Messages", icon: MessageSquare },
   { href: "/therapist/settings", label: "Settings", icon: Settings },
 ];
+const MOBILE_EXTRA_NAV = NAV.filter(({ href }) => !MOBILE_NAV.some((item) => item.href === href));
 
 export default function TherapistSidebar() {
   const { profile } = useAuth();
   const location = useLocation();
   const navigate = useNavigate();
+  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
 
   const handleSignOut = async () => {
     await supabase.auth.signOut();
@@ -177,16 +182,51 @@ export default function TherapistSidebar() {
       </aside>
 
       {/* ── Mobile bottom nav ───────────────────────────────────────────────── */}
+      {mobileMenuOpen && (
+        <div
+          id="therapist-mobile-extra-nav"
+          className="lg:hidden fixed left-0 right-0 z-50"
+          style={{
+            bottom: "calc(58px + env(safe-area-inset-bottom))",
+            background: S.bg,
+            borderTop: `1px solid ${S.border}`,
+            padding: "10px 12px",
+            boxShadow: "0 -8px 24px rgba(0,0,0,0.16)",
+          }}
+        >
+          <nav aria-label="More therapist portal pages" style={{ display: "grid", gridTemplateColumns: "repeat(2, minmax(0, 1fr))", gap: 6 }}>
+            {MOBILE_EXTRA_NAV.map(({ href, label, icon: Icon }) => {
+              const active = location.pathname.startsWith(href);
+              return (
+                <Link
+                  key={href}
+                  to={href}
+                  onClick={() => setMobileMenuOpen(false)}
+                  style={{
+                    display: "flex", alignItems: "center", gap: 10, minHeight: 44,
+                    padding: "0 12px", borderRadius: 8, textDecoration: "none",
+                    background: active ? S.activeBg : "transparent",
+                  }}
+                >
+                  <Icon size={18} style={{ color: active ? S.full : S.dim, flexShrink: 0 }} />
+                  <span style={{ fontFamily: "Inter,sans-serif", fontSize: 13, color: active ? S.full : S.dim }}>{label}</span>
+                </Link>
+              );
+            })}
+          </nav>
+        </div>
+      )}
+
       <div className="lg:hidden fixed bottom-0 left-0 right-0 z-50"
-        style={{ background: S.bg, borderTop: `1px solid ${S.border}` }}>
-        <div style={{ display: "flex", alignItems: "center", justifyContent: "space-around", padding: "6px 8px" }}>
+        style={{ background: S.bg, borderTop: `1px solid ${S.border}`, paddingBottom: "env(safe-area-inset-bottom)" }}>
+        <div style={{ display: "flex", alignItems: "center", justifyContent: "space-around", padding: "6px 4px" }}>
           {MOBILE_NAV.map(({ href, label, icon: Icon }) => {
             const active = location.pathname.startsWith(href);
             return (
               <Link key={href} to={href}
                 style={{
                   display: "flex", flexDirection: "column", alignItems: "center",
-                  gap: 2, padding: "4px 8px", textDecoration: "none"
+                  gap: 2, padding: "4px 6px", textDecoration: "none", minWidth: 48
                 }}>
                 <Icon size={20} style={{ color: active ? S.accent : S.dim }} />
                 <span style={{
@@ -198,6 +238,22 @@ export default function TherapistSidebar() {
               </Link>
             );
           })}
+          <button
+            type="button"
+            aria-label={mobileMenuOpen ? "Collapse more therapist portal pages" : "Expand more therapist portal pages"}
+            aria-expanded={mobileMenuOpen}
+            aria-controls="therapist-mobile-extra-nav"
+            onClick={() => setMobileMenuOpen((open) => !open)}
+            style={{
+              display: "flex", flexDirection: "column", alignItems: "center", gap: 2,
+              padding: "4px 6px", minWidth: 48, border: 0, background: "transparent", cursor: "pointer",
+            }}
+          >
+            {mobileMenuOpen ? <ChevronDown size={20} style={{ color: S.full }} /> : <ChevronUp size={20} style={{ color: S.dim }} />}
+            <span style={{ fontFamily: "Inter,sans-serif", fontSize: 10, color: mobileMenuOpen ? S.full : S.dim }}>
+              {mobileMenuOpen ? "Less" : "More"}
+            </span>
+          </button>
         </div>
       </div>
     </>
