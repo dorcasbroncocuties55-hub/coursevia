@@ -24,6 +24,7 @@ type CourseCardData = CourseRecord & {
   lessonCount: number;
   completedLessons: number;
   progress: number;
+  isCompleted: boolean;
 };
 
 type CourseTab = "my-courses" | "all-courses" | "completed";
@@ -39,6 +40,13 @@ export default function LearnerCourses() {
   const [activeTab, setActiveTab] = useState<CourseTab>("my-courses");
   const [search, setSearch] = useState("");
   const [enrolledIds, setEnrolledIds] = useState<Set<string>>(new Set());
+  const [showAllMyCourses, setShowAllMyCourses] = useState(false);
+
+  const changeTab = (tab: CourseTab) => {
+    setActiveTab(tab);
+    setShowAllMyCourses(false);
+    if (tab === "my-courses") setSearch("");
+  };
 
   useEffect(() => {
     let active = true;
@@ -87,8 +95,9 @@ export default function LearnerCourses() {
         const enrollmentByCourse = new Map(enrollmentRows.map((row) => [row.course_id, row]));
         const courseIds = new Set([
           ...(accessResult.data || []).map((row) => row.content_id),
-          ...enrollmentRows.filter((row) => row.status !== "cancelled").map((row) => row.course_id),
-          ...(progressResult.data || []).map((row) => row.course_id),
+          ...enrollmentRows
+            .filter((row) => row.status === "active" || row.status === "completed")
+            .map((row) => row.course_id),
         ]);
         const rows = (coursesResult.data || []) as CourseRecord[];
         const creatorIds = [...new Set(rows.map((course) => course.creator_id))];
@@ -112,9 +121,15 @@ export default function LearnerCourses() {
         const creatorNameById = new Map((creators || []).map((creator) => [creator.user_id, creator.full_name]));
         const categoryNameById = new Map((categories || []).map((category) => [category.id, category.name]));
         const lessonCounts = new Map<string, number>();
+        const courseByLessonId = new Map<string, string>();
+        const lessonIds: string[] = [];
         for (const section of sections || []) {
           const lessons = (section as { course_lessons?: Array<{ id: string }> }).course_lessons || [];
           lessonCounts.set(section.course_id, (lessonCounts.get(section.course_id) || 0) + lessons.length);
+          for (const lesson of lessons) {
+            lessonIds.push(lesson.id);
+            courseByLessonId.set(lesson.id, section.course_id);
+          }
         }
 
         const progressByCourse = new Map<string, Set<string>>();
@@ -125,15 +140,52 @@ export default function LearnerCourses() {
           progressByCourse.set(item.course_id, complete);
         }
 
+        const accessibleCourseIds = [...new Set([...courseIds].filter((id) => rows.some((course) => course.id === id)))];
+        const accessibleLessonIds = lessonIds.filter((lessonId) => accessibleCourseIds.includes(courseByLessonId.get(lessonId) || ""));
+        const { data: quizRows, error: quizError } = accessibleLessonIds.length
+          ? await supabase
+              .from("lesson_quizzes" as any)
+              .select("id, lesson_id, is_required, passing_score")
+              .in("lesson_id", accessibleLessonIds)
+          : { data: [], error: null };
+        if (quizError) throw quizError;
+        const requiredQuizzes = (quizRows || []).filter((quiz: any) => quiz.is_required);
+        const { data: quizAttempts, error: attemptsError } = requiredQuizzes.length
+          ? await supabase
+              .from("lesson_quiz_attempts" as any)
+              .select("quiz_id, score")
+              .eq("user_id", user.id)
+              .in("quiz_id", requiredQuizzes.map((quiz: any) => quiz.id))
+          : { data: [], error: null };
+        if (attemptsError) throw attemptsError;
+        const passedQuizIds = new Set(
+          (quizAttempts || [])
+            .filter((attempt: any) => requiredQuizzes.some((quiz: any) =>
+              quiz.id === attempt.quiz_id && Number(attempt.score) >= Number(quiz.passing_score),
+            ))
+            .map((attempt: any) => attempt.quiz_id),
+        );
+        const requiredQuizzesByCourse = new Map<string, any[]>();
+        for (const quiz of requiredQuizzes) {
+          const courseId = courseByLessonId.get(quiz.lesson_id);
+          if (courseId) {
+            requiredQuizzesByCourse.set(courseId, [...(requiredQuizzesByCourse.get(courseId) || []), quiz]);
+          }
+        }
+
         const result = rows.map((course) => {
           const total = lessonCounts.get(course.id) || 0;
           const enrollment = enrollmentByCourse.get(course.id);
           const progressCount = progressByCourse.get(course.id)?.size || 0;
           const completed = Math.min(total, Math.max(progressCount, enrollment?.completed_lessons || 0));
           const calculatedProgress = total ? Math.round((completed / total) * 100) : 0;
-          const progress = enrollment?.status === "completed"
+          const courseQuizzes = requiredQuizzesByCourse.get(course.id) || [];
+          const requiredQuizzesPassed = courseQuizzes.every((quiz) => passedQuizIds.has(quiz.id));
+          const lessonsCompleted = total > 0 && (completed >= total || enrollment?.status === "completed");
+          const isCompleted = lessonsCompleted && requiredQuizzesPassed;
+          const progress = isCompleted
             ? 100
-            : Math.max(calculatedProgress, enrollment?.progress_percentage || 0);
+            : Math.min(99, Math.max(calculatedProgress, enrollment?.progress_percentage || 0));
           return {
             ...course,
             instructorName: creatorNameById.get(course.creator_id) || null,
@@ -141,6 +193,7 @@ export default function LearnerCourses() {
             lessonCount: total,
             completedLessons: progress === 100 ? total : completed,
             progress: Math.min(100, progress),
+            isCompleted,
           };
         });
 
@@ -161,11 +214,12 @@ export default function LearnerCourses() {
   }, [user?.id]);
 
   const myCourses = courses.filter((course) => enrolledIds.has(course.id));
-  const completedCourses = myCourses.filter((course) => course.lessonCount > 0 && course.progress === 100);
-  const inProgressCourses = myCourses.filter((course) => course.progress < 100);
+  const completedCourses = myCourses.filter((course) => course.isCompleted);
+  const inProgressCourses = myCourses.filter((course) => !course.isCompleted);
+  const exploreCourses = courses.filter((course) => !enrolledIds.has(course.id));
   const visibleCourses = useMemo(() => {
     const source = activeTab === "my-courses"
-      ? myCourses
+      ? inProgressCourses
       : activeTab === "completed"
         ? completedCourses
         : courses;
@@ -178,7 +232,18 @@ export default function LearnerCourses() {
       course.instructorName || "",
       course.categoryName || "",
     ].some((value) => value.toLocaleLowerCase().includes(normalized)));
-  }, [activeTab, completedCourses, courses, myCourses, search]);
+  }, [activeTab, completedCourses, courses, inProgressCourses, search]);
+  const visibleExploreCourses = useMemo(() => {
+    const normalized = search.trim().toLocaleLowerCase();
+    if (!normalized) return exploreCourses;
+    return exploreCourses.filter((course) => [
+      course.title,
+      course.description || "",
+      course.short_description || "",
+      course.instructorName || "",
+      course.categoryName || "",
+    ].some((value) => value.toLocaleLowerCase().includes(normalized)));
+  }, [exploreCourses, search]);
 
   const nextCourse = inProgressCourses[0];
 
@@ -191,7 +256,7 @@ export default function LearnerCourses() {
               <h1>Video Courses</h1>
               <p>Build skills at your own pace with expert-led learning.</p>
             </div>
-            <button type="button" className="learner-courses-primary-button" onClick={() => setActiveTab("all-courses")}>
+            <button type="button" className="learner-courses-primary-button" onClick={() => changeTab("all-courses")}>
               Browse all courses
             </button>
           </header>
@@ -211,20 +276,22 @@ export default function LearnerCourses() {
 
           <div className="learner-courses-controls">
             <nav className="learner-courses-tabs" aria-label="Course filters">
-              <button className={activeTab === "my-courses" ? "is-active" : ""} onClick={() => setActiveTab("my-courses")}>
+              <button className={activeTab === "my-courses" ? "is-active" : ""} onClick={() => changeTab("my-courses")}>
                 My courses <span>{myCourses.length}</span>
               </button>
-              <button className={activeTab === "all-courses" ? "is-active" : ""} onClick={() => setActiveTab("all-courses")}>
+              <button className={activeTab === "all-courses" ? "is-active" : ""} onClick={() => changeTab("all-courses")}>
                 All courses
               </button>
-              <button className={activeTab === "completed" ? "is-active" : ""} onClick={() => setActiveTab("completed")}>
+              <button className={activeTab === "completed" ? "is-active" : ""} onClick={() => changeTab("completed")}>
                 Completed <span>{completedCourses.length}</span>
               </button>
             </nav>
-            <label className="learner-courses-search">
-              <Search size={17} />
-              <input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Search courses" />
-            </label>
+            {activeTab !== "my-courses" && (
+              <label className="learner-courses-search">
+                <Search size={17} />
+                <input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Search courses" />
+              </label>
+            )}
           </div>
 
           {errorMessage ? (
@@ -237,17 +304,46 @@ export default function LearnerCourses() {
             <div className="learner-courses-state"><Loader2 className="learner-courses-spinner" size={28} /> Loading courses…</div>
           ) : (
             <>
-              {activeTab === "my-courses" && myCourses.length > 0 && (
+              {activeTab === "my-courses" && inProgressCourses.length > 0 && (
                 <section className="learner-courses-section">
                   <div className="learner-courses-section-heading">
                     <h2>Continue learning</h2>
-                    <button type="button" onClick={() => setActiveTab("all-courses")}>View all {myCourses.length} courses <ArrowRight size={15} /></button>
+                    {visibleCourses.length > 3 && (
+                      <button type="button" onClick={() => setShowAllMyCourses((showing) => !showing)}>
+                        {showAllMyCourses ? "Show fewer" : `View all ${visibleCourses.length} courses`}
+                        <ArrowRight size={15} />
+                      </button>
+                    )}
                   </div>
                   {visibleCourses.length > 0 ? (
                     <div className="learner-courses-grid">
-                      {visibleCourses.map((course) => <CourseCard key={course.id} course={course} enrolled />)}
+                      {(showAllMyCourses ? visibleCourses : visibleCourses.slice(0, 3)).map((course) => (
+                        <CourseCard key={course.id} course={course} enrolled />
+                      ))}
                     </div>
                   ) : <p className="learner-courses-no-results">No courses match your search.</p>}
+                </section>
+              )}
+
+              {activeTab === "my-courses" && inProgressCourses.length === 0 && myCourses.length === 0 && (
+                <section className="learner-courses-state">
+                  <BookOpen size={32} />
+                  <strong>No courses in your library yet</strong>
+                  <span>Courses you enroll in or purchase will appear here.</span>
+                  <button type="button" className="learner-courses-primary-button" onClick={() => changeTab("all-courses")}>
+                    Browse course library
+                  </button>
+                </section>
+              )}
+
+              {activeTab === "my-courses" && inProgressCourses.length === 0 && myCourses.length > 0 && (
+                <section className="learner-courses-state">
+                  <BookOpen size={32} />
+                  <strong>You’re all caught up</strong>
+                  <span>You’ve completed all your courses. Find something new to learn below.</span>
+                  <button type="button" className="learner-courses-primary-button" onClick={() => changeTab("completed")}>
+                    View completed courses
+                  </button>
                 </section>
               )}
 
@@ -255,19 +351,17 @@ export default function LearnerCourses() {
                 <section className="learner-courses-section">
                   <div className="learner-courses-section-heading">
                     <h2>Explore more</h2>
-                    <button type="button" onClick={() => setActiveTab("all-courses")}>View course library <ArrowRight size={15} /></button>
+                    <button type="button" onClick={() => changeTab("all-courses")}>View course library <ArrowRight size={15} /></button>
                   </div>
-                  {courses.filter((course) => !enrolledIds.has(course.id)).length > 0 ? (
+                  {visibleExploreCourses.length > 0 ? (
                     <div className="learner-courses-grid learner-courses-grid-compact">
-                      {courses.filter((course) => !enrolledIds.has(course.id)).map((course) => <CourseCard key={course.id} course={course} enrolled={false} />)}
+                      {visibleExploreCourses.slice(0, 3).map((course) => <CourseCard key={course.id} course={course} enrolled={false} />)}
                     </div>
-                  ) : myCourses.length === 0 ? (
-                    <div className="learner-courses-state">
-                      <BookOpen size={32} />
-                      <strong>No courses in your library yet</strong>
-                      <span>Published courses will appear here when available.</span>
-                    </div>
-                  ) : null}
+                  ) : (
+                    <p className="learner-courses-no-results">
+                      {search ? "No other courses match your search." : "You already have access to every published course."}
+                    </p>
+                  )}
                 </section>
               )}
 
@@ -304,13 +398,19 @@ function CourseCard({ course, enrolled }: { course: CourseCardData; enrolled: bo
   return (
     <article className={`learner-course-card${enrolled ? "" : " is-compact"}`}>
       <Link to={destination} className="learner-course-card-main">
-        {course.thumbnail_url ? (
-          <img className="learner-course-cover" src={course.thumbnail_url} alt="" loading="lazy" />
-        ) : (
-          <div className="learner-course-cover learner-course-cover-empty"><BookOpen size={30} /></div>
-        )}
+        <div className={`learner-course-cover${course.thumbnail_url ? "" : " is-placeholder"}`}>
+          {course.thumbnail_url ? (
+            <img src={course.thumbnail_url} alt="" loading="lazy" />
+          ) : (
+            <div className="learner-course-cover-empty"><BookOpen size={30} /></div>
+          )}
+          <div className="learner-course-cover-copy">
+            {course.categoryName && <span>{course.categoryName}</span>}
+            <strong>{course.title}</strong>
+          </div>
+        </div>
         <div className="learner-course-card-content">
-          {course.categoryName && <span className="learner-course-category">{course.categoryName}</span>}
+          {!enrolled && course.categoryName && <span className="learner-course-category">{course.categoryName}</span>}
           <h3>{course.title}</h3>
           {enrolled ? (
             <>
@@ -324,13 +424,16 @@ function CourseCard({ course, enrolled }: { course: CourseCardData; enrolled: bo
               </div>
             </>
           ) : (
-            <p className="learner-course-summary">{summary}</p>
+            <>
+              {course.instructorName && <p className="learner-course-instructor">with {course.instructorName}</p>}
+              {summary && <p className="learner-course-summary">{summary}</p>}
+            </>
           )}
         </div>
       </Link>
       {enrolled ? (
         <Link className="learner-course-action" to={destination}>
-          <Play size={15} /> {course.progress === 0 ? "Start course" : course.progress >= 100 ? "Review course" : "Continue course"}
+          <Play size={15} /> {course.isCompleted ? "Review course" : course.progress === 0 ? "Start course" : "Continue course"}
         </Link>
       ) : (
         <Link className="learner-course-explore" to={destination}>Explore course <ArrowRight size={15} /></Link>

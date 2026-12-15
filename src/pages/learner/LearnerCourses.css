@@ -225,18 +225,91 @@
 }
 
 .learner-course-cover {
+  position: relative;
+  display: flex;
+  overflow: hidden;
   width: 100%;
   height: 140px;
   margin-bottom: 15px;
   border-radius: 10px;
-  background: #e5f7f4;
+  background: #ccfbf1;
+}
+
+.learner-course-cover > img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
   object-fit: cover;
 }
 
+.learner-course-cover::after {
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(90deg, rgb(9 26 44 / 0.62), rgb(9 26 44 / 0.12));
+  content: "";
+}
+
+.learner-course-cover.is-placeholder::after {
+  background: transparent;
+}
+
+.learner-course-cover.is-placeholder .learner-course-cover-copy {
+  color: #152033;
+}
+
+.learner-course-card:nth-child(3n + 2) .learner-course-cover {
+  background: #dbeafe;
+}
+
+.learner-course-card:nth-child(3n) .learner-course-cover {
+  background: #ede9fe;
+}
+
 .learner-course-cover-empty {
+  position: absolute;
+  inset: 0;
   display: grid;
   place-items: center;
-  color: #11998b;
+  color: rgb(15 23 42 / 0.18);
+}
+
+.learner-course-cover-copy {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  max-width: 90%;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: center;
+  gap: 10px;
+  padding: 18px 20px;
+  color: #fff;
+}
+
+.learner-course-cover-copy > span {
+  max-width: 100%;
+  overflow: hidden;
+  padding: 5px 10px;
+  border-radius: 6px;
+  background: rgb(255 255 255 / 0.94);
+  color: #078679;
+  font-size: 10px;
+  font-weight: 700;
+  text-overflow: ellipsis;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+
+.learner-course-cover-copy strong {
+  display: -webkit-box;
+  overflow: hidden;
+  font-size: 19px;
+  font-weight: 700;
+  letter-spacing: -0.025em;
+  line-height: 1.25;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
 }
 
 .learner-course-card-content {
@@ -344,6 +417,10 @@
 
 .learner-course-card.is-compact .learner-course-category {
   margin-bottom: 8px;
+}
+
+.learner-courses-grid-compact .learner-course-card {
+  min-height: 146px;
 }
 
 .learner-courses-state {

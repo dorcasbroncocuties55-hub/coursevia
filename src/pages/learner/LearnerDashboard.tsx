@@ -163,7 +163,7 @@ async function loadLearnerDashboard(
     });
 
   const [
-    activeEnrollments,
+    accessibleEnrollments,
     courseAccess,
     currentCourseProgress,
     learningTime,
@@ -176,16 +176,17 @@ async function loadLearnerDashboard(
     loadRows("active course enrollments", getDashboardRows<{ id: string; course_id: string }>("course_enrollments", accessToken, {
       select: "id,course_id",
       student_id: `eq.${userId}`,
-      status: "eq.active",
+      status: "in.(active,completed)",
     })),
     loadRows("course access", getDashboardRows<{ content_id: string }>("content_access", accessToken, {
       select: "content_id",
       user_id: `eq.${userId}`,
       content_type: "eq.course",
     })),
-    loadRows("course progress", getDashboardRows<{ course_id: string }>("course_progress", accessToken, {
-      select: "course_id",
+    loadRows("course progress", getDashboardRows<{ course_id: string; lesson_id: string | null }>("course_progress", accessToken, {
+      select: "course_id,lesson_id",
       user_id: `eq.${userId}`,
+      completed: "eq.true",
     })),
     loadRows("learning time", getDashboardRows<{ time_spent_minutes: number | null }>("lesson_progress", accessToken, {
       select: "time_spent_minutes",
@@ -214,6 +215,7 @@ async function loadLearnerDashboard(
     loadRows("recent course enrollments", getDashboardRows<CourseEnrollment>("course_enrollments", accessToken, {
       select: "id,course_id,status,enrolled_at,courses(title)",
       student_id: `eq.${userId}`,
+      status: "in.(active,completed)",
       order: "enrolled_at.desc",
       limit: "5",
     })),
@@ -224,6 +226,89 @@ async function loadLearnerDashboard(
       limit: "5",
     })),
   ]);
+
+  const accessibleCourseIds = [...new Set([
+    ...accessibleEnrollments.map((enrollment) => enrollment.course_id),
+    ...courseAccess.map((access) => access.content_id),
+  ])];
+  const courseRows = accessibleCourseIds.length
+    ? await loadRows("accessible course details", getDashboardRows<{ id: string; status: string | null }>("courses", accessToken, {
+        select: "id,status",
+        id: `in.(${accessibleCourseIds.join(",")})`,
+        status: "eq.published",
+      }))
+    : [];
+  const publishedCourseIds = courseRows.map((course) => course.id);
+  const sectionRows = publishedCourseIds.length
+    ? await loadRows("accessible course lessons", getDashboardRows<{
+        course_id: string;
+        course_lessons: Array<{ id: string }> | null;
+      }>("course_sections", accessToken, {
+        select: "course_id,course_lessons(id)",
+        course_id: `in.(${publishedCourseIds.join(",")})`,
+      }))
+    : [];
+  const lessonToCourse = new Map<string, string>();
+  const lessonCountByCourse = new Map<string, number>();
+  for (const section of sectionRows) {
+    for (const lesson of section.course_lessons || []) {
+      lessonToCourse.set(lesson.id, section.course_id);
+      lessonCountByCourse.set(section.course_id, (lessonCountByCourse.get(section.course_id) || 0) + 1);
+    }
+  }
+  const progressByCourse = new Map<string, Set<string>>();
+  for (const progress of currentCourseProgress) {
+    if (!progress.lesson_id || !lessonToCourse.has(progress.lesson_id)) continue;
+    const completed = progressByCourse.get(progress.course_id) || new Set<string>();
+    completed.add(progress.lesson_id);
+    progressByCourse.set(progress.course_id, completed);
+  }
+
+  const accessibleLessonIds = [...lessonToCourse.keys()];
+  const requiredQuizzes = accessibleLessonIds.length
+    ? await loadRows<{ id: string; lesson_id: string; passing_score: number }>(
+        "required lesson quizzes",
+        getDashboardRows("lesson_quizzes", accessToken, {
+          select: "id,lesson_id,passing_score",
+          lesson_id: `in.(${accessibleLessonIds.join(",")})`,
+          is_required: "eq.true",
+        }),
+      )
+    : [];
+  const attempts = requiredQuizzes.length
+    ? await loadRows<{ quiz_id: string; score: number }>(
+        "required quiz results",
+        getDashboardRows("lesson_quiz_attempts", accessToken, {
+          select: "quiz_id,score",
+          user_id: `eq.${userId}`,
+          quiz_id: `in.(${requiredQuizzes.map((quiz) => quiz.id).join(",")})`,
+        }),
+      )
+    : [];
+  const passedQuizIds = new Set(
+    attempts
+      .filter((attempt) => requiredQuizzes.some((quiz) =>
+        quiz.id === attempt.quiz_id && Number(attempt.score) >= Number(quiz.passing_score),
+      ))
+      .map((attempt) => attempt.quiz_id),
+  );
+  const requiredQuizzesByCourse = new Map<string, typeof requiredQuizzes>();
+  for (const quiz of requiredQuizzes) {
+    const courseId = lessonToCourse.get(quiz.lesson_id);
+    if (courseId) {
+      requiredQuizzesByCourse.set(courseId, [...(requiredQuizzesByCourse.get(courseId) || []), quiz]);
+    }
+  }
+  const completedCourseIds = new Set(publishedCourseIds.filter((courseId) => {
+    const totalLessons = lessonCountByCourse.get(courseId) || 0;
+    const completedLessons = progressByCourse.get(courseId)?.size || 0;
+    const allRequiredQuizzesPassed = (requiredQuizzesByCourse.get(courseId) || [])
+      .every((quiz) => passedQuizIds.has(quiz.id));
+    const markedCompleted = accessibleEnrollments.some((enrollment) =>
+      enrollment.course_id === courseId && enrollment.status === "completed",
+    );
+    return totalLessons > 0 && (markedCompleted || completedLessons >= totalLessons) && allRequiredQuizzesPassed;
+  }));
 
   const coachIds = [
     ...upcomingBookings.map((booking) => booking.coach_id),
@@ -285,11 +370,7 @@ async function loadLearnerDashboard(
   );
 
   return {
-    coursesInProgress: new Set([
-      ...activeEnrollments.map((enrollment) => enrollment.course_id),
-      ...courseAccess.map((access) => access.content_id),
-      ...currentCourseProgress.map((progress) => progress.course_id),
-    ]).size,
+    coursesInProgress: publishedCourseIds.filter((courseId) => !completedCourseIds.has(courseId)).length,
     hoursLearned: totalMinutesLearned / 60,
     certificatesEarned: certificates.length,
     upcomingSessions,

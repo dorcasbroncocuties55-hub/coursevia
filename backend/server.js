@@ -1104,7 +1104,7 @@ app.get("/api/checkout/verify", async (req, res) => {
         booking: "/dashboard/bookings",
         video: "/dashboard/videos",
         subscription: "/dashboard/subscription",
-      })[normalizedType] || "/dashboard"),
+      })[normalizedType] || "/dashboard",
       bookingId: metadata.contentId || null,
       payment: {
         amount: verification.amount,
