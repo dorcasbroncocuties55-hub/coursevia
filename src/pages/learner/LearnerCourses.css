@@ -419,10 +419,6 @@
   margin-bottom: 8px;
 }
 
-.learner-courses-grid-compact .learner-course-card {
-  min-height: 146px;
-}
-
 .learner-courses-state {
   display: flex;
   min-height: 220px;

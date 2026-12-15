@@ -216,13 +216,12 @@ export default function LearnerCourses() {
   const myCourses = courses.filter((course) => enrolledIds.has(course.id));
   const completedCourses = myCourses.filter((course) => course.isCompleted);
   const inProgressCourses = myCourses.filter((course) => !course.isCompleted);
-  const exploreCourses = courses.filter((course) => !enrolledIds.has(course.id));
   const visibleCourses = useMemo(() => {
     const source = activeTab === "my-courses"
       ? inProgressCourses
       : activeTab === "completed"
         ? completedCourses
-        : courses;
+        : myCourses;
     const normalized = search.trim().toLocaleLowerCase();
     if (!normalized) return source;
     return source.filter((course) => [
@@ -232,18 +231,7 @@ export default function LearnerCourses() {
       course.instructorName || "",
       course.categoryName || "",
     ].some((value) => value.toLocaleLowerCase().includes(normalized)));
-  }, [activeTab, completedCourses, courses, inProgressCourses, search]);
-  const visibleExploreCourses = useMemo(() => {
-    const normalized = search.trim().toLocaleLowerCase();
-    if (!normalized) return exploreCourses;
-    return exploreCourses.filter((course) => [
-      course.title,
-      course.description || "",
-      course.short_description || "",
-      course.instructorName || "",
-      course.categoryName || "",
-    ].some((value) => value.toLocaleLowerCase().includes(normalized)));
-  }, [exploreCourses, search]);
+    }, [activeTab, completedCourses, courses, inProgressCourses, search]);
 
   const nextCourse = inProgressCourses[0];
 
@@ -256,9 +244,9 @@ export default function LearnerCourses() {
               <h1>Video Courses</h1>
               <p>Build skills at your own pace with expert-led learning.</p>
             </div>
-            <button type="button" className="learner-courses-primary-button" onClick={() => changeTab("all-courses")}>
+            <Link to="/courses" className="learner-courses-primary-button">
               Browse all courses
-            </button>
+            </Link>
           </header>
 
           {!loading && nextCourse && activeTab === "my-courses" && (
@@ -280,7 +268,7 @@ export default function LearnerCourses() {
                 My courses <span>{myCourses.length}</span>
               </button>
               <button className={activeTab === "all-courses" ? "is-active" : ""} onClick={() => changeTab("all-courses")}>
-                All courses
+                Purchased <span>{myCourses.length}</span>
               </button>
               <button className={activeTab === "completed" ? "is-active" : ""} onClick={() => changeTab("completed")}>
                 Completed <span>{completedCourses.length}</span>
@@ -330,9 +318,9 @@ export default function LearnerCourses() {
                   <BookOpen size={32} />
                   <strong>No courses in your library yet</strong>
                   <span>Courses you enroll in or purchase will appear here.</span>
-                  <button type="button" className="learner-courses-primary-button" onClick={() => changeTab("all-courses")}>
+                  <Link to="/courses" className="learner-courses-primary-button">
                     Browse course library
-                  </button>
+                  </Link>
                 </section>
               )}
 
@@ -347,38 +335,20 @@ export default function LearnerCourses() {
                 </section>
               )}
 
-              {activeTab === "my-courses" && (
-                <section className="learner-courses-section">
-                  <div className="learner-courses-section-heading">
-                    <h2>Explore more</h2>
-                    <button type="button" onClick={() => changeTab("all-courses")}>View course library <ArrowRight size={15} /></button>
-                  </div>
-                  {visibleExploreCourses.length > 0 ? (
-                    <div className="learner-courses-grid learner-courses-grid-compact">
-                      {visibleExploreCourses.slice(0, 3).map((course) => <CourseCard key={course.id} course={course} enrolled={false} />)}
-                    </div>
-                  ) : (
-                    <p className="learner-courses-no-results">
-                      {search ? "No other courses match your search." : "You already have access to every published course."}
-                    </p>
-                  )}
-                </section>
-              )}
-
               {activeTab !== "my-courses" && (
                 <section className="learner-courses-section">
                   <div className="learner-courses-section-heading">
-                    <h2>{activeTab === "completed" ? "Completed courses" : "Course library"}</h2>
+                    <h2>{activeTab === "completed" ? "Completed courses" : "Purchased courses"}</h2>
                   </div>
                   {visibleCourses.length > 0 ? (
                     <div className="learner-courses-grid">
-                      {visibleCourses.map((course) => <CourseCard key={course.id} course={course} enrolled={enrolledIds.has(course.id)} />)}
+                      {visibleCourses.map((course) => <CourseCard key={course.id} course={course} enrolled />)}
                     </div>
                   ) : (
                     <div className="learner-courses-state">
                       <BookOpen size={32} />
-                      <strong>{search ? "No courses found" : activeTab === "completed" ? "No completed courses yet" : "No published courses available"}</strong>
-                      <span>{search ? "Try another search." : activeTab === "completed" ? "Complete every lesson in a course to see it here." : "Published courses will appear here when available."}</span>
+                      <strong>{search ? "No courses found" : activeTab === "completed" ? "No completed courses yet" : "No purchased courses yet"}</strong>
+                      <span>{search ? "Try another search." : activeTab === "completed" ? "Complete every lesson in a course to see it here." : "Courses you purchase will appear here."}</span>
                     </div>
                   )}
                 </section>
