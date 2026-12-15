@@ -67,7 +67,14 @@ export default function ProviderProfilePage() {
         loadProviderServices(providerRole, pid, uid),
         loadProviderAvailability(providerRole, pid, uid),
       ]);
-      setServices((svcs || []).filter((r: any) => r?.is_active !== false));
+      setServices((svcs || [])
+        .filter((r: any) => r?.is_active !== false)
+        .map((service: any) => ({
+          ...service,
+          title: service.title || service.service_name,
+          duration_minutes: service.duration_minutes ?? service.duration,
+          service_delivery_mode: service.service_delivery_mode || service.delivery_mode,
+        })));
       setAvailability(avail || []);
       setLoading(false);
     };
@@ -83,7 +90,7 @@ export default function ProviderProfilePage() {
   };
   const handleBook = (svc?: any) => {
     if (!currentUser?.id) return requireLogin();
-    setSelectedService(svc || null);
+    setSelectedService(svc || services[0] || null);
     setShowBooking(true);
   };
 
@@ -294,7 +301,7 @@ export default function ProviderProfilePage() {
                       </div>
                       <div className="flex shrink-0 items-center gap-3">
                         <span className="text-lg font-bold text-slate-900">
-                          ${Number(svc.price || merged.booking_price || 0).toFixed(2)}
+                          ${Number(svc.price ?? 0).toFixed(2)}
                         </span>
                         <button
                           onClick={() => handleBook(svc)}
@@ -460,6 +467,7 @@ export default function ProviderProfilePage() {
                   provider_type: providerRole,
                   coach_profile_id: providerRole === "coach" ? providerRecord?.id || null : null,
                   user_id: merged.user_id || profile.user_id || id || "",
+                  default_price: sessionRate,
                   service_delivery_mode: merged.service_delivery_mode,
                   calendar_mode: merged.calendar_mode,
                   phone: merged.phone || null,

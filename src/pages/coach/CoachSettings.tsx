@@ -5,6 +5,7 @@ import { updateProfile, getInitials } from "@/lib/portalEngine";
 import { supabase } from "@/integrations/supabase/client";
 import { Loader2, Camera } from "lucide-react";
 import { toast } from "sonner";
+import { PROVIDER_SERVICE_MODE_OPTIONS, type ProviderServiceMode } from "@/lib/providerModes";
 
 const A = "#2D9E6B", D = "#0F3D2E", B = "#EAE6E2", TM = "#1A1A1A", TS = "#6B7280";
 
@@ -41,7 +42,11 @@ export default function CoachSettings() {
     experience: "",
     certification: "",
     specialization: "",
-    services_offered: ""
+    services_offered: "",
+    service_delivery_mode: "online" as ProviderServiceMode,
+    office_address: "",
+    meeting_preference: "",
+    phone_visible_after_booking: true
   });
   const [notifs, setNotifs] = useState({ chatAlerts: true, dailySummary: true, bookingConfirmations: true });
 
@@ -57,7 +62,11 @@ export default function CoachSettings() {
       experience: (profile as any).experience || "",
       certification: (profile as any).certification || "",
       specialization: (profile as any).specialization || "",
-      services_offered: (profile as any).services_offered || ""
+      services_offered: (profile as any).services_offered || "",
+      service_delivery_mode: ((profile as any).service_delivery_mode || "online") as ProviderServiceMode,
+      office_address: (profile as any).office_address || "",
+      meeting_preference: (profile as any).meeting_preference || "",
+      phone_visible_after_booking: (profile as any).phone_visible_after_booking ?? true
     });
   }, [profile]);
 
@@ -108,6 +117,10 @@ export default function CoachSettings() {
 
   const handleSave = async () => {
     if (!user?.id) return;
+    if (form.service_delivery_mode !== "online" && !form.office_address.trim()) {
+      toast.error("Add your office address to offer in-person sessions.");
+      return;
+    }
     setSaving(true);
     try {
       await updateProfile(user.id, {
@@ -121,7 +134,11 @@ export default function CoachSettings() {
         experience: form.experience,
         certification: form.certification,
         specialization: form.specialization,
-        services_offered: form.services_offered
+        services_offered: form.services_offered,
+        service_delivery_mode: form.service_delivery_mode,
+        office_address: form.service_delivery_mode === "online" ? null : form.office_address.trim(),
+        meeting_preference: form.meeting_preference.trim() || null,
+        phone_visible_after_booking: form.phone_visible_after_booking
       } as any);
       await refreshProfile();
       toast.success("Settings saved");
@@ -213,6 +230,30 @@ export default function CoachSettings() {
               <div style={{ flex: "1 1 200px" }}><Field label="Coaching Type" value={form.specialization} onChange={set("specialization")} placeholder="Life Coaching" /></div>
               <div style={{ flex: "1 1 200px" }}><Field label="Certification" value={form.certification} onChange={set("certification")} placeholder="ICF Certified Coach" /></div>
             </div>
+            <section style={{ border: `1px solid ${B}`, borderRadius: 12, padding: 18, background: "#FCFBFA", display: "flex", flexDirection: "column", gap: 14 }}>
+              <div>
+                <h3 style={{ fontFamily: "Inter,sans-serif", fontWeight: 700, fontSize: 15, color: D, margin: "0 0 4px" }}>Session delivery</h3>
+                <p style={{ fontFamily: "Inter,sans-serif", fontSize: 12, color: TS, margin: 0 }}>Choose how clients can book sessions with you.</p>
+              </div>
+              <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(150px, 1fr))", gap: 8 }}>
+                {PROVIDER_SERVICE_MODE_OPTIONS.map(option => (
+                  <button key={option.value} type="button" onClick={() => setForm(f => ({ ...f, service_delivery_mode: option.value }))}
+                    aria-pressed={form.service_delivery_mode === option.value}
+                    style={{ padding: 12, borderRadius: 8, border: `1px solid ${form.service_delivery_mode === option.value ? A : B}`, background: form.service_delivery_mode === option.value ? "#F0FDF6" : "#fff", color: form.service_delivery_mode === option.value ? D : TM, textAlign: "left", cursor: "pointer", fontFamily: "Inter,sans-serif" }}>
+                    <span style={{ display: "block", fontSize: 12, fontWeight: 700 }}>{option.label}</span>
+                    <span style={{ display: "block", marginTop: 4, fontSize: 11, lineHeight: 1.4, color: TS }}>{option.description}</span>
+                  </button>
+                ))}
+              </div>
+              {form.service_delivery_mode !== "online" && (
+                <Field label="Office / session address" value={form.office_address} onChange={set("office_address")} placeholder="Enter your office, clinic, or meeting location" />
+              )}
+              <Field label="Session details for clients" value={form.meeting_preference} onChange={set("meeting_preference")} placeholder="For example, video platform or arrival instructions" />
+              <label style={{ display: "flex", alignItems: "center", gap: 9, fontFamily: "Inter,sans-serif", fontSize: 12, color: TM, cursor: "pointer" }}>
+                <input type="checkbox" checked={form.phone_visible_after_booking} onChange={e => setForm(f => ({ ...f, phone_visible_after_booking: e.target.checked }))} />
+                Share my phone number after a booking is confirmed
+              </label>
+            </section>
             <div>
               <p style={{ fontFamily: "Inter,sans-serif", fontWeight: 600, fontSize: 11, color: TS, textTransform: "uppercase", margin: "0 0 6px" }}>Services Offered</p>
               <textarea value={form.services_offered ?? ""} onChange={e => set("services_offered")(e.target.value)} rows={3} placeholder="One-on-one coaching, group sessions, workshops…"

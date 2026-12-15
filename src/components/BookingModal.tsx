@@ -1,9 +1,8 @@
 import { useMemo, useState } from "react";
 import { createBooking } from "@/services/bookingService";
 import { checkConflict } from "@/services/conflictService";
-import { supabase } from "@/integrations/supabase/client";
 import { toast } from "sonner";
-import { initializeCheckout } from "@/lib/paymentGateway";
+import { cancelPendingBookingCheckout, initializeBookingCheckout } from "@/lib/paymentGateway";
 import { getServiceModeLabel } from "@/lib/providerModes";
 import { CalendarDays, Clock, Globe, MapPin, MessageCircle, ShieldCheck } from "lucide-react";
 
@@ -17,6 +16,7 @@ type Props = {
     calendar_mode?: "open_schedule" | "provider_calendar" | string;
     phone?: string | null;
     phone_visible_after_booking?: boolean | null;
+    default_price?: number;
   };
   learner: { id: string };
   selectedService?: any;
@@ -38,7 +38,7 @@ export default function BookingModal({ provider, learner, selectedService }: Pro
   const offeredMode = selectedService?.service_delivery_mode || provider.service_delivery_mode || "online";
   const calendarMode = provider.calendar_mode || "provider_calendar";
   const canChooseMode = offeredMode === "both";
-  const price = Number(selectedService?.price || 0);
+  const price = Number(selectedService?.price ?? provider.default_price ?? 0);
 
   const handleMessageProvider = () => {
     window.location.href = `/dashboard/messages?user=${provider.user_id || provider.id}`;
@@ -46,6 +46,9 @@ export default function BookingModal({ provider, learner, selectedService }: Pro
 
   const handleBooking = async () => {
     setLoading(true);
+    let bookingId: string | null = null;
+    let paymentReference: string | undefined;
+    let checkoutStarted = false;
     try {
       if (!date) {
         toast.error("Please choose a date and time.");
@@ -75,24 +78,14 @@ export default function BookingModal({ provider, learner, selectedService }: Pro
         calendar_mode: calendarMode,
         release_provider_phone: sessionMode === "in_person" && Boolean(provider.phone_visible_after_booking),
       } as any);
+      bookingId = booking.id;
 
-      // Both online and in-person require payment if price > 0
       if (price > 0) {
-        const { data: { user: authUser } } = await supabase.auth.getUser();
-        if (!authUser?.email) throw new Error("A valid email is required before payment.");
-
-        const checkout = await initializeCheckout({
-          email: authUser.email,
-          user_id: learner.id,
-          type: "booking",
-          amount: price,
-          content_id: booking.id,
-          content_title: selectedService?.title || "Session booking",
-        });
-
-        // Redirect to Stripe checkout directly
+        const checkout = await initializeBookingCheckout(booking.id);
+        paymentReference = checkout.reference;
         const dest = checkout.authorization_url || checkout.redirect_url;
         if (!dest) throw new Error("No payment URL returned.");
+        checkoutStarted = true;
         window.location.href = dest;
         return;
       }
@@ -106,6 +99,13 @@ export default function BookingModal({ provider, learner, selectedService }: Pro
 
       window.location.href = "/dashboard/bookings";
     } catch (error: any) {
+      if (bookingId && !checkoutStarted) {
+        try {
+          await cancelPendingBookingCheckout(bookingId, paymentReference);
+        } catch (cancelError) {
+          console.error("Could not cancel the unpaid booking:", cancelError);
+        }
+      }
       toast.error(error.message || "Booking failed.");
     } finally {
       setLoading(false);
@@ -172,11 +172,11 @@ export default function BookingModal({ provider, learner, selectedService }: Pro
       {/* Mode info banner */}
       {sessionMode === "in_person" ? (
         <div className="rounded-xl border border-amber-200 bg-amber-50 p-3 text-sm text-amber-800">
-          In-person: select your appointment time, pay on-site. Provider contact details are released after booking if enabled.
+          In-person: select your appointment time. {price > 0 ? "Payment is completed securely before booking confirmation." : "No payment is required for this booking."} Provider contact details are released after booking if enabled.
         </div>
       ) : (
         <div className="rounded-xl border border-sky-200 bg-sky-50 p-3 text-sm text-sky-800">
-          Online: choose your time, complete payment, and receive your session link by email.
+          Online: choose your time, {price > 0 ? "complete secure payment, and receive" : "then receive"} your session link by email.
         </div>
       )}
 
@@ -193,10 +193,10 @@ export default function BookingModal({ provider, learner, selectedService }: Pro
       </div>
 
       {/* Security note */}
-      {price > 0 && sessionMode === "online" && (
+      {price > 0 && (
         <div className="flex items-center gap-2 text-xs text-slate-400">
           <ShieldCheck size={13} className="text-emerald-500" />
-          Payment processed securely via Checkout.com. Booking confirmed after verification.
+          Payment processed securely via Stripe. Booking confirmed after verification.
         </div>
       )}
 
@@ -207,7 +207,7 @@ export default function BookingModal({ provider, learner, selectedService }: Pro
           disabled={loading}
           className="flex-1 rounded-xl bg-[#0b7e84] py-3 text-sm font-bold text-white hover:bg-[#096a70] disabled:opacity-60 transition"
         >
-          {loading ? "Processing…" : price > 0 && sessionMode === "online" ? `Confirm & Pay $${price.toFixed(2)}` : "Confirm Booking"}
+          {loading ? "Processing…" : price > 0 ? `Confirm & Pay $${price.toFixed(2)}` : "Confirm Booking"}
         </button>
         <button
           onClick={handleMessageProvider}

@@ -1,4 +1,5 @@
 import { buildBackendUrl } from "@/lib/backendApi";
+import { supabase } from "@/integrations/supabase/client";
 
 export type CheckoutType = "booking" | "course" | "video" | "subscription";
 
@@ -21,6 +22,8 @@ export type CheckoutInitializeResponse = {
   status?: string;
   message?: string;
   amount?: number;
+  redirect_url?: string;
+  authorization_url?: string;
 };
 
 export type CheckoutVerifyResponse = {
@@ -39,14 +42,38 @@ const readJson = async <T>(response: Response): Promise<T> => {
   return json as T;
 };
 
-/**
- * initializeCheckout — posts to the internal /api/pay endpoint.
- * No Stripe redirect; payment is recorded directly in Supabase.
- */
+const authenticatedPaymentRequest = async <T>(path: string, body: unknown): Promise<T> => {
+  const { data, error } = await supabase.auth.getSession();
+  if (error) throw error;
+  if (!data.session?.access_token) throw new Error("Please sign in again to continue.");
+
+  const response = await fetch(buildBackendUrl(path), {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      Authorization: `Bearer ${data.session.access_token}`,
+    },
+    body: JSON.stringify(body),
+  });
+  return readJson<T>(response);
+};
+
+export const initializeBookingCheckout = (bookingId: string) =>
+  authenticatedPaymentRequest<CheckoutInitializeResponse>(
+    `/api/bookings/${encodeURIComponent(bookingId)}/checkout`,
+    {},
+  );
+
+export const cancelPendingBookingCheckout = (bookingId: string, reference?: string) =>
+  authenticatedPaymentRequest<{ success: boolean }>(
+    `/api/bookings/${encodeURIComponent(bookingId)}/cancel-pending`,
+    { reference },
+  );
+
 export const initializeCheckout = async (
   payload: CheckoutInitializePayload,
 ): Promise<CheckoutInitializeResponse> => {
-  const response = await fetch(buildBackendUrl("/api/pay"), {
+  const response = await fetch(buildBackendUrl("/api/checkout/initialize"), {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(payload),
@@ -54,14 +81,12 @@ export const initializeCheckout = async (
   return readJson<CheckoutInitializeResponse>(response);
 };
 
-/**
- * verifyCheckout — checks payment status by reference.
- */
 export const verifyCheckout = async (
   reference: string,
+  sessionId?: string,
 ): Promise<CheckoutVerifyResponse> => {
   const response = await fetch(
-    `${buildBackendUrl("/api/checkout/verify")}?reference=${encodeURIComponent(reference)}`,
+    `${buildBackendUrl("/api/checkout/verify")}?reference=${encodeURIComponent(reference)}${sessionId ? `&session_id=${encodeURIComponent(sessionId)}` : ""}`,
   );
   return readJson<CheckoutVerifyResponse>(response);
 };

@@ -256,7 +256,17 @@ const markPaymentVerified = async ({ reference, type, userId, contentId, amount,
     .eq("reference_id", reference)
     .maybeSingle();
   if (existingPaymentError) throw existingPaymentError;
-  if (existingPayment?.commission_settled === true) return;
+  if (existingPayment?.commission_settled === true) {
+    if (type === "booking" && contentId) {
+      const { error: bookingUpdateError } = await supabaseAdmin
+        .from("bookings")
+        .update({ status: "confirmed", updated_at: new Date().toISOString() })
+        .eq("id", contentId)
+        .eq("status", "pending");
+      if (bookingUpdateError) throw bookingUpdateError;
+    }
+    return;
+  }
   let claimedPayment = false;
   if (existingPayment?.id) {
     const { data: claim, error: claimError } = await supabaseAdmin
@@ -351,7 +361,12 @@ const markPaymentVerified = async ({ reference, type, userId, contentId, amount,
   }
 
   if (type === "booking" && contentId) {
-    await supabaseAdmin.from("bookings").update({ status: "confirmed", updated_at: new Date().toISOString() }).eq("id", contentId);
+    const { error: bookingUpdateError } = await supabaseAdmin
+      .from("bookings")
+      .update({ status: "confirmed", updated_at: new Date().toISOString() })
+      .eq("id", contentId)
+      .eq("status", "pending");
+    if (bookingUpdateError) throw bookingUpdateError;
 
     const { data: booking } = await supabaseAdmin.from("bookings").select("*, coach_profiles(*, profiles(*))").eq("id", contentId).maybeSingle();
     const { data: learner } = await supabaseAdmin.from("profiles").select("*").eq("user_id", userId).maybeSingle();
@@ -678,6 +693,199 @@ app.post("/api/subscriptions/cancel", async (req, res) => {
   }
 });
 
+app.post("/api/bookings/:bookingId/checkout", async (req, res) => {
+  try {
+    if (!supabaseAdmin || !stripe) {
+      return res.status(503).json({ message: "Secure booking payments are unavailable." });
+    }
+    const user = await getAuthenticatedUser(req);
+    if (!user) return res.status(401).json({ message: "Please sign in to pay for this booking." });
+
+    const { data: booking, error: bookingError } = await supabaseAdmin
+      .from("bookings")
+      .select("*")
+      .eq("id", req.params.bookingId)
+      .maybeSingle();
+    if (bookingError) throw bookingError;
+    if (!booking || booking.learner_id !== user.id) {
+      return res.status(404).json({ message: "This booking could not be found." });
+    }
+    if ((booking.status || "").toLowerCase() !== "pending") {
+      return res.status(409).json({ message: "This booking is no longer available for payment." });
+    }
+
+    const isTherapist = booking.provider_type === "therapist" || Boolean(booking.therapist_id);
+    const providerId = isTherapist ? booking.therapist_id : booking.coach_id;
+    let service = null;
+    if (booking.service_id) {
+      const serviceTable = isTherapist ? "therapist_services" : "coach_services";
+      const providerColumn = isTherapist ? "therapist_id" : "coach_id";
+      const { data, error } = await supabaseAdmin
+        .from(serviceTable)
+        .select("*")
+        .eq("id", booking.service_id)
+        .eq(providerColumn, providerId)
+        .maybeSingle();
+      if (error) throw error;
+      if (!data || data.is_active === false) {
+        return res.status(409).json({ message: "The selected service is no longer available." });
+      }
+      service = data;
+    }
+
+    let amount = service ? safeNumber(service.price) : 0;
+    let title = service?.title || service?.service_name || "Provider session";
+    if (!service) {
+      const providerTable = isTherapist ? "therapist_profiles" : "coach_profiles";
+      const { data: provider, error: providerError } = await supabaseAdmin
+        .from(providerTable)
+        .select("*")
+        .eq("id", providerId)
+        .maybeSingle();
+      if (providerError) throw providerError;
+      const { data: profile, error: profileError } = await supabaseAdmin
+        .from("profiles")
+        .select("*")
+        .eq("user_id", provider?.user_id || booking.provider_id)
+        .maybeSingle();
+      if (profileError) throw profileError;
+      amount = safeNumber(
+        provider?.booking_price ?? provider?.session_price ?? provider?.hourly_rate ??
+        profile?.booking_price ?? profile?.session_price ?? profile?.hourly_rate,
+      );
+      title = `${profile?.full_name || (isTherapist ? "Therapy" : "Coaching")} session`;
+    }
+    if (amount <= 0) {
+      return res.status(400).json({ message: "This booking has no payable service price." });
+    }
+    if (!user.email) return res.status(400).json({ message: "A valid account email is required for checkout." });
+
+    const reference = buildReference("booking");
+    const paymentMetadata = {
+      reference,
+      type: "booking",
+      userId: user.id,
+      contentId: booking.id,
+      contentTitle: title,
+    };
+    const { error: paymentInsertError } = await supabaseAdmin.from("payments").insert({
+      payer_id: user.id,
+      amount,
+      currency: CURRENCY,
+      payment_type: "booking",
+      reference_id: reference,
+      status: "pending",
+      payment_method: "stripe",
+      admin_notes: `content_id:${booking.id} | title:${title}`,
+    });
+    if (paymentInsertError) throw paymentInsertError;
+
+    try {
+      const callbackUrl = `${APP_URL}/billing/subscription-callback?reference=${encodeURIComponent(reference)}`;
+      const session = await stripe.checkout.sessions.create({
+        mode: "payment",
+        customer_email: user.email,
+        line_items: [{
+          price_data: {
+            currency: CURRENCY,
+            product_data: { name: title },
+            unit_amount: toCents(amount),
+          },
+          quantity: 1,
+        }],
+        success_url: `${callbackUrl}&session_id={CHECKOUT_SESSION_ID}`,
+        cancel_url: `${callbackUrl}&failed=1&booking_id=${encodeURIComponent(booking.id)}`,
+        metadata: paymentMetadata,
+      });
+      const { error: saveSessionError } = await supabaseAdmin
+        .from("payments")
+        .update({ admin_notes: `content_id:${booking.id} | title:${title} | checkout_session:${session.id}` })
+        .eq("reference_id", reference);
+      if (saveSessionError) throw saveSessionError;
+      return res.json({
+        success: true,
+        reference,
+        amount,
+        redirect_url: session.url,
+        authorization_url: session.url,
+      });
+    } catch (error) {
+      await supabaseAdmin.from("payments")
+        .update({ status: "failed", updated_at: new Date().toISOString() })
+        .eq("reference_id", reference)
+        .eq("status", "pending");
+      throw error;
+    }
+  } catch (error) {
+    console.error("[Booking] Could not initialize secure checkout:", error);
+    return res.status(500).json({ message: error instanceof Error ? error.message : "Could not start booking checkout." });
+  }
+});
+
+app.post("/api/bookings/:bookingId/cancel-pending", async (req, res) => {
+  try {
+    if (!supabaseAdmin) return res.status(503).json({ message: "Booking service is unavailable." });
+    const user = await getAuthenticatedUser(req);
+    if (!user) return res.status(401).json({ message: "Please sign in to update this booking." });
+    const { data: booking, error: bookingError } = await supabaseAdmin
+      .from("bookings")
+      .select("id, learner_id, status")
+      .eq("id", req.params.bookingId)
+      .maybeSingle();
+    if (bookingError) throw bookingError;
+    if (!booking || booking.learner_id !== user.id) {
+      return res.status(404).json({ message: "This booking could not be found." });
+    }
+    if ((booking.status || "").toLowerCase() !== "pending") {
+      return res.status(409).json({ message: "This booking is no longer pending." });
+    }
+
+    const { data: pendingPayments, error: paymentLookupError } = await supabaseAdmin
+      .from("payments")
+      .select("reference_id, admin_notes")
+      .eq("payer_id", user.id)
+      .eq("status", "pending")
+      .like("admin_notes", `%content_id:${booking.id}%`);
+    if (paymentLookupError) throw paymentLookupError;
+    const bookingPayments = (pendingPayments || []).filter((payment) =>
+      String(payment.admin_notes || "").split("|").some((field) => field.trim() === `content_id:${booking.id}`),
+    );
+    for (const payment of bookingPayments) {
+      const checkoutSessionId = payment.admin_notes?.match(/checkout_session:([^\s|]+)/)?.[1];
+      if (stripe && checkoutSessionId) {
+        const session = await stripe.checkout.sessions.retrieve(checkoutSessionId);
+        if (session.status === "open") {
+          await stripe.checkout.sessions.expire(checkoutSessionId);
+        }
+      }
+    }
+    const { data: cancelledBooking, error: cancelError } = await supabaseAdmin
+      .from("bookings")
+      .update({ status: "cancelled", updated_at: new Date().toISOString() })
+      .eq("id", booking.id)
+      .eq("status", "pending")
+      .select("id")
+      .maybeSingle();
+    if (cancelError) throw cancelError;
+    if (!cancelledBooking) {
+      return res.status(409).json({ message: "This booking is no longer pending." });
+    }
+    const paymentReferences = bookingPayments.map((payment) => payment.reference_id).filter(Boolean);
+    if (paymentReferences.length) {
+      const { error: paymentError } = await supabaseAdmin.from("payments")
+        .update({ status: "failed", updated_at: new Date().toISOString() })
+        .eq("payer_id", user.id)
+        .in("reference_id", paymentReferences)
+        .eq("status", "pending");
+      if (paymentError) throw paymentError;
+    }
+    return res.json({ success: true });
+  } catch (error) {
+    console.error("[Booking] Could not cancel pending booking:", error);
+    return res.status(500).json({ message: error instanceof Error ? error.message : "Could not cancel this booking." });
+  }
+});
+
 app.post("/api/checkout/initialize", async (req, res) => {
   try {
     const { email, user_id: userId, type, amount, content_id: contentId, content_title: contentTitle, plan, callback_url: callbackUrl } = req.body || {};
@@ -690,8 +898,9 @@ app.post("/api/checkout/initialize", async (req, res) => {
 
     if (stripe && numericAmount > 0) {
       const redirectBase = callbackUrl || `${APP_URL}/billing/subscription-callback`;
-      const successUrl = `${redirectBase}${redirectBase.includes("?") ? "&" : "?"}reference=${encodeURIComponent(reference)}`;
-      const cancelUrl = `${redirectBase}${redirectBase.includes("?") ? "&" : "?"}reference=${encodeURIComponent(reference)}&failed=1`;
+      const callbackQuery = `${redirectBase.includes("?") ? "&" : "?"}reference=${encodeURIComponent(reference)}`;
+      const successUrl = `${redirectBase}${callbackQuery}&session_id={CHECKOUT_SESSION_ID}`;
+      const cancelUrl = `${redirectBase}${callbackQuery}&failed=1`;
       const session = await stripe.checkout.sessions.create({
         mode: "payment",
         payment_method_types: ["card"],
@@ -725,6 +934,9 @@ app.get("/api/checkout/verify", async (req, res) => {
     if (stripe) {
       if (sessionId) {
         const session = await stripe.checkout.sessions.retrieve(sessionId);
+        if (!reference || session.metadata?.reference !== reference) {
+          return res.status(403).json({ success: false, message: "This checkout session does not match the payment reference." });
+        }
         const paid = session.payment_status === "paid";
         verification = { status: paid ? "success" : "pending", amount: safeNumber(session.amount_total, 0) / 100, metadata: session.metadata || {}, payment_id: session.payment_intent };
       } else if (reference) {
@@ -737,12 +949,15 @@ app.get("/api/checkout/verify", async (req, res) => {
       }
     }
 
-    if (!verification) {
+    if (!verification && !stripe) {
       const fallback = demoStore.get(reference || sessionId) || null;
       if (!fallback) {
         return res.status(409).json({ success: false, reference, status: "not_found", message: "Payment reference not found." });
       }
       verification = { status: "success", amount: fallback.amount || 0, metadata: fallback, payment_id: null };
+    }
+    if (!verification) {
+      return res.status(404).json({ success: false, reference, status: "not_found", message: "Stripe checkout session not found." });
     }
 
     if (verification.status !== "success") {
@@ -756,7 +971,12 @@ app.get("/api/checkout/verify", async (req, res) => {
     return res.json({
       success: true, reference, status: "success",
       message: normalizedType === "subscription" ? "Subscription verified successfully." : "Payment verified successfully.",
-      redirectTo: normalizedType === "subscription" ? "/dashboard/subscription" : "/dashboard/bookings",
+      redirectTo: ({
+        booking: "/dashboard/bookings",
+        course: "/dashboard/courses",
+        video: "/dashboard/videos",
+        subscription: "/dashboard/subscription",
+      })[normalizedType] || "/dashboard",
       bookingId: metadata.contentId || null,
       payment: { amount: verification.amount, type: normalizedType, payment_id: verification.payment_id },
     });

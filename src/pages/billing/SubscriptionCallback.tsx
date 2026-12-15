@@ -3,7 +3,7 @@ import { useNavigate, useSearchParams } from "react-router-dom";
 import Navbar from "@/components/landing/Navbar";
 import Footer from "@/components/landing/Footer";
 import { Button } from "@/components/ui/button";
-import { verifyCheckout } from "@/lib/paymentGateway";
+import { cancelPendingBookingCheckout, verifyCheckout } from "@/lib/paymentGateway";
 import { Loader2, CheckCircle2, XCircle } from "lucide-react";
 
 const getFallbackPath = (type?: string) => {
@@ -26,21 +26,19 @@ const SubscriptionCallback = () => {
   const [debugParams, setDebugParams] = useState<string>("");
 
   useEffect(() => {
-    // Log ALL params Checkout.com sends back — helps debug
+    // Keep callback parameters available for payment troubleshooting.
     const allParams: Record<string, string> = {};
     searchParams.forEach((value, key) => { allParams[key] = value; });
     const paramStr = JSON.stringify(allParams, null, 2);
     setDebugParams(paramStr);
-    console.log("[SubscriptionCallback] URL params:", allParams);
-
-    // Try every possible param Checkout.com might send
     const reference =
       searchParams.get("reference") ||
       searchParams.get("cko-session-id") ||
       searchParams.get("payment_id") ||
-      searchParams.get("session_id") ||
       searchParams.get("id") ||
       "";
+    const sessionId = searchParams.get("session_id") || undefined;
+    const bookingId = searchParams.get("booking_id");
 
     const failed =
       searchParams.get("failed") === "1" ||
@@ -48,8 +46,20 @@ const SubscriptionCallback = () => {
       searchParams.get("cko-payment-status") === "Declined";
 
     if (failed) {
-      setStatus("error");
-      setMessage("Payment was not completed. Please try again.");
+      const handleFailedCheckout = async () => {
+        if (bookingId && reference) {
+          try {
+            await cancelPendingBookingCheckout(bookingId, reference);
+          } catch (error: any) {
+            setMessage(error?.message || "Payment was not completed, and the pending booking could not be cancelled.");
+            setStatus("error");
+            return;
+          }
+        }
+        setStatus("error");
+        setMessage("Payment was not completed. Please try again.");
+      };
+      void handleFailedCheckout();
       return;
     }
 
@@ -59,14 +69,14 @@ const SubscriptionCallback = () => {
       return;
     }
 
-    verifyCheckout(reference)
+    verifyCheckout(reference, sessionId)
       .then((result) => {
         if (!result.success) {
           setStatus("error");
           setMessage(result.message || "Payment could not be verified.");
           return;
         }
-        const dest = result.redirectTo || getFallbackPath((result.payment as any)?.type);
+        const dest = result.redirectTo || getFallbackPath(result.payment?.type);
         setRedirectTo(dest);
         setMessage(result.message || "Payment verified successfully.");
         setStatus("success");

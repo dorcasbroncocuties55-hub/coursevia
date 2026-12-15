@@ -15,16 +15,6 @@ type CreateBookingPayload = {
   release_provider_phone?: boolean;
 };
 
-export const checkConflict = async (providerId: string, scheduledAt: string) => {
-  const { data, error } = await supabase.rpc("provider_booking_conflict", {
-    p_provider_id: providerId,
-    p_scheduled_at: scheduledAt,
-  });
-
-  if (error) throw error;
-  return Boolean(data);
-};
-
 export const createBooking = async (payload: CreateBookingPayload) => {
   const bookingType = payload.booking_type || "instant";
   const duration = Math.max(Number(payload.duration || 60), 30);
