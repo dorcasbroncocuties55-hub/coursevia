@@ -712,61 +712,86 @@ export default function CreateCourse() {
                   >
                                   <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: 12 }}>
                                   <GripVertical size={18} style={{ color: S.dim, cursor: "grab" }} />
-                                  <div style={{ flex: "1 1 300px", display: "flex", flexWrap: "wrap", gap: 12, alignItems: "center" }}>
-                                    <input type="text"
-                                      value={lesson.title}
-                        onChange={(e) => updateLesson(section.id, lesson.id, { title: e.target.value })}
-                        placeholder="Lesson title"
-                        aria-label={`Lesson ${lessonIndex + 1} title`}
-                        style={{
-                          flex: "1 1 180px",
-                          minWidth: 140,
-                          padding: "8px 12px",
-                          border: `1px solid ${S.border}`,
-                          borderRadius: 6,
-                          fontSize: 14,
-                          fontFamily: "Inter,sans-serif",
-                          outline: "none",
-                        }}
-                      />
-                      <select 
-                        value={lesson.type}
-                        onChange={(e) => updateLesson(section.id, lesson.id, {
-                          type: e.target.value as "video" | "article",
-                          videoFile: null,
-                        })}
-                        style={{
-                          padding: "8px 12px",
-                          border: `1px solid ${S.border}`,
-                          borderRadius: 6,
-                          fontSize: 14,
-                          fontFamily: "Inter,sans-serif",
-                          outline: "none",
-                          background: S.card,
-                          minWidth: 120,
-                        }}
-                      >
-                        <option value="video">Video</option>
-                        <option value="article">Article</option>
-                      </select>
-                      <input 
-                        type="text"
-                        value={lesson.duration}
-                        onChange={(e) => updateLesson(section.id, lesson.id, { duration: e.target.value })}
-                        placeholder="mm:ss"
-                        aria-label={`Lesson ${lessonIndex + 1} duration`}
-                        style={{
-                          width: 80,
-                          padding: "8px 12px",
-                          border: `1px solid ${S.border}`,
-                          borderRadius: 6,
-                          fontSize: 14,
-                          fontFamily: "Inter,sans-serif",
-                          outline: "none",
-                          textAlign: "center",
-                        }}
-                      />
-                    </div>
+                                  <div className="grid flex-1 grid-cols-1 items-end gap-3 sm:grid-cols-[minmax(0,1fr)_170px_130px]">
+                                    <div>
+                                      <label htmlFor={`lesson-title-${lesson.id}`} style={{ display: "block", marginBottom: 6, color: S.full, fontSize: 12, fontWeight: 600 }}>
+                                        Lesson title <span aria-hidden="true">*</span>
+                                      </label>
+                                      <input
+                                        id={`lesson-title-${lesson.id}`}
+                                        type="text"
+                                        value={lesson.title}
+                                        onChange={(event) => updateLesson(section.id, lesson.id, { title: event.target.value })}
+                                        placeholder="e.g. Course introduction"
+                                        required
+                                        style={{
+                                          width: "100%",
+                                          boxSizing: "border-box",
+                                          padding: "9px 11px",
+                                          border: `1px solid ${S.border}`,
+                                          borderRadius: 6,
+                                          fontSize: 14,
+                                          fontFamily: "Inter,sans-serif",
+                                          outline: "none",
+                                        }}
+                                      />
+                                    </div>
+                                    <div>
+                                      <label htmlFor={`lesson-type-${lesson.id}`} style={{ display: "block", marginBottom: 6, color: S.full, fontSize: 12, fontWeight: 600 }}>
+                                        Lesson format
+                                      </label>
+                                      <select
+                                        id={`lesson-type-${lesson.id}`}
+                                        value={lesson.type}
+                                        onChange={(event) => updateLesson(section.id, lesson.id, {
+                                          type: event.target.value as "video" | "article",
+                                          videoFile: null,
+                                        })}
+                                        style={{
+                                          width: "100%",
+                                          boxSizing: "border-box",
+                                          padding: "9px 11px",
+                                          border: `1px solid ${S.border}`,
+                                          borderRadius: 6,
+                                          fontSize: 14,
+                                          fontFamily: "Inter,sans-serif",
+                                          outline: "none",
+                                          background: S.card,
+                                        }}
+                                      >
+                                        <option value="video">Video lesson</option>
+                                        <option value="article">Text lesson</option>
+                                      </select>
+                                    </div>
+                                    <div>
+                                      <label htmlFor={`lesson-duration-${lesson.id}`} style={{ display: "block", marginBottom: 6, color: S.full, fontSize: 12, fontWeight: 600 }}>
+                                        Duration *
+                                      </label>
+                                      <input
+                                        id={`lesson-duration-${lesson.id}`}
+                                        type="text"
+                                        inputMode="numeric"
+                                        value={lesson.duration}
+                                        onChange={(event) => updateLesson(section.id, lesson.id, { duration: event.target.value })}
+                                        placeholder="mm:ss"
+                                        aria-describedby={`lesson-duration-help-${lesson.id}`}
+                                        required
+                                        style={{
+                                          width: "100%",
+                                          boxSizing: "border-box",
+                                          padding: "9px 11px",
+                                          border: `1px solid ${S.border}`,
+                                          borderRadius: 6,
+                                          fontSize: 14,
+                                          fontFamily: "Inter,sans-serif",
+                                          outline: "none",
+                                        }}
+                                      />
+                                      <span id={`lesson-duration-help-${lesson.id}`} style={{ display: "block", marginTop: 4, color: S.dim, fontSize: 11 }}>
+                                        Minutes:seconds
+                                      </span>
+                                    </div>
+                                  </div>
                     <button
                       type="button"
                       onClick={() => deleteLesson(section.id, lesson.id)}
@@ -785,29 +810,59 @@ export default function CreateCourse() {
                       <Trash2 size={16} style={{ color: S.dim }} />
                     </button>
                     </div>
-                    <div style={{ padding: "0 24px 16px 54px" }}>
+                    <div style={{ padding: "0 0 0 30px" }}>
                       {lesson.type === "video" ? (
-                        <label style={{ display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap", color: S.dim, fontSize: 13 }}>
-                          <span style={{ display: "inline-flex", alignItems: "center", gap: 7, padding: "8px 11px", border: `1px solid ${S.border}`, borderRadius: 8, color: S.accent, fontWeight: 600, cursor: "pointer" }}>
-                            <Upload size={15} /> Choose lesson video
+                        <div>
+                          <label htmlFor={`lesson-video-${lesson.id}`} style={{ display: "block", marginBottom: 6, color: S.full, fontSize: 12, fontWeight: 600 }}>
+                            Lesson video <span aria-hidden="true">*</span>
+                          </label>
+                          <label htmlFor={`lesson-video-${lesson.id}`} style={{ display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap", padding: 10, border: `1px dashed ${S.border}`, borderRadius: 8, color: S.dim, fontSize: 13, cursor: "pointer" }}>
+                            <span style={{ display: "inline-flex", alignItems: "center", gap: 7, padding: "7px 10px", border: `1px solid ${S.border}`, borderRadius: 7, color: S.accent, fontWeight: 600 }}>
+                              <Upload size={15} /> {lesson.videoFile ? "Replace video" : "Choose video"}
+                            </span>
+                            <span>{lesson.videoFile?.name || "MP4, WebM or MOV · up to 500 MB"}</span>
                             <input
+                              id={`lesson-video-${lesson.id}`}
                               type="file"
                               accept="video/mp4,video/webm,video/quicktime,video/x-m4v"
-                              onChange={(event) => updateLesson(section.id, lesson.id, { videoFile: event.target.files?.[0] || null })}
-                              style={{ display: "none" }}
+                              onChange={(event) => {
+                                updateLesson(section.id, lesson.id, { videoFile: event.target.files?.[0] || null });
+                                event.currentTarget.value = "";
+                              }}
+                              style={{ position: "absolute", width: 1, height: 1, padding: 0, margin: -1, overflow: "hidden", clip: "rect(0, 0, 0, 0)", whiteSpace: "nowrap", border: 0 }}
                             />
-                          </span>
-                          <span>{lesson.videoFile?.name || "MP4, WebM or MOV · up to 500 MB"}</span>
-                        </label>
+                          </label>
+                          <label htmlFor={`lesson-summary-${lesson.id}`} style={{ display: "block", margin: "12px 0 6px", color: S.full, fontSize: 12, fontWeight: 600 }}>
+                            Lesson summary <span style={{ color: S.dim, fontWeight: 400 }}>(optional)</span>
+                          </label>
+                          <textarea
+                            id={`lesson-summary-${lesson.id}`}
+                            value={lesson.description}
+                            onChange={(event) => updateLesson(section.id, lesson.id, { description: event.target.value })}
+                            placeholder="Briefly explain what learners will cover in this video."
+                            rows={3}
+                            style={{ width: "100%", boxSizing: "border-box", padding: "10px 12px", border: `1px solid ${S.border}`, borderRadius: 7, color: S.full, font: "14px Inter,sans-serif", resize: "vertical" }}
+                          />
+                        </div>
                       ) : (
-                        <textarea
-                          value={lesson.description}
-                          onChange={(event) => updateLesson(section.id, lesson.id, { description: event.target.value })}
-                          placeholder="Write the lesson content for learners…"
-                          aria-label={`Lesson ${lessonIndex + 1} article content`}
-                          rows={4}
-                          style={{ width: "100%", padding: "10px 12px", border: `1px solid ${S.border}`, borderRadius: 8, font: "14px Inter,sans-serif", resize: "vertical" }}
-                        />
+                        <div>
+                          <label htmlFor={`lesson-article-${lesson.id}`} style={{ display: "block", marginBottom: 6, color: S.full, fontSize: 12, fontWeight: 600 }}>
+                            Reading content <span aria-hidden="true">*</span>
+                          </label>
+                          <textarea
+                            id={`lesson-article-${lesson.id}`}
+                            value={lesson.description}
+                            onChange={(event) => updateLesson(section.id, lesson.id, { description: event.target.value })}
+                            placeholder="Write the explanation, steps, examples, or notes your learners should study."
+                            aria-describedby={`lesson-article-help-${lesson.id}`}
+                            rows={7}
+                            required
+                            style={{ width: "100%", boxSizing: "border-box", padding: "10px 12px", border: `1px solid ${S.border}`, borderRadius: 7, color: S.full, font: "14px Inter,sans-serif", lineHeight: 1.6, resize: "vertical" }}
+                          />
+                          <span id={`lesson-article-help-${lesson.id}`} style={{ display: "block", marginTop: 5, color: S.dim, fontSize: 11 }}>
+                            This text appears in the learner course player.
+                          </span>
+                        </div>
                       )}
                     </div>
                   </div>
