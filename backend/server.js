@@ -250,9 +250,26 @@ const createSessionPaymentAndEarnings = async ({ bookingId, paymentId, grossAmou
 const markPaymentVerified = async ({ reference, type, userId, contentId, amount, metadata = {} }) => {
   if (!supabaseAdmin) return;
 
-  await supabaseAdmin.from("payments")
-    .update({ status: "success", updated_at: new Date().toISOString(), payment_method: stripe ? "stripe" : "demo" })
-    .eq("reference_id", reference);
+  const { data: existingPayment, error: existingPaymentError } = await supabaseAdmin
+    .from("payments")
+    .select("id, status, stripe_payment_intent_id, commission_settled")
+    .eq("reference_id", reference)
+    .maybeSingle();
+  if (existingPaymentError) throw existingPaymentError;
+  if (existingPayment?.commission_settled === true) return;
+  let claimedPayment = false;
+  if (existingPayment?.id) {
+    const { data: claim, error: claimError } = await supabaseAdmin
+      .from("payments")
+      .update({ commission_settled: true })
+      .eq("id", existingPayment.id)
+      .or("commission_settled.is.null,commission_settled.eq.false")
+      .select("id")
+      .maybeSingle();
+    if (claimError) throw claimError;
+    if (!claim) return;
+    claimedPayment = true;
+  }
 
   let providerId = null;
   let providerType = null;
@@ -366,6 +383,15 @@ const markPaymentVerified = async ({ reference, type, userId, contentId, amount,
         console.error("[Booking] Email notification failed:", err);
       }
     }
+  }
+
+  if (claimedPayment) {
+    const { error: completePaymentError } = await supabaseAdmin
+      .from("payments")
+      .update({ status: "success", updated_at: new Date().toISOString(), payment_method: stripe ? "stripe" : "demo" })
+      .eq("id", existingPayment.id)
+      .eq("commission_settled", true);
+    if (completePaymentError) throw completePaymentError;
   }
 };
 
@@ -865,6 +891,15 @@ app.post("/api/webhooks/stripe", express.raw({ type: "application/json" }), asyn
         });
         console.log(`[Stripe Webhook] Payment verified: ${reference}`);
       }
+    }
+
+    if (type === "payment_intent.succeeded" && obj.metadata?.offerId) {
+      await finalizeMessageOfferPayment({
+        userId: obj.metadata.userId,
+        metadata: obj.metadata,
+        paymentIntent: obj,
+      });
+      console.log(`[Stripe Webhook] Offer payment verified: ${obj.metadata.offerId}`);
     }
 
     if (["payment_intent.payment_failed", "checkout.session.expired"].includes(type) && supabaseAdmin) {
@@ -1660,8 +1695,8 @@ app.post("/api/message-offers/:offerId/respond", async (req, res) => {
     if (!user) return res.status(401).json({ message: "Please sign in to respond to this offer." });
 
     const { table, status } = req.body || {};
-    if (!["custom_offers", "message_offers"].includes(table) || !["accepted", "declined"].includes(status)) {
-      return res.status(400).json({ message: "A valid offer table and response are required." });
+    if (!["custom_offers", "message_offers"].includes(table) || status !== "declined") {
+      return res.status(400).json({ message: "Offers must be paid for before acceptance. Only decline is available here." });
     }
 
     const { data: offer, error: offerError } = await supabaseAdmin
@@ -1686,27 +1721,533 @@ app.post("/api/message-offers/:offerId/respond", async (req, res) => {
     if (updateError) throw updateError;
     if (!updatedOffer) return res.status(409).json({ message: "This offer has already been answered." });
 
-    const emailSent = status === "accepted"
-      ? await sendOfferEmail({
-        userId: offer.sender_id,
-        subject: `Your Coursevia offer was accepted: ${offer.title || "Custom offer"}`,
-        heading: "Your offer was accepted",
-        message: "The learner accepted your custom offer. Follow up in Coursevia messages to arrange next steps.",
-        offer: updatedOffer,
-      })
-      : true;
-
     return res.json({
       success: true,
       offer: updatedOffer,
-      emailSent,
-      notificationMessage: status === "accepted" && !emailSent
-        ? "The offer was accepted, but the provider could not be emailed. Check your email delivery configuration."
-        : undefined,
+      emailSent: true,
     });
   } catch (error) {
     console.error("[Offer] Could not respond to message offer:", error);
     return res.status(500).json({ message: "Could not update the offer." });
+  }
+});
+
+const createOfferBooking = async (offer, offerTable) => {
+  const bookingOfferColumn = offerTable === "custom_offers" ? "custom_offer_id" : "message_offer_id";
+  const bookingDetails = {
+    [bookingOfferColumn]: offer.id,
+    offer_title: offer.title || "Custom offer",
+    offer_description: offer.description || null,
+    offer_price: Number(offer.price),
+    duration_minutes: Number(offer.duration_minutes) || 60,
+    ...(offer.scheduled_at ? { scheduled_at: offer.scheduled_at } : {}),
+    service_delivery_mode: offer.session_mode === "in_person" ? "in_person" : "online",
+    notes: [
+      `Custom offer: ${offer.title || "Provider session"}`,
+      offer.description?.trim() || null,
+    ].filter(Boolean).join("\n\n"),
+  };
+  const { data: existingBooking, error: existingBookingError } = await supabaseAdmin
+    .from("bookings")
+    .select("id")
+    .eq(bookingOfferColumn, offer.id)
+    .maybeSingle();
+  if (existingBookingError) throw existingBookingError;
+  if (existingBooking?.id) {
+    const { error: updateError } = await supabaseAdmin
+      .from("bookings")
+      .update(bookingDetails)
+      .eq("id", existingBooking.id);
+    if (updateError) throw updateError;
+    return existingBooking.id;
+  }
+
+  const { data: roles, error: rolesError } = await supabaseAdmin
+    .from("user_roles")
+    .select("role")
+    .eq("user_id", offer.sender_id);
+  if (rolesError) throw rolesError;
+
+  const providerType = roles?.some(({ role }) => role === "therapist") ? "therapist" : "coach";
+  const providerTable = providerType === "therapist" ? "therapist_profiles" : "coach_profiles";
+  const { data: provider, error: providerError } = await supabaseAdmin
+    .from(providerTable)
+    .select("id")
+    .eq("user_id", offer.sender_id)
+    .maybeSingle();
+  if (providerError) throw providerError;
+  if (!provider?.id) throw new Error("The provider profile for this offer could not be found.");
+
+  const scheduledAt = offer.scheduled_at || null;
+  if (scheduledAt && new Date(scheduledAt).getTime() <= Date.now()) {
+    throw new Error("This offer's appointment time has passed. Ask the provider to send an updated offer.");
+  }
+
+  const { data: bookingData, error: bookingError } = await supabaseAdmin.rpc("create_booking_and_session", {
+    p_provider_id: provider.id,
+    p_learner_id: offer.receiver_id,
+    p_service_id: null,
+    p_coach_id: providerType === "coach" ? provider.id : null,
+    p_booking_type: scheduledAt ? "scheduled" : "instant",
+    p_scheduled_at: scheduledAt,
+    p_duration_minutes: Number(offer.duration_minutes) || 60,
+    p_notes: bookingDetails.notes,
+    p_service_delivery_mode: offer.session_mode === "in_person" ? "in_person" : "online",
+    p_calendar_mode: "provider_calendar",
+    p_release_provider_phone: false,
+  });
+  if (bookingError) throw bookingError;
+  const bookingId = bookingData?.booking_id;
+  if (!bookingId) throw new Error("Could not create the booking for this offer.");
+
+  const { error: linkError } = await supabaseAdmin
+    .from("bookings")
+    .update({
+      ...bookingDetails,
+      status: "pending",
+    })
+    .eq("id", bookingId);
+  if (linkError) throw linkError;
+  return bookingId;
+};
+
+const finalizeMessageOfferPayment = async ({ userId, metadata, paymentIntent }) => {
+  const offerId = metadata?.offerId;
+  const offerTable = metadata?.offerTable === "custom_offers" ? "custom_offers" : "message_offers";
+  const bookingOfferColumn = offerTable === "custom_offers" ? "custom_offer_id" : "message_offer_id";
+  const bookingId = metadata?.contentId;
+  const reference = metadata?.reference;
+  if (
+    metadata?.type !== "booking" ||
+    !offerId ||
+    !bookingId ||
+    !reference ||
+    metadata?.userId !== userId ||
+    paymentIntent?.status !== "succeeded"
+  ) {
+    throw new Error("The completed payment does not match this offer.");
+  }
+
+  const { data: offer, error: offerError } = await supabaseAdmin
+    .from(offerTable)
+    .select("*")
+    .eq("id", offerId)
+    .maybeSingle();
+  if (offerError) throw offerError;
+  if (!offer || offer.receiver_id !== userId) throw new Error("This offer is not available to this learner.");
+  if ((offer.status || "pending").toLowerCase() === "declined") {
+    throw new Error("This offer was declined and cannot be accepted.");
+  }
+
+  const { data: booking, error: bookingError } = await supabaseAdmin
+    .from("bookings")
+    .select(`id, learner_id, ${bookingOfferColumn}`)
+    .eq("id", bookingId)
+    .maybeSingle();
+  if (bookingError) throw bookingError;
+  if (!booking || booking.learner_id !== userId || booking[bookingOfferColumn] !== offerId) {
+    throw new Error("The booking for this offer could not be verified.");
+  }
+
+  const { data: existingPayment, error: paymentReadError } = await supabaseAdmin
+    .from("payments")
+    .select("id, status, stripe_payment_intent_id")
+    .eq("reference_id", reference)
+    .maybeSingle();
+  if (paymentReadError) throw paymentReadError;
+  if (!existingPayment) {
+    const { error: paymentInsertError } = await supabaseAdmin.from("payments").insert({
+      payer_id: userId,
+      amount: paymentIntent.amount / 100,
+      currency: paymentIntent.currency,
+      payment_type: "booking",
+      reference_id: reference,
+      status: "pending",
+      payment_method: "stripe",
+      stripe_payment_intent_id: paymentIntent.id,
+      admin_notes: `content_id:${bookingId} | offer_id:${offerId}`,
+    });
+    if (paymentInsertError) throw paymentInsertError;
+  } else if (existingPayment.stripe_payment_intent_id !== paymentIntent.id) {
+    const { error: paymentIntentUpdateError } = await supabaseAdmin
+      .from("payments")
+      .update({ stripe_payment_intent_id: paymentIntent.id })
+      .eq("id", existingPayment.id);
+    if (paymentIntentUpdateError) throw paymentIntentUpdateError;
+  }
+
+  await markPaymentVerified({
+    reference,
+    type: "booking",
+    userId,
+    contentId: bookingId,
+    amount: paymentIntent.amount / 100,
+    metadata: {
+      ...metadata,
+      contentTitle: offer.title || "Custom offer",
+    },
+  });
+
+  let emailSent = true;
+  if ((offer.status || "pending").toLowerCase() !== "accepted") {
+    const offerUpdate = { status: "accepted" };
+    if (offerTable === "message_offers") offerUpdate.updated_at = new Date().toISOString();
+    const { data: updatedOffer, error: updateError } = await supabaseAdmin
+      .from(offerTable)
+      .update(offerUpdate)
+      .eq("id", offerId)
+      .in("status", ["pending", "payment_pending"])
+      .select("*")
+      .maybeSingle();
+    if (updateError) throw updateError;
+    if (updatedOffer) {
+      emailSent = await sendOfferEmail({
+        userId: offer.sender_id,
+        subject: `Your Coursevia offer was accepted: ${offer.title || "Custom offer"}`,
+        heading: "Your offer was accepted and paid",
+        message: "The learner accepted and paid for your custom offer. The booking is now in your Coursevia bookings.",
+        offer: updatedOffer,
+      });
+    } else {
+      const { data: latestOffer, error: latestOfferError } = await supabaseAdmin
+        .from(offerTable)
+        .select("status")
+        .eq("id", offerId)
+        .maybeSingle();
+      if (latestOfferError) throw latestOfferError;
+      if (latestOffer?.status !== "accepted") throw new Error("Payment succeeded, but the offer could not be accepted.");
+    }
+  }
+
+  return { offerId, bookingId, emailSent };
+};
+
+app.post("/api/message-offers/:offerId/accept", async (req, res) => {
+  try {
+    if (!supabaseAdmin || !stripe) return res.status(503).json({ message: "Payments are currently unavailable." });
+    const user = await getAuthenticatedUser(req);
+    if (!user) return res.status(401).json({ message: "Please sign in to accept this offer." });
+
+    const { table } = req.body || {};
+    if (!["message_offers", "custom_offers"].includes(table)) {
+      return res.status(400).json({ message: "Invalid offer type." });
+    }
+
+    const { data: offer, error: offerError } = await supabaseAdmin
+      .from(table)
+      .select("*")
+      .eq("id", req.params.offerId)
+      .maybeSingle();
+    if (offerError) throw offerError;
+    if (!offer || offer.receiver_id !== user.id) return res.status(404).json({ message: "This offer could not be found." });
+    if ((offer.status || "pending").toLowerCase() === "accepted") {
+      return res.status(409).json({ message: "This offer has already been paid and accepted." });
+    }
+    if (!["pending", "payment_pending"].includes((offer.status || "pending").toLowerCase())) {
+      return res.status(409).json({ message: "This offer is no longer available." });
+    }
+
+    const bookingId = await createOfferBooking(offer, table);
+    const { data: paymentMethod, error: methodError } = await supabaseAdmin
+      .from("payment_methods")
+      .select("stripe_payment_method_id, stripe_customer_id")
+      .eq("user_id", user.id)
+      .order("is_default", { ascending: false })
+      .order("created_at", { ascending: false })
+      .limit(1)
+      .maybeSingle();
+    if (methodError) throw methodError;
+
+    const reference = `${table === "custom_offers" ? "custom" : "message"}-offer-${offer.id}`;
+    const paymentMetadata = {
+      type: "booking",
+      userId: user.id,
+      contentId: bookingId,
+      contentTitle: offer.title || "Custom offer",
+      offerId: offer.id,
+      offerTable: table,
+      reference,
+    };
+    const { data: existingPayment, error: existingPaymentError } = await supabaseAdmin
+      .from("payments")
+      .select("id, status, stripe_payment_intent_id")
+      .eq("reference_id", reference)
+      .maybeSingle();
+    if (existingPaymentError) throw existingPaymentError;
+    if (existingPayment?.status === "success") {
+      if (!existingPayment.stripe_payment_intent_id) {
+        return res.status(409).json({ message: "Payment is complete, but booking confirmation is still processing." });
+      }
+      const completedIntent = await stripe.paymentIntents.retrieve(existingPayment.stripe_payment_intent_id);
+      const completed = await finalizeMessageOfferPayment({
+        userId: user.id,
+        metadata: completedIntent.metadata,
+        paymentIntent: completedIntent,
+      });
+      return res.json({ success: true, bookingId: completed.bookingId, emailSent: completed.emailSent });
+    }
+    if (!existingPayment) {
+      const { error: paymentInsertError } = await supabaseAdmin.from("payments").insert({
+        payer_id: user.id,
+        amount: Number(offer.price),
+        currency: CURRENCY,
+        payment_type: "booking",
+        reference_id: reference,
+        status: "pending",
+        payment_method: "stripe",
+        admin_notes: `content_id:${bookingId} | offer_id:${offer.id}`,
+      });
+      if (paymentInsertError) throw paymentInsertError;
+    } else if (existingPayment.status === "failed") {
+      const { error: paymentResetError } = await supabaseAdmin
+        .from("payments")
+        .update({ status: "pending", stripe_payment_intent_id: null })
+        .eq("id", existingPayment.id);
+      if (paymentResetError) throw paymentResetError;
+    }
+
+    const offerUpdate = { status: "payment_pending" };
+    if (table === "message_offers") offerUpdate.updated_at = new Date().toISOString();
+    const { error: pendingUpdateError } = await supabaseAdmin
+      .from(table)
+      .update(offerUpdate)
+      .eq("id", offer.id)
+      .eq("status", (offer.status || "pending").toLowerCase());
+    if (pendingUpdateError) throw pendingUpdateError;
+
+    if (
+      !paymentMethod?.stripe_payment_method_id ||
+      !paymentMethod?.stripe_customer_id ||
+      existingPayment?.status === "failed"
+    ) {
+      const { data: profile, error: profileError } = await supabaseAdmin
+        .from("profiles")
+        .select("email, stripe_customer_id")
+        .eq("user_id", user.id)
+        .maybeSingle();
+      if (profileError) throw profileError;
+      const email = user.email || profile?.email;
+      if (!email && !profile?.stripe_customer_id) throw new Error("An email address is required to open checkout.");
+      const sessionMetadata = { ...paymentMetadata, type: "booking" };
+      const checkoutSession = await stripe.checkout.sessions.create({
+        mode: "payment",
+        customer: profile?.stripe_customer_id || undefined,
+        customer_email: profile?.stripe_customer_id ? undefined : email,
+        line_items: [{
+          price_data: {
+            currency: CURRENCY,
+            product_data: { name: offer.title || "Custom provider session" },
+            unit_amount: toCents(offer.price),
+          },
+          quantity: 1,
+        }],
+        success_url: `${APP_URL}/learner/offer-payment-return?session_id={CHECKOUT_SESSION_ID}`,
+        cancel_url: `${APP_URL}/learner/offer-payment-return?cancelled=1&offerId=${encodeURIComponent(offer.id)}&table=${table}`,
+        metadata: sessionMetadata,
+        payment_intent_data: { metadata: sessionMetadata },
+      });
+      const { error: saveSessionError } = await supabaseAdmin.from("payments")
+        .update({ admin_notes: `content_id:${bookingId} | offer_id:${offer.id} | checkout_session:${checkoutSession.id}` })
+        .eq("reference_id", reference);
+      if (saveSessionError) throw saveSessionError;
+      return res.json({ success: true, checkoutUrl: checkoutSession.url, bookingId });
+    }
+
+    const storedPaymentMethod = await stripe.paymentMethods.retrieve(paymentMethod.stripe_payment_method_id);
+    if (storedPaymentMethod.customer !== paymentMethod.stripe_customer_id) {
+      return res.status(409).json({ message: "Your saved payment method needs to be updated before accepting this offer." });
+    }
+
+    const paymentIntent = await stripe.paymentIntents.create({
+      amount: toCents(offer.price),
+      currency: CURRENCY,
+      customer: paymentMethod.stripe_customer_id,
+      payment_method: paymentMethod.stripe_payment_method_id,
+      confirm: true,
+      description: `Custom offer: ${offer.title || "Provider session"}`,
+      metadata: paymentMetadata,
+      return_url: `${APP_URL}/learner/offer-payment-return?offerId=${encodeURIComponent(offer.id)}&table=${table}`,
+    }, { idempotencyKey: `message-offer-payment-${offer.id}` });
+    await supabaseAdmin.from("payments")
+      .update({ stripe_payment_intent_id: paymentIntent.id })
+      .eq("reference_id", reference);
+
+    if (paymentIntent.status === "succeeded") {
+      const completed = await finalizeMessageOfferPayment({ userId: user.id, metadata: paymentIntent.metadata, paymentIntent });
+      return res.json({ success: true, bookingId: completed.bookingId, emailSent: completed.emailSent });
+    }
+    if (paymentIntent.status === "requires_action" && paymentIntent.client_secret) {
+      return res.json({
+        success: false,
+        requiresAction: true,
+        clientSecret: paymentIntent.client_secret,
+        paymentIntentId: paymentIntent.id,
+        bookingId,
+      });
+    }
+    await supabaseAdmin.from("payments")
+      .update({ status: "failed" })
+      .eq("reference_id", reference)
+      .eq("status", "pending");
+    const retryOfferUpdate = { status: "pending" };
+    if (table === "message_offers") retryOfferUpdate.updated_at = new Date().toISOString();
+    await supabaseAdmin.from(table)
+      .update(retryOfferUpdate)
+      .eq("id", offer.id)
+      .eq("status", "payment_pending");
+    return res.status(402).json({ message: "The payment could not be completed. Check your saved card or use checkout." });
+  } catch (error) {
+    console.error("[Offer] Could not accept and pay for message offer:", error);
+    if (supabaseAdmin) {
+      const { data: offer } = await supabaseAdmin
+        .from(req.body?.table === "custom_offers" ? "custom_offers" : "message_offers")
+        .select("id, status")
+        .eq("id", req.params.offerId)
+        .maybeSingle();
+      if (offer?.status === "payment_pending") {
+        await supabaseAdmin
+          .from(req.body?.table === "custom_offers" ? "custom_offers" : "message_offers")
+          .update({ status: "pending" })
+          .eq("id", offer.id)
+          .eq("status", "payment_pending");
+      }
+    }
+    return res.status(500).json({ message: error instanceof Error ? error.message : "Could not process offer payment." });
+  }
+});
+
+app.post("/api/message-offers/cancel-payment", async (req, res) => {
+  try {
+    if (!supabaseAdmin || !stripe) return res.status(503).json({ message: "Payments are currently unavailable." });
+    const user = await getAuthenticatedUser(req);
+    if (!user) return res.status(401).json({ message: "Please sign in to cancel checkout." });
+
+    const { offerId, table, checkoutSessionId, paymentIntentId } = req.body || {};
+    if (!offerId || !["message_offers", "custom_offers"].includes(table)) {
+      return res.status(400).json({ message: "A valid offer is required." });
+    }
+    const { data: offer, error: offerError } = await supabaseAdmin
+      .from(table)
+      .select("id, receiver_id, status")
+      .eq("id", offerId)
+      .maybeSingle();
+    if (offerError) throw offerError;
+    if (!offer || offer.receiver_id !== user.id) return res.status(404).json({ message: "This offer could not be found." });
+
+    if (checkoutSessionId) {
+      const session = await stripe.checkout.sessions.retrieve(checkoutSessionId);
+      if (session.metadata?.offerId !== offerId || session.metadata?.userId !== user.id) {
+        return res.status(403).json({ message: "This checkout does not belong to your offer." });
+      }
+      if (session.payment_status === "paid") {
+        return res.status(409).json({ message: "This payment has already completed." });
+      }
+      if (session.status === "open") await stripe.checkout.sessions.expire(checkoutSessionId);
+    }
+
+    const reference = `${table === "custom_offers" ? "custom" : "message"}-offer-${offerId}`;
+    if (!checkoutSessionId) {
+      const { data: payment, error: paymentReadError } = await supabaseAdmin
+        .from("payments")
+        .select("admin_notes")
+        .eq("reference_id", reference)
+        .maybeSingle();
+      if (paymentReadError) throw paymentReadError;
+      const storedSessionId = payment?.admin_notes?.match(/checkout_session:([^\s|]+)/)?.[1];
+      if (storedSessionId) {
+        const session = await stripe.checkout.sessions.retrieve(storedSessionId);
+        if (session.metadata?.offerId === offerId && session.metadata?.userId === user.id) {
+          if (session.payment_status === "paid") {
+            return res.status(409).json({ message: "This payment has already completed." });
+          }
+          if (session.status === "open") await stripe.checkout.sessions.expire(storedSessionId);
+        }
+      }
+    }
+
+    if (paymentIntentId) {
+      const paymentIntent = await stripe.paymentIntents.retrieve(paymentIntentId);
+      if (paymentIntent.metadata?.offerId !== offerId || paymentIntent.metadata?.userId !== user.id) {
+        return res.status(403).json({ message: "This payment does not belong to your offer." });
+      }
+      if (paymentIntent.status === "succeeded") return res.status(409).json({ message: "This payment has already completed." });
+      if (!["canceled", "requires_payment_method"].includes(paymentIntent.status)) {
+        await stripe.paymentIntents.cancel(paymentIntentId);
+      }
+    }
+
+    const { error: paymentUpdateError } = await supabaseAdmin
+      .from("payments")
+      .update({ status: "failed" })
+      .eq("reference_id", reference)
+      .eq("status", "pending");
+    if (paymentUpdateError) throw paymentUpdateError;
+
+    if (offer.status === "payment_pending") {
+      const offerUpdate = { status: "pending" };
+      if (table === "message_offers") offerUpdate.updated_at = new Date().toISOString();
+      const { error: offerUpdateError } = await supabaseAdmin
+        .from(table)
+        .update(offerUpdate)
+        .eq("id", offerId)
+        .eq("status", "payment_pending");
+      if (offerUpdateError) throw offerUpdateError;
+    }
+    return res.json({ success: true });
+  } catch (error) {
+    console.error("[Offer] Could not cancel offer checkout:", error);
+    return res.status(500).json({ message: error instanceof Error ? error.message : "Could not cancel checkout." });
+  }
+});
+
+app.post("/api/message-offers/complete-payment", async (req, res) => {
+  try {
+    if (!supabaseAdmin || !stripe) return res.status(503).json({ message: "Payments are currently unavailable." });
+    const user = await getAuthenticatedUser(req);
+    if (!user) return res.status(401).json({ message: "Please sign in to finish payment." });
+
+    const { paymentIntentId, checkoutSessionId } = req.body || {};
+    let metadata;
+    let paymentIntent;
+    if (checkoutSessionId) {
+      const session = await stripe.checkout.sessions.retrieve(checkoutSessionId);
+      if (session.payment_status !== "paid" || !session.payment_intent) {
+        return res.status(409).json({ message: "Checkout payment has not completed." });
+      }
+      metadata = session.metadata || {};
+      paymentIntent = await stripe.paymentIntents.retrieve(session.payment_intent);
+    } else if (paymentIntentId) {
+      paymentIntent = await stripe.paymentIntents.retrieve(paymentIntentId);
+      metadata = paymentIntent.metadata || {};
+    } else {
+      return res.status(400).json({ message: "A payment intent or checkout session is required." });
+    }
+
+    if (metadata?.offerId == null || metadata?.userId !== user.id) {
+      return res.status(403).json({ message: "This payment does not belong to your offer." });
+    }
+    if (paymentIntent.status !== "succeeded") {
+      if (["canceled", "requires_payment_method"].includes(paymentIntent.status)) {
+        const table = metadata.offerTable === "custom_offers" ? "custom_offers" : "message_offers";
+        const offerUpdate = { status: "pending" };
+        if (table === "message_offers") offerUpdate.updated_at = new Date().toISOString();
+        await supabaseAdmin.from("payments")
+          .update({ status: "failed" })
+          .eq("reference_id", metadata.reference)
+          .eq("status", "pending");
+        await supabaseAdmin.from(table)
+          .update(offerUpdate)
+          .eq("id", metadata.offerId)
+          .eq("status", "payment_pending");
+      }
+      return res.status(409).json({ message: "Payment has not completed yet." });
+    }
+
+    const result = await finalizeMessageOfferPayment({ userId: user.id, metadata, paymentIntent });
+    return res.json({ success: true, ...result });
+  } catch (error) {
+    console.error("[Offer] Could not complete offer payment:", error);
+    return res.status(500).json({ message: error instanceof Error ? error.message : "Could not complete offer payment." });
   }
 });
 

@@ -5,7 +5,7 @@ import CustomOfferCard, { type CustomOffer } from "@/components/messages/CustomO
 import { useConversations, useMessages, sendMessage, getInitials } from "@/lib/portalEngine";
 import { supabase } from "@/integrations/supabase/client";
 import { createMessageOffer } from "@/lib/api/messageOffers";
-import { Loader2, Send, FileText, DollarSign, X } from "lucide-react";
+import { ArrowLeft, Loader2, Send, FileText, DollarSign, X } from "lucide-react";
 import { toast } from "sonner";
 
 const A = "#2D9E6B", D = "#0F3D2E", B = "#EAE6E2", TM = "#1A1A1A", TS = "#6B7280";
@@ -20,6 +20,7 @@ export default function TherapistMessages() {
   const { user } = useAuth();
   const { data: convs, loading: loadingConvs, refetch: refetchConvs } = useConversations(user?.id);
   const [activeConvId, setActiveConvId] = useState<string | null>(null);
+  const [mobileChatOpen, setMobileChatOpen] = useState(false);
   const [draft, setDraft] = useState("");
   const [sending, setSending] = useState(false);
   const [showOfferModal, setShowOfferModal] = useState(false);
@@ -147,9 +148,9 @@ export default function TherapistMessages() {
         </span>
       </div>
 
-      <div style={{ display: "flex", gap: 20, alignItems: "flex-start", flexWrap: "wrap" }}>
+      <div className={`provider-message-shell${mobileChatOpen ? " is-chat-open" : ""}`} style={{ display: "flex", gap: 20, alignItems: "flex-start", flexWrap: "wrap" }}>
         {/* Inbox */}
-        <div style={{ width: 290, flexShrink: 0, background: "#fff", border: `1px solid ${B}`, borderRadius: 16, padding: 20, maxHeight: 580, overflowY: "auto" }}>
+        <div className="provider-message-inbox" style={{ width: 290, flexShrink: 0, background: "#fff", border: `1px solid ${B}`, borderRadius: 16, padding: 20, maxHeight: 580, overflowY: "auto" }}>
           <h3 style={{ fontFamily: "Inter,sans-serif", fontWeight: 700, fontSize: 17, color: D, margin: "0 0 14px" }}>Inbound Logs</h3>
           {loadingConvs
             ? <div style={{ display: "flex", justifyContent: "center", padding: 20 }}><Loader2 size={20} className="animate-spin" style={{ color: A }} /></div>
@@ -158,7 +159,7 @@ export default function TherapistMessages() {
               : convs.map(c => {
                 const isActive = c.id === (activeConvId ?? convs[0]?.id);
                 return (
-                  <div key={c.id} onClick={() => setActiveConvId(c.id)}
+                  <div key={c.id} onClick={() => { setActiveConvId(c.id); setMobileChatOpen(true); }}
                     style={{ display: "flex", alignItems: "center", gap: 10, padding: 10, borderRadius: 10, background: isActive ? "#F0FDF6" : "#fff", border: `1px solid ${isActive ? "rgba(45,158,107,0.25)" : B}`, cursor: "pointer", marginBottom: 8 }}>
                     <Av name={c.other_user?.full_name ?? null} url={c.other_user?.avatar_url} />
                     <div style={{ flex: 1, minWidth: 0 }}>
@@ -174,7 +175,7 @@ export default function TherapistMessages() {
         </div>
 
         {/* Chat panel */}
-        <div style={{ flex: "1 1 400px", background: "#fff", border: `1px solid ${B}`, borderRadius: 16, padding: 24, display: "flex", flexDirection: "column", minHeight: 520, maxHeight: 600 }}>
+        <div className="provider-message-chat" style={{ flex: "1 1 400px", background: "#fff", border: `1px solid ${B}`, borderRadius: 16, padding: 24, display: "flex", flexDirection: "column", minHeight: 520, maxHeight: 600 }}>
           {!activeConv
             ? <div style={{ flex: 1, display: "flex", alignItems: "center", justifyContent: "center" }}>
               <p style={{ fontFamily: "Inter,sans-serif", fontSize: 14, color: TS }}>Select a conversation</p>
@@ -183,6 +184,14 @@ export default function TherapistMessages() {
               {/* Top bar */}
               <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", paddingBottom: 16, borderBottom: `1px solid ${B}`, marginBottom: 4 }}>
                 <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
+                  <button
+                    type="button"
+                    className="provider-message-back"
+                    aria-label="Back to conversations"
+                    onClick={() => setMobileChatOpen(false)}
+                  >
+                    <ArrowLeft size={18} />
+                  </button>
                   <Av name={activeConv.other_user?.full_name ?? null} url={activeConv.other_user?.avatar_url} size={42} />
                   <div>
                     <p style={{ fontFamily: "Inter,sans-serif", fontWeight: 600, fontSize: 15, color: TM, margin: 0 }}>{activeConv.other_user?.full_name || "Patient"}</p>
@@ -248,7 +257,7 @@ export default function TherapistMessages() {
               </div>
 
               {/* Composer */}
-              <div style={{ borderTop: `1px solid ${B}`, paddingTop: 14 }}>
+              <div className="provider-message-composer" style={{ borderTop: `1px solid ${B}`, paddingTop: 14 }}>
                 <div style={{ display: "flex", alignItems: "center", gap: 10, padding: "10px 14px", background: "#F9F8F6", border: `1px solid ${B}`, borderRadius: 10 }}>
                   <input
                     value={draft}
@@ -277,8 +286,8 @@ export default function TherapistMessages() {
 
       {/* Custom Offer Modal */}
       {showOfferModal && (
-        <div style={{ position: "fixed", inset: 0, background: "rgba(0,0,0,0.5)", display: "flex", alignItems: "center", justifyContent: "center", zIndex: 1000 }} onClick={() => setShowOfferModal(false)}>
-          <div style={{ background: "#fff", borderRadius: 16, padding: 32, width: "90%", maxWidth: 520 }} onClick={e => e.stopPropagation()}>
+        <div className="provider-offer-overlay" style={{ position: "fixed", inset: 0, background: "rgba(0,0,0,0.5)", display: "flex", alignItems: "center", justifyContent: "center", zIndex: 1000 }} onClick={() => setShowOfferModal(false)}>
+          <div className="provider-offer-modal" style={{ background: "#fff", borderRadius: 16, padding: 32, width: "90%", maxWidth: 520 }} onClick={e => e.stopPropagation()}>
             <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 24 }}>
               <h2 style={{ fontFamily: "Inter,sans-serif", fontWeight: 700, fontSize: 22, color: D, margin: 0 }}>Create Custom Offer</h2>
               <X size={20} color={TS} style={{ cursor: "pointer" }} onClick={() => setShowOfferModal(false)} />
@@ -306,7 +315,7 @@ export default function TherapistMessages() {
                 />
               </div>
 
-              <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 12 }}>
+              <div className="provider-offer-fields" style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 12 }}>
                 <div>
                   <label style={{ fontFamily: "Inter,sans-serif", fontWeight: 600, fontSize: 13, color: TM, display: "block", marginBottom: 6 }}>Price ($) *</label>
                   <input

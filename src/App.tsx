@@ -72,6 +72,7 @@ const NewLearnerPayments = lazy(() => import("./pages/learner/LearnerPayments"))
 const LearnerSettings = lazy(() => import("./pages/learner/LearnerSettings"));
 const CourseCheckout = lazy(() => import("./pages/learner/CourseCheckout"));
 const SessionCheckout = lazy(() => import("./pages/learner/SessionCheckout"));
+const OfferPaymentReturn = lazy(() => import("./pages/learner/OfferPaymentReturn"));
 
 // Coach dashboard (Figma redesign - mirrors therapist portal)
 const CoachDashboard = lazy(() => import("./pages/coach/CoachDashboard"));
@@ -514,6 +515,14 @@ const App = () => {
                           <StripeProvider>
                             <SessionCheckout />
                           </StripeProvider>
+                        </ProtectedRoute>
+                      }
+                    />
+                    <Route
+                      path="/learner/offer-payment-return"
+                      element={
+                        <ProtectedRoute requiredRole="learner">
+                          <OfferPaymentReturn />
                         </ProtectedRoute>
                       }
                     />

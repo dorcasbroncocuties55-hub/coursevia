@@ -135,6 +135,39 @@
   margin-bottom: 12px;
 }
 
+.learner-profile-photo-heading,
+.learner-profile-photo {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+}
+
+.learner-profile-photo {
+  min-width: 0;
+}
+
+.learner-profile-photo-avatar {
+  width: 64px;
+  height: 64px;
+  flex: 0 0 64px;
+}
+
+.learner-profile-photo-input {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  clip-path: inset(50%);
+}
+
+.learner-profile-photo-hint {
+  margin: 12px 0 0;
+  color: #64748b;
+  font-size: 11px;
+}
+
 .learner-settings-card-heading p {
   margin: 5px 0 0;
 }
@@ -582,6 +615,19 @@
     gap: 7px;
     overflow-x: auto;
     padding-bottom: 2px;
+  }
+
+  .learner-settings-card-heading,
+  .learner-profile-photo-heading {
+    align-items: flex-start;
+  }
+
+  .learner-profile-photo-heading {
+    flex-direction: column;
+  }
+
+  .learner-settings-card {
+    padding: 18px;
   }
 
   .learner-settings-tabs button {

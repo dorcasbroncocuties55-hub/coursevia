@@ -52,9 +52,15 @@ export type Database = {
           id: string
           learner_id: string
           meeting_url: string | null
+          message_offer_id: string | null
+          custom_offer_id: string | null
+          offer_title: string | null
+          offer_description: string | null
+          offer_price: number | null
           notes: string | null
           scheduled_at: string
           service_id: string | null
+          service_delivery_mode: string | null
           status: string | null
           updated_at: string
         }
@@ -65,9 +71,15 @@ export type Database = {
           id?: string
           learner_id: string
           meeting_url?: string | null
+          message_offer_id?: string | null
+          custom_offer_id?: string | null
+          offer_title?: string | null
+          offer_description?: string | null
+          offer_price?: number | null
           notes?: string | null
           scheduled_at: string
           service_id?: string | null
+          service_delivery_mode?: string | null
           status?: string | null
           updated_at?: string
         }
@@ -78,9 +90,15 @@ export type Database = {
           id?: string
           learner_id?: string
           meeting_url?: string | null
+          message_offer_id?: string | null
+          custom_offer_id?: string | null
+          offer_title?: string | null
+          offer_description?: string | null
+          offer_price?: number | null
           notes?: string | null
           scheduled_at?: string
           service_id?: string | null
+          service_delivery_mode?: string | null
           status?: string | null
           updated_at?: string
         }

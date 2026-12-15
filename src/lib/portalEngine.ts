@@ -63,11 +63,16 @@ export interface Booking {
   notes: string | null;
   meeting_url: string | null;
   service_id: string | null;
+  message_offer_id?: string | null;
+  custom_offer_id?: string | null;
+  offer_title?: string | null;
+  offer_description?: string | null;
+  offer_price?: number | null;
   created_at: string;
   updated_at: string;
   // joined
   learner?: { full_name: string | null; avatar_url: string | null; email: string | null };
-  service?: { title: string; price: number } | null;
+  service?: { title: string; description?: string | null; price: number } | null;
 }
 
 export interface Message {
@@ -175,7 +180,27 @@ async function loadProviderBookings(
   if (error) throw error;
 
   const bookings = (data || []) as any[];
-  const learnerIds = [...new Set(bookings.map((booking) => booking.learner_id).filter(Boolean))];
+  const messageOfferIds = [...new Set(bookings.map((booking) => booking.message_offer_id).filter(Boolean))];
+  const customOfferIds = [...new Set(bookings.map((booking) => booking.custom_offer_id).filter(Boolean))];
+  const [messageOfferResult, customOfferResult] = await Promise.all([
+    messageOfferIds.length
+      ? supabase.from("message_offers").select("id,title,description,price").in("id", messageOfferIds)
+      : Promise.resolve({ data: [], error: null }),
+    customOfferIds.length
+      ? supabase.from("custom_offers").select("id,title,description,price").in("id", customOfferIds)
+      : Promise.resolve({ data: [], error: null }),
+  ]);
+  if (messageOfferResult.error) throw messageOfferResult.error;
+  if (customOfferResult.error) throw customOfferResult.error;
+  const offerById = new Map(
+    [...(messageOfferResult.data || []), ...(customOfferResult.data || [])]
+      .map((offer: any) => [offer.id, offer]),
+  );
+  const visibleBookings = bookings.filter((booking) => {
+    const offerId = booking.message_offer_id || booking.custom_offer_id;
+    return !offerId || ["confirmed", "completed"].includes((booking.status || "").toLowerCase());
+  });
+  const learnerIds = [...new Set(visibleBookings.map((booking) => booking.learner_id).filter(Boolean))];
   const { data: learners, error: learnersError } = learnerIds.length
     ? await supabase
         .from("profiles")
@@ -188,7 +213,9 @@ async function loadProviderBookings(
     (learners || []).map((learner) => [learner.user_id, learner]),
   );
 
-  return bookings.map((booking) => ({
+  return visibleBookings.map((booking) => {
+    const linkedOffer = offerById.get(booking.message_offer_id || booking.custom_offer_id);
+    return {
     ...booking,
     learner: learnersByUserId.get(booking.learner_id) ?? null,
     duration_minutes: booking.duration_minutes ?? booking.duration,
@@ -198,8 +225,15 @@ async function loadProviderBookings(
           ...booking.service,
           title: booking.service.title ?? booking.service.service_name ?? "Session",
         }
-      : null,
-  })) as Booking[];
+      : booking.offer_title || linkedOffer
+        ? {
+            title: booking.offer_title || linkedOffer?.title || "Custom offer",
+            description: booking.offer_description || linkedOffer?.description || null,
+            price: Number(booking.offer_price ?? linkedOffer?.price) || 0,
+          }
+        : null,
+    };
+  }) as Booking[];
 }
 
 export function useProviderBookings(

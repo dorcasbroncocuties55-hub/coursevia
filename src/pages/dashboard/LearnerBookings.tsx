@@ -17,8 +17,13 @@ interface Booking {
   meeting_url: string | null;
   notes: string | null;
   coach_id: string;
+  message_offer_id?: string | null;
+  custom_offer_id?: string | null;
+  offer_title?: string | null;
+  offer_description?: string | null;
+  offer_price?: number | null;
   provider?: { full_name: string | null; avatar_url: string | null } | null;
-  service?: { title: string; price: number } | null;
+  service?: { title: string; description?: string | null; price: number } | null;
 }
 
 function fmtDate(iso: string) {
@@ -57,8 +62,30 @@ export default function LearnerBookings() {
         `)
         .eq("learner_id", user.id)
         .order("scheduled_at", { ascending: false });
-      const bookingRows = (data as any[]) || [];
-      const coachIds = Array.from(new Set(bookingRows.map((b: any) => b.coach_id).filter(Boolean)));
+      const bookingRows = ((data as any[]) || []).filter((booking: any) => {
+        const isOfferBooking = Boolean(booking.message_offer_id || booking.custom_offer_id);
+        return !isOfferBooking || ["confirmed", "completed"].includes((booking.status || "").toLowerCase());
+      });
+      const messageOfferIds = Array.from(new Set(bookingRows.map((b: any) => b.message_offer_id).filter(Boolean)));
+      const customOfferIds = Array.from(new Set(bookingRows.map((b: any) => b.custom_offer_id).filter(Boolean)));
+      const [messageOfferResult, customOfferResult] = await Promise.all([
+        messageOfferIds.length
+          ? supabase.from("message_offers").select("id,title,description,price,sender_id").in("id", messageOfferIds)
+          : Promise.resolve({ data: [], error: null }),
+        customOfferIds.length
+          ? supabase.from("custom_offers").select("id,title,description,price,sender_id").in("id", customOfferIds)
+          : Promise.resolve({ data: [], error: null }),
+      ]);
+      if (messageOfferResult.error) console.error("Could not load offer details for bookings:", messageOfferResult.error);
+      if (customOfferResult.error) console.error("Could not load custom offer details for bookings:", customOfferResult.error);
+      const offerMap = new Map(
+        [...(messageOfferResult.data || []), ...(customOfferResult.data || [])]
+          .map((offer: any) => [offer.id, offer]),
+      );
+      const coachIds = Array.from(new Set(bookingRows.map((b: any) => {
+        const linkedOffer = offerMap.get(b.message_offer_id || b.custom_offer_id);
+        return linkedOffer?.sender_id || b.coach_id;
+      }).filter(Boolean)));
       const { data: coachProfiles } = coachIds.length
         ? await supabase
             .from("profiles")
@@ -70,7 +97,19 @@ export default function LearnerBookings() {
       );
       setBookings(bookingRows.map((booking: any) => ({
         ...booking,
-        provider: coachProfileMap.get(booking.coach_id) || null,
+        offer_title: booking.offer_title || offerMap.get(booking.message_offer_id || booking.custom_offer_id)?.title || null,
+        offer_description: booking.offer_description || offerMap.get(booking.message_offer_id || booking.custom_offer_id)?.description || null,
+        offer_price: booking.offer_price ?? offerMap.get(booking.message_offer_id || booking.custom_offer_id)?.price ?? null,
+        service: booking.message_offer_id || booking.custom_offer_id
+          ? {
+              title: booking.offer_title || offerMap.get(booking.message_offer_id || booking.custom_offer_id)?.title || "Custom offer",
+              description: booking.offer_description || offerMap.get(booking.message_offer_id || booking.custom_offer_id)?.description || null,
+              price: Number(booking.offer_price ?? offerMap.get(booking.message_offer_id || booking.custom_offer_id)?.price) || 0,
+            }
+          : booking.service,
+        provider: coachProfileMap.get(
+          offerMap.get(booking.message_offer_id || booking.custom_offer_id)?.sender_id || booking.coach_id,
+        ) || null,
       })) as Booking[]);
       setLoading(false);
     })();
@@ -125,7 +164,13 @@ export default function LearnerBookings() {
                           </div>
                           <div>
                             <p className="font-semibold text-foreground text-sm">{(b.provider as any)?.full_name || "Provider"}</p>
-                            <p className="text-xs text-muted-foreground mt-0.5">{(b.service as any)?.title || "Session"} · {b.duration_minutes}min</p>
+                            <p className="text-xs text-muted-foreground mt-0.5">
+                              {b.offer_title || (b.service as any)?.title || "Session"} · {b.duration_minutes}min
+                              {b.offer_price != null ? ` · $${Number(b.offer_price).toFixed(2)}` : ""}
+                            </p>
+                            {b.offer_description && (
+                              <p className="mt-1 max-w-xl text-xs text-muted-foreground">{b.offer_description}</p>
+                            )}
                             <div className="flex items-center gap-2 mt-1 text-xs text-muted-foreground">
                               {isVirtual ? <Video size={11} /> : <MapPin size={11} />}
                               <span>{fmtDate(b.scheduled_at)} at {fmtTime(b.scheduled_at)}</span>

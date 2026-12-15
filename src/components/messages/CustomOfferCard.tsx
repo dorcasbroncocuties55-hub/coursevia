@@ -1,7 +1,13 @@
 import { useState } from "react";
 import { CalendarDays, Check, Clock3, FileText, LoaderCircle, Sparkles, Video } from "lucide-react";
+import { loadStripe } from "@stripe/stripe-js";
 import { toast } from "sonner";
-import { respondToMessageOffer } from "@/lib/api/messageOffers";
+import {
+  acceptMessageOffer,
+  cancelMessageOfferPayment,
+  completeMessageOfferPayment,
+  respondToMessageOffer,
+} from "@/lib/api/messageOffers";
 import "./CustomOfferCard.css";
 
 export type CustomOffer = {
@@ -80,18 +86,60 @@ export default function CustomOfferCard({
   const table = offerTable || offer.offerTable || "custom_offers";
   const price = formatPrice(offer.price);
   const scheduledAt = formatSchedule(offer.scheduled_at);
-  const statusLabel = status.charAt(0).toUpperCase() + status.slice(1);
+  const statusLabel = status === "payment_pending"
+    ? "Payment processing"
+    : status.charAt(0).toUpperCase() + status.slice(1);
 
   const updateStatus = async (nextStatus: "accepted" | "declined") => {
     if (loading) return;
     setLoading(true);
     try {
-      const result = await respondToMessageOffer(offer.id, table, nextStatus);
+      if (nextStatus === "accepted") {
+        const payment = await acceptMessageOffer(offer.id, table);
+        if (payment.checkoutUrl) {
+          window.location.assign(payment.checkoutUrl);
+          return;
+        }
 
-      toast.success(nextStatus === "accepted" ? "Offer accepted." : "Offer declined.");
-      if (nextStatus === "accepted" && !result.emailSent) {
-        toast.warning(result.notificationMessage || "The offer was accepted, but the provider could not be emailed.");
+        if (payment.requiresAction && payment.clientSecret) {
+          const stripe = await loadStripe(import.meta.env.VITE_STRIPE_PUBLISHABLE_KEY || "");
+          if (!stripe) {
+            await cancelMessageOfferPayment({
+              offerId: offer.id,
+              table,
+              paymentIntentId: payment.paymentIntentId,
+            });
+            throw new Error("Secure card checkout is unavailable. Please try again later.");
+          }
+          const { error, paymentIntent } = await stripe.confirmCardPayment(payment.clientSecret);
+          if (error) {
+            await cancelMessageOfferPayment({
+              offerId: offer.id,
+              table,
+              paymentIntentId: payment.paymentIntentId,
+            });
+            throw new Error(error.message);
+          }
+          if (paymentIntent?.status !== "succeeded") throw new Error("Payment has not completed.");
+          const completed = await completeMessageOfferPayment({ paymentIntentId: paymentIntent.id });
+          toast.success("Payment received and offer accepted.");
+          if (!completed.emailSent) {
+            toast.warning(completed.notificationMessage || "The provider could not be emailed.");
+          }
+          onAction?.();
+          return;
+        }
+
+        if (!payment.success) throw new Error("Could not complete offer payment.");
+        toast.success("Payment received and offer accepted.");
+        if (!payment.emailSent) {
+          toast.warning(payment.notificationMessage || "The provider could not be emailed.");
+        }
+      } else {
+        await respondToMessageOffer(offer.id, table, "declined");
+        toast.success("Offer declined.");
       }
+
       onAction?.();
     } catch (error) {
       console.error(`Could not ${nextStatus} custom offer:`, error);
@@ -162,7 +210,7 @@ export default function CustomOfferCard({
             className="learner-custom-offer__accept"
           >
             {loading ? <LoaderCircle size={16} className="animate-spin" /> : <Check size={16} />}
-            Accept offer
+            Accept & pay
           </button>
           <button
             type="button"
@@ -173,6 +221,11 @@ export default function CustomOfferCard({
             Decline
           </button>
         </div>
+      )}
+      {isRecipient && isPending && (
+        <p className="learner-custom-offer__payment-note">
+          Accepting charges your saved payment method, or opens checkout if you don’t have one.
+        </p>
       )}
     </section>
   );

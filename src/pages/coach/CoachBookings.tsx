@@ -110,7 +110,11 @@ export default function CoachBookings() {
                       <p style={{ fontFamily: "Inter,sans-serif", fontSize: 11, color: TS, margin: 0, display: "flex", alignItems: "center", gap: 4 }}>
                         {isVirtual ? <Video size={9} /> : <MapPin size={9} />}
                         {b.service?.title || "Session"} · {b.duration_minutes}m
+                        {b.service?.price ? ` · $${Number(b.service.price).toFixed(2)}` : ""}
                       </p>
+                      {b.service?.description && (
+                        <p style={{ fontFamily: "Inter,sans-serif", fontSize: 11, color: TS, margin: "3px 0 0" }}>{b.service.description}</p>
+                      )}
                     </div>
                     <span style={{ padding: "3px 8px", borderRadius: 6, background: badge.bg, fontFamily: "Inter,sans-serif", fontWeight: 600, fontSize: 10, color: badge.text, textTransform: "uppercase", flexShrink: 0 }}>{badge.label}</span>
                     {b.meeting_url && b.status !== "cancelled" && (

@@ -1,7 +1,8 @@
-import { useCallback, useEffect, useMemo, useState, type FormEvent, type ReactNode } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type ChangeEvent, type FormEvent, type ReactNode } from "react";
 import { Link } from "react-router-dom";
 import {
   CheckCircle2,
+  Camera,
   Copy,
   Loader2,
   LockKeyhole,
@@ -12,6 +13,7 @@ import { toast } from "sonner";
 import DashboardLayout from "@/components/layouts/DashboardLayout";
 import { useAuth } from "@/contexts/AuthContext";
 import { supabase } from "@/integrations/supabase/client";
+import ProfileAvatar from "@/components/shared/ProfileAvatar";
 import {
   getCurrentLearnerSubscription,
   type CurrentSubscription,
@@ -152,6 +154,7 @@ export default function LearnerSettings() {
   const [tab, setTab] = useState<SettingsTab>("profile");
   const [modal, setModal] = useState<ModalType>(null);
   const [profileSaving, setProfileSaving] = useState(false);
+  const [avatarUploading, setAvatarUploading] = useState(false);
   const [passwordSaving, setPasswordSaving] = useState(false);
   const [sessionSaving, setSessionSaving] = useState(false);
   const [learningSaving, setLearningSaving] = useState<keyof LearningPreferences | null>(null);
@@ -171,6 +174,7 @@ export default function LearnerSettings() {
 
   const displayName = profile?.full_name || user?.user_metadata?.full_name || user?.user_metadata?.name || "";
   const currentEmail = user?.email || "";
+  const avatarInputRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
     const names = firstAndLastName(displayName);
@@ -324,6 +328,52 @@ export default function LearnerSettings() {
       toast.error(error instanceof Error ? error.message : "Could not save your profile.");
     } finally {
       setProfileSaving(false);
+    }
+  };
+
+  const uploadProfilePhoto = async (event: ChangeEvent<HTMLInputElement>) => {
+    const file = event.target.files?.[0];
+    event.target.value = "";
+    if (!file || !user?.id) return;
+
+    const extensions: Record<string, string> = {
+      "image/jpeg": "jpg",
+      "image/png": "png",
+      "image/webp": "webp",
+      "image/gif": "gif",
+    };
+    const extension = extensions[file.type];
+    if (!extension) {
+      toast.error("Choose a JPG, PNG, WebP, or GIF image.");
+      return;
+    }
+    if (file.size > 5 * 1024 * 1024) {
+      toast.error("Choose an image smaller than 5 MB.");
+      return;
+    }
+
+    setAvatarUploading(true);
+    try {
+      const path = `${user.id}/profile-${Date.now()}.${extension}`;
+      const { error: uploadError } = await supabase.storage
+        .from("avatars")
+        .upload(path, file, { contentType: file.type, cacheControl: "3600", upsert: false });
+      if (uploadError) throw uploadError;
+
+      const { data } = supabase.storage.from("avatars").getPublicUrl(path);
+      const { error: profileError } = await supabase
+        .from("profiles")
+        .update({ avatar_url: data.publicUrl })
+        .eq("user_id", user.id);
+      if (profileError) throw profileError;
+
+      await refreshProfile();
+      toast.success(profile?.avatar_url ? "Profile photo changed." : "Profile photo uploaded.");
+    } catch (error) {
+      console.error("Could not upload learner profile photo:", error);
+      toast.error(error instanceof Error ? error.message : "Could not upload your profile photo.");
+    } finally {
+      setAvatarUploading(false);
     }
   };
 
@@ -483,6 +533,41 @@ export default function LearnerSettings() {
           {tab === "profile" && (
             <div className="learner-settings-columns">
               <div className="learner-settings-main-column">
+                <SettingCard>
+                  <div className="learner-settings-card-heading learner-profile-photo-heading">
+                    <div className="learner-profile-photo">
+                      <ProfileAvatar
+                        src={profile?.avatar_url}
+                        name={displayName}
+                        className="learner-profile-photo-avatar"
+                      />
+                      <div>
+                        <h2>Profile photo</h2>
+                        <p>Use a clear image so people recognize you across Coursevia.</p>
+                      </div>
+                    </div>
+                    <div>
+                      <input
+                        ref={avatarInputRef}
+                        className="learner-profile-photo-input"
+                        type="file"
+                        accept="image/jpeg,image/png,image/webp,image/gif"
+                        onChange={uploadProfilePhoto}
+                        aria-label="Choose a profile photo"
+                      />
+                      <button
+                        className="learner-settings-button secondary"
+                        type="button"
+                        disabled={avatarUploading}
+                        onClick={() => avatarInputRef.current?.click()}
+                      >
+                        {avatarUploading ? <Loader2 size={15} className="learner-settings-spinner" /> : <Camera size={15} />}
+                        {avatarUploading ? "Uploading…" : profile?.avatar_url ? "Change photo" : "Upload photo"}
+                      </button>
+                    </div>
+                  </div>
+                  <p className="learner-profile-photo-hint">JPG, PNG, WebP, or GIF · up to 5 MB</p>
+                </SettingCard>
                 <SettingCard>
                   <div className="learner-settings-card-heading">
                     <div><h2>Profile details</h2><p>Update your personal information.</p></div>

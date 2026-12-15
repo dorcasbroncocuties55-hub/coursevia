@@ -180,6 +180,13 @@
   background: #f7faf8;
 }
 
+.learner-custom-offer__payment-note {
+  margin: -7px 16px 14px;
+  color: #687972;
+  font-size: 10px;
+  line-height: 1.5;
+}
+
 .learner-custom-offer--unavailable {
   display: flex;
   align-items: center;

@@ -3,7 +3,7 @@ import { backendRequest } from "@/lib/backendApi";
 
 type MessageOfferResponse = {
   success: boolean;
-  offer: {
+  offer?: {
     id: string;
     sender_id: string;
     receiver_id: string;
@@ -11,6 +11,11 @@ type MessageOfferResponse = {
   };
   emailSent: boolean;
   notificationMessage?: string;
+  checkoutUrl?: string;
+  bookingId?: string;
+  requiresAction?: boolean;
+  clientSecret?: string;
+  paymentIntentId?: string;
 };
 
 const authenticatedRequest = async <T>(path: string, body: unknown): Promise<T> => {
@@ -38,8 +43,23 @@ export const createMessageOffer = (offer: {
 export const respondToMessageOffer = (
   offerId: string,
   table: "custom_offers" | "message_offers",
-  status: "accepted" | "declined",
+  status: "declined",
 ) => authenticatedRequest<MessageOfferResponse>(`/api/message-offers/${encodeURIComponent(offerId)}/respond`, {
   table,
   status,
 });
+
+export const acceptMessageOffer = (offerId: string, table: "custom_offers" | "message_offers") =>
+  authenticatedRequest<MessageOfferResponse>(`/api/message-offers/${encodeURIComponent(offerId)}/accept`, { table });
+
+export const completeMessageOfferPayment = (payment: {
+  paymentIntentId?: string;
+  checkoutSessionId?: string;
+}) => authenticatedRequest<MessageOfferResponse>("/api/message-offers/complete-payment", payment);
+
+export const cancelMessageOfferPayment = (payment: {
+  offerId: string;
+  table: "custom_offers" | "message_offers";
+  paymentIntentId?: string;
+  checkoutSessionId?: string;
+}) => authenticatedRequest<MessageOfferResponse>("/api/message-offers/cancel-payment", payment);
