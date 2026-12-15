@@ -1,77 +1,165 @@
 import Navbar from "@/components/landing/Navbar";
 import Footer from "@/components/landing/Footer";
-import { useParams, Link } from "react-router-dom";
+import { useNavigate, useParams, Link } from "react-router-dom";
 import { useEffect, useMemo, useState } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/contexts/AuthContext";
 import { Button } from "@/components/ui/button";
-import { BookOpen, Clock, ChevronDown, ChevronRight, Lock, Star, Users, Globe, CheckCircle2, Play, Award, ShieldCheck } from "lucide-react";
+import { BookOpen, Clock, ChevronDown, ChevronRight, Lock, Star, Users, CheckCircle2, Play, ShieldCheck } from "lucide-react";
 import PaymentModal from "@/components/PaymentModal";
+import { enrollInFreeCourse } from "@/lib/paymentGateway";
+import { toast } from "sonner";
 
 const CourseDetails = () => {
+  const navigate = useNavigate();
   const { slug } = useParams();
   const { user } = useAuth();
   const [course, setCourse] = useState<any>(null);
   const [episodes, setEpisodes] = useState<any[]>([]);
   const [creator, setCreator] = useState<any>(null);
+  const [categoryName, setCategoryName] = useState("");
   const [hasAccess, setHasAccess] = useState(false);
   const [showPayment, setShowPayment] = useState(false);
+  const [freeEnrollmentLoading, setFreeEnrollmentLoading] = useState(false);
+  const [courseLoading, setCourseLoading] = useState(true);
+  const [courseLoadError, setCourseLoadError] = useState("");
   const [openCurriculum, setOpenCurriculum] = useState(true);
 
   useEffect(() => {
+    let active = true;
     const fetchUnified = async () => {
       if (!slug) return false;
-      const { data: contentItem } = await supabase.from("content_items" as any).select("*").eq("slug", slug).eq("content_type", "course").maybeSingle();
+      const { data: contentItem, error: contentError } = await supabase.from("content_items" as any).select("*").eq("slug", slug).eq("content_type", "course").eq("is_published", true).maybeSingle();
+      if (contentError) throw contentError;
       if (!contentItem) return false;
+      if (!active) return true;
       setCourse(contentItem);
+      setCategoryName(contentItem.category || "");
       const [episodesRes, creatorRes] = await Promise.all([
         supabase.from("content_episodes" as any).select("*").eq("content_id", contentItem.id).order("episode_number", { ascending: true }),
         supabase.from("profiles").select("full_name, avatar_url, profile_slug, profession, bio").eq("user_id", contentItem.owner_id).maybeSingle(),
       ]);
+      if (episodesRes.error) throw episodesRes.error;
+      if (creatorRes.error) throw creatorRes.error;
+      if (!active) return true;
       setEpisodes((episodesRes.data as any[]) || []);
       setCreator(creatorRes.data);
       if (user) {
-        const { data: purchase } = await supabase.from("content_purchases" as any).select("id").eq("user_id", user.id).eq("content_id", contentItem.id).maybeSingle();
+        const { data: purchase, error: purchaseError } = await supabase.from("content_purchases" as any).select("id").eq("user_id", user.id).eq("content_id", contentItem.id).maybeSingle();
+        if (purchaseError) throw purchaseError;
+        if (!active) return true;
         setHasAccess(!!purchase);
-      }
+      } else setHasAccess(false);
       return true;
     };
 
     const fetchFallback = async () => {
-      if (!slug) return;
-      const { data: courseData } = await supabase.from("courses").select("*").eq("slug", slug).maybeSingle();
-      if (!courseData) return;
+      if (!slug) return false;
+      const { data: courseData, error: courseError } = await supabase.from("courses").select("*").eq("slug", slug).eq("status", "published").maybeSingle();
+      if (courseError) throw courseError;
+      if (!courseData) return false;
+      if (!active) return true;
       setCourse(courseData);
-      const [creatorRes, sectionsRes] = await Promise.all([
+      const [creatorRes, sectionsRes, categoryRes] = await Promise.all([
         supabase.from("profiles").select("full_name, avatar_url, profile_slug, profession, bio").eq("user_id", courseData.creator_id).maybeSingle(),
         supabase.from("course_sections").select("*, course_lessons(*)").eq("course_id", courseData.id).order("sort_order"),
+        courseData.category_id
+          ? supabase.from("categories").select("name").eq("id", courseData.category_id).maybeSingle()
+          : Promise.resolve({ data: null, error: null }),
       ]);
+      if (creatorRes.error) throw creatorRes.error;
+      if (sectionsRes.error) throw sectionsRes.error;
+      if (categoryRes.error) throw categoryRes.error;
+      if (!active) return;
       setCreator(creatorRes.data);
-      const flat = (sectionsRes.data || []).flatMap((s: any, i: number) =>
-        (s.course_lessons || []).map((l: any, j: number) => ({ id: l.id, title: l.title, description: l.description, video_url: l.video_url, episode_number: i * 100 + j + 1, duration_seconds: l.duration_seconds || 0 }))
-      );
+      setCategoryName(categoryRes.data?.name || courseData.category || "");
+      const flat = (sectionsRes.data || [])
+        .flatMap((section: any) => [...(section.course_lessons || [])]
+          .sort((a: any, b: any) => Number(a.sort_order || 0) - Number(b.sort_order || 0)))
+        .map((lesson: any, index: number) => ({
+          id: lesson.id,
+          title: lesson.title,
+          description: lesson.description,
+          video_url: lesson.video_url,
+          episode_number: index + 1,
+          duration_seconds: lesson.duration_seconds || 0,
+        }));
       setEpisodes(flat);
       if (user) {
-        const { data: access } = await supabase.from("content_access").select("id").eq("user_id", user.id).eq("content_id", courseData.id).eq("content_type", "course").maybeSingle();
+        const { data: access, error: accessError } = await supabase.from("content_access").select("id").eq("user_id", user.id).eq("content_id", courseData.id).eq("content_type", "course").maybeSingle();
+        if (accessError) throw accessError;
+        if (!active) return;
         setHasAccess(!!access);
-      }
+      } else setHasAccess(false);
+      return true;
     };
 
-    (async () => { const ok = await fetchUnified(); if (!ok) await fetchFallback(); })();
+    setCourse(null);
+    setEpisodes([]);
+    setCreator(null);
+    setHasAccess(false);
+    setCourseLoading(true);
+    setCourseLoadError("");
+    (async () => {
+      try {
+        const ok = await fetchUnified();
+        const found = ok || await fetchFallback();
+        if (active && !found) setCourseLoadError("This course could not be found.");
+      } catch (error) {
+        if (active) setCourseLoadError(error instanceof Error ? error.message : "Could not load this course.");
+      } finally {
+        if (active) setCourseLoading(false);
+      }
+    })();
+    return () => { active = false; };
   }, [slug, user]);
 
   const totalDuration = useMemo(() => episodes.reduce((a, e) => a + Number(e.duration_seconds || 0), 0), [episodes]);
   const hours = Math.floor(totalDuration / 3600);
   const mins = Math.floor((totalDuration % 3600) / 60);
 
-  if (!course) return (
+  const enrollForFree = async () => {
+    if (!user) {
+      navigate("/login");
+      return;
+    }
+    setFreeEnrollmentLoading(true);
+    try {
+      const result = await enrollInFreeCourse(course.id);
+      setHasAccess(true);
+      toast.success("You are enrolled in this course.");
+      navigate(`/learner/courses/${result.courseId}`);
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Could not enroll in this course.");
+    } finally {
+      setFreeEnrollmentLoading(false);
+    }
+  };
+
+  if (courseLoading) return (
     <div className="min-h-screen bg-background flex items-center justify-center">
       <div className="animate-spin h-8 w-8 border-4 border-primary border-t-transparent rounded-full" />
     </div>
   );
+  if (courseLoadError) return (
+    <div className="min-h-screen bg-background flex flex-col items-center justify-center gap-4 px-4 text-center">
+      <p role="alert" className="text-muted-foreground">{courseLoadError}</p>
+      <Link to="/courses" className="text-primary underline">Browse courses</Link>
+    </div>
+  );
+  if (!course) return (
+    <div className="min-h-screen bg-background flex flex-col items-center justify-center gap-4 px-4 text-center">
+      <p role="alert" className="text-muted-foreground">{courseLoadError || "This course could not be found."}</p>
+      <Link to="/courses" className="text-primary underline">Browse courses</Link>
+    </div>
+  );
 
   const price = Number(course.price || 0);
-  const rating = Number(course.rating || 4.5).toFixed(1);
+  const ratingValue = Number(course.rating ?? course.average_rating ?? 0);
+  const rating = ratingValue > 0 ? ratingValue.toFixed(1) : null;
+  const learningOutcomes = Array.isArray(course.learning_outcomes)
+    ? course.learning_outcomes.filter((item: unknown): item is string => typeof item === "string" && item.trim().length > 0)
+    : [];
 
   return (
     <div className="min-h-screen bg-[#f7f9fa]">
@@ -82,8 +170,8 @@ const CourseDetails = () => {
         <div className="container-wide py-10">
           <div className="max-w-3xl">
             <div className="flex items-center gap-2 mb-3">
-              {course.category && (
-                <span className="text-xs font-medium text-amber-400 bg-amber-400/10 px-2.5 py-1 rounded-full">{course.category}</span>
+              {(categoryName || course.category) && (
+                <span className="text-xs font-medium text-amber-400 bg-amber-400/10 px-2.5 py-1 rounded-full">{categoryName || course.category}</span>
               )}
               <span className="text-xs text-gray-400">Course</span>
             </div>
@@ -91,17 +179,18 @@ const CourseDetails = () => {
             <p className="text-gray-300 text-base mb-4 leading-relaxed">{course.short_description || course.description}</p>
 
             <div className="flex flex-wrap items-center gap-4 text-sm mb-4">
-              <div className="flex items-center gap-1">
-                <span className="font-bold text-amber-400">{rating}</span>
-                <div className="flex">
-                  {[1,2,3,4,5].map(i => (
-                    <Star key={i} size={13} className={i <= Math.round(Number(rating)) ? "fill-amber-400 text-amber-400" : "text-gray-600"} />
-                  ))}
+              {rating && (
+                <div className="flex items-center gap-1">
+                  <span className="font-bold text-amber-400">{rating}</span>
+                  <div className="flex">
+                    {[1,2,3,4,5].map(i => (
+                      <Star key={i} size={13} className={i <= Math.round(ratingValue) ? "fill-amber-400 text-amber-400" : "text-gray-600"} />
+                    ))}
+                  </div>
+                  <span className="text-gray-400">({course.total_reviews || 0} reviews)</span>
                 </div>
-                <span className="text-gray-400">({course.total_students || 0} students)</span>
-              </div>
+              )}
               <span className="flex items-center gap-1 text-gray-400"><Users size={13} /> {course.total_students || 0} enrolled</span>
-              <span className="flex items-center gap-1 text-gray-400"><Globe size={13} /> English</span>
             </div>
 
             {creator && (
@@ -124,17 +213,17 @@ const CourseDetails = () => {
           <div className="space-y-6">
 
             {/* What you'll learn */}
-            <div className="bg-white rounded-xl border border-gray-200 p-6">
+            {learningOutcomes.length > 0 && <div className="bg-white rounded-xl border border-gray-200 p-6">
               <h2 className="text-xl font-bold text-gray-900 mb-4">What you'll learn</h2>
               <div className="grid sm:grid-cols-2 gap-2">
-                {(course.learning_outcomes || ["Practical skills you can apply immediately", "Expert-led instruction", "Lifetime access to content", "Certificate of completion"]).slice(0, 8).map((item: string, i: number) => (
+                {learningOutcomes.slice(0, 8).map((item: string, i: number) => (
                   <div key={i} className="flex items-start gap-2 text-sm text-gray-700">
                     <CheckCircle2 size={15} className="text-gray-900 shrink-0 mt-0.5" />
                     {item}
                   </div>
                 ))}
               </div>
-            </div>
+            </div>}
 
             {/* Course content */}
             <div className="bg-white rounded-xl border border-gray-200 overflow-hidden">
@@ -219,8 +308,12 @@ const CourseDetails = () => {
                 </div>
 
                 {!hasAccess ? (
-                  <Button className="w-full h-12 text-base font-semibold bg-purple-700 hover:bg-purple-800 text-white" onClick={() => setShowPayment(true)}>
-                    {price === 0 ? "Enroll for Free" : "Buy Now"}
+                  <Button
+                    className="w-full h-12 text-base font-semibold bg-purple-700 hover:bg-purple-800 text-white"
+                    disabled={freeEnrollmentLoading}
+                    onClick={() => price === 0 ? void enrollForFree() : setShowPayment(true)}
+                  >
+                    {freeEnrollmentLoading ? "Enrolling…" : price === 0 ? "Enroll for Free" : "Buy Now"}
                   </Button>
                 ) : (
                   <Button className="w-full h-12 text-base font-semibold" variant="outline">
@@ -228,16 +321,12 @@ const CourseDetails = () => {
                   </Button>
                 )}
 
-                <p className="text-xs text-center text-gray-400">30-Day Money-Back Guarantee</p>
-
                 <div className="border-t border-gray-100 pt-4 space-y-2">
                   <p className="text-sm font-semibold text-gray-900">This course includes:</p>
                   {[
                     { icon: BookOpen, text: `${episodes.length} lessons` },
                     { icon: Clock, text: `${hours > 0 ? `${hours}h ` : ""}${mins}m of content` },
-                    { icon: Globe, text: "Full lifetime access" },
-                    { icon: Award, text: "Certificate of completion" },
-                    { icon: ShieldCheck, text: "Secure payment" },
+                    ...(price > 0 ? [{ icon: ShieldCheck, text: "Secure payment" }] : []),
                   ].map(({ icon: Icon, text }) => (
                     <div key={text} className="flex items-center gap-2 text-sm text-gray-600">
                       <Icon size={14} className="text-gray-400 shrink-0" />

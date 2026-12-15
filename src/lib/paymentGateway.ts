@@ -64,6 +64,12 @@ export const initializeBookingCheckout = (bookingId: string) =>
     {},
   );
 
+export const enrollInFreeCourse = (courseId: string) =>
+  authenticatedPaymentRequest<{ success: boolean; courseId: string }>(
+    `/api/courses/${encodeURIComponent(courseId)}/enroll-free`,
+    {},
+  );
+
 export const cancelPendingBookingCheckout = (bookingId: string, reference?: string) =>
   authenticatedPaymentRequest<{ success: boolean }>(
     `/api/bookings/${encodeURIComponent(bookingId)}/cancel-pending`,
@@ -72,14 +78,8 @@ export const cancelPendingBookingCheckout = (bookingId: string, reference?: stri
 
 export const initializeCheckout = async (
   payload: CheckoutInitializePayload,
-): Promise<CheckoutInitializeResponse> => {
-  const response = await fetch(buildBackendUrl("/api/checkout/initialize"), {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(payload),
-  });
-  return readJson<CheckoutInitializeResponse>(response);
-};
+): Promise<CheckoutInitializeResponse> =>
+  authenticatedPaymentRequest<CheckoutInitializeResponse>("/api/checkout/initialize", payload);
 
 export const verifyCheckout = async (
   reference: string,

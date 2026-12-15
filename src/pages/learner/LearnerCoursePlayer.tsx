@@ -410,9 +410,19 @@ export default function LearnerCoursePlayer() {
                         </video>
                       ) : (
                         <div className="learner-video-message">
-                          {videoLoading ? <Loader2 className="learner-course-player-spinner" size={28} /> : videoError ? <LockKeyhole size={26} /> : <Play size={26} />}
-                          <strong>{videoLoading ? "Loading lesson video" : videoError ? "Video unavailable" : "No video for this lesson"}</strong>
-                          {videoError && <span>{videoError}</span>}
+                          {currentLesson?.description && !currentLesson.video_url ? (
+                            <article>
+                              <BookOpen size={26} />
+                              <strong>Lesson text</strong>
+                              <p>{currentLesson.description}</p>
+                            </article>
+                          ) : (
+                            <>
+                              {videoLoading ? <Loader2 className="learner-course-player-spinner" size={28} /> : videoError ? <LockKeyhole size={26} /> : <Play size={26} />}
+                              <strong>{videoLoading ? "Loading lesson video" : videoError ? "Video unavailable" : "No video for this lesson"}</strong>
+                              {videoError && <span>{videoError}</span>}
+                            </>
+                          )}
                         </div>
                       )}
                     </section>

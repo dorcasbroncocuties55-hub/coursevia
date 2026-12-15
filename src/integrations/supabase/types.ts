@@ -450,6 +450,7 @@ export type Database = {
       }
       courses: {
         Row: {
+          category: string | null
           category_id: string | null
           created_at: string
           creator_id: string
@@ -459,6 +460,7 @@ export type Database = {
           is_featured: boolean | null
           level: string | null
           preview_video_url: string | null
+          published_at: string | null
           price: number
           rating: number | null
           short_description: string | null
@@ -471,6 +473,7 @@ export type Database = {
           updated_at: string
         }
         Insert: {
+          category?: string | null
           category_id?: string | null
           created_at?: string
           creator_id: string
@@ -480,6 +483,7 @@ export type Database = {
           is_featured?: boolean | null
           level?: string | null
           preview_video_url?: string | null
+          published_at?: string | null
           price?: number
           rating?: number | null
           short_description?: string | null
@@ -492,6 +496,7 @@ export type Database = {
           updated_at?: string
         }
         Update: {
+          category?: string | null
           category_id?: string | null
           created_at?: string
           creator_id?: string
@@ -501,6 +506,7 @@ export type Database = {
           is_featured?: boolean | null
           level?: string | null
           preview_video_url?: string | null
+          published_at?: string | null
           price?: number
           rating?: number | null
           short_description?: string | null

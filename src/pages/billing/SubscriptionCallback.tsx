@@ -9,7 +9,7 @@ import { Loader2, CheckCircle2, XCircle } from "lucide-react";
 const getFallbackPath = (type?: string) => {
   switch (type) {
     case "booking":      return "/dashboard/bookings";
-    case "course":       return "/dashboard/courses";
+    case "course":       return "/learner/courses";
     case "video":        return "/dashboard/videos";
     case "subscription": return "/dashboard/subscription";
     default:             return "/dashboard";

@@ -5,24 +5,6 @@ import { supabase } from "@/integrations/supabase/client";
 import { Link } from "react-router-dom";
 import { BookOpen, PlayCircle, Search, Star, ChevronRight } from "lucide-react";
 
-// Same categories as home page
-const CATEGORIES = [
-  { label: "All",                  icon: "🎯" },
-  { label: "Development",          icon: "💻" },
-  { label: "Business",             icon: "💼" },
-  { label: "Design",               icon: "🎨" },
-  { label: "Marketing",            icon: "📣" },
-  { label: "Finance",              icon: "💰" },
-  { label: "Health & Wellness",    icon: "🧘" },
-  { label: "Music",                icon: "🎵" },
-  { label: "Photography",          icon: "📷" },
-  { label: "Personal Development", icon: "🌱" },
-  { label: "Technology",           icon: "⚙️" },
-  { label: "Language",             icon: "🌍" },
-  { label: "Data Science",         icon: "📊" },
-  { label: "AI & Machine Learning",icon: "🤖" },
-];
-
 const SORT_OPTIONS = [
   { value: "newest",     label: "Newest" },
   { value: "popular",    label: "Most Popular" },
@@ -38,6 +20,8 @@ const Courses = () => {
   const [category, setCategory]         = useState("All");
   const [sort, setSort]                 = useState("newest");
   const [loading, setLoading]           = useState(true);
+  const [loadError, setLoadError]       = useState("");
+  const [categories, setCategories]     = useState<string[]>([]);
   const debounceRef = useRef<ReturnType<typeof setTimeout>>();
 
   const handleQueryChange = (val: string) => {
@@ -49,24 +33,50 @@ const Courses = () => {
   useEffect(() => {
     const load = async () => {
       setLoading(true);
-      const { data } = await supabase
+      setLoadError("");
+      try {
+        const [
+          { data: unified, error: unifiedError },
+          { data: fallback, error: fallbackError },
+          { data: categoryRows, error: categoryError },
+        ] = await Promise.all([
+          supabase
         .from("content_items" as any)
         .select("*")
         .eq("content_type", "course")
         .eq("is_published", true)
-        .order("created_at", { ascending: false });
+        .order("created_at", { ascending: false }),
+          supabase
+            .from("courses")
+            .select("*")
+            .eq("status", "published")
+            .order("created_at", { ascending: false }),
+          supabase.from("categories").select("id, name").order("name"),
+        ]);
+        if (unifiedError) throw unifiedError;
+        if (fallbackError) throw fallbackError;
+        if (categoryError) throw categoryError;
 
-      if (data && data.length > 0) { setCourses(data as any[]); setLoading(false); return; }
-
-      const fallback = await supabase
-        .from("courses")
-        .select("*")
-        .eq("status", "published")
-        .order("created_at", { ascending: false });
-      setCourses(fallback.data || []);
-      setLoading(false);
+        const fallbackCourses = fallback || [];
+        const categoryNames = new Map((categoryRows || []).map((item) => [item.id, item.name]));
+        const courseRows = fallbackCourses.map((course) => ({
+          ...course,
+          category: course.category || categoryNames.get(course.category_id) || "",
+        }));
+        const existingSlugs = new Set((unified || []).map((course: any) => course.slug));
+        const publishedCourses = [...(unified || []), ...courseRows.filter((course) => !existingSlugs.has(course.slug))] as any[];
+        setCourses(publishedCourses);
+        setCategories([...new Set([
+          ...(categoryRows || []).map((item) => item.name),
+          ...publishedCourses.map((course) => course.category).filter((value): value is string => Boolean(value)),
+        ])].sort((a, b) => a.localeCompare(b)));
+      } catch (error) {
+        setLoadError(error instanceof Error ? error.message : "Could not load courses.");
+      } finally {
+        setLoading(false);
+      }
     };
-    load();
+    void load();
   }, []);
 
   const filtered = useMemo(() => {
@@ -74,14 +84,14 @@ const Courses = () => {
       const hay = `${c.title} ${c.short_description || ""} ${c.description || ""} ${c.category || ""}`.toLowerCase();
       return (
         (!debouncedQuery.trim() || hay.includes(debouncedQuery.toLowerCase())) &&
-        (category === "All" || hay.includes(category.toLowerCase()))
+        (category === "All" || c.category === category)
       );
     });
     switch (sort) {
-      case "popular":    result = [...result].sort((a, b) => (b.total_students || 0) - (a.total_students || 0)); break;
+      case "popular":    result = [...result].sort((a, b) => Number(b.total_students || 0) - Number(a.total_students || 0)); break;
       case "price_low":  result = [...result].sort((a, b) => Number(a.price || 0) - Number(b.price || 0)); break;
       case "price_high": result = [...result].sort((a, b) => Number(b.price || 0) - Number(a.price || 0)); break;
-      case "rating":     result = [...result].sort((a, b) => Number(b.rating || 0) - Number(a.rating || 0)); break;
+      case "rating":     result = [...result].sort((a, b) => Number(b.rating ?? b.average_rating ?? 0) - Number(a.rating ?? a.average_rating ?? 0)); break;
     }
     return result;
   }, [courses, debouncedQuery, category, sort]);
@@ -120,7 +130,7 @@ const Courses = () => {
       <div className="bg-white border-b border-gray-200 sticky top-16 z-30 shadow-sm">
         <div className="container-wide">
           <div className="flex items-center gap-0 overflow-x-auto scrollbar-hide">
-            {CATEGORIES.map((cat) => (
+            {[{ label: "All" }, ...categories.map((label) => ({ label }))].map((cat) => (
               <button
                 key={cat.label}
                 onClick={() => setCategory(cat.label)}
@@ -130,7 +140,6 @@ const Courses = () => {
                     : "border-transparent text-gray-600 hover:text-primary"
                 }`}
               >
-                <span>{cat.icon}</span>
                 {cat.label}
               </button>
             ))}
@@ -164,14 +173,14 @@ const Courses = () => {
           </div>
         </div>
 
-        {/* Featured row */}
-        {category === "All" && !debouncedQuery && courses.length > 0 && (
+          {/* Featured row */}
+        {category === "All" && !debouncedQuery && courses.some((course) => course.is_featured) && (
           <div className="mb-10">
             <div className="flex items-center justify-between mb-4">
               <h2 className="text-xl font-bold text-gray-900">Featured Courses</h2>
             </div>
             <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
-              {courses.slice(0, 4).map(course => (
+              {courses.filter((course) => course.is_featured).slice(0, 4).map(course => (
                 <CourseCard key={course.id} course={course} featured />
               ))}
             </div>
@@ -195,6 +204,10 @@ const Courses = () => {
                   </div>
                 </div>
               ))}
+            </div>
+          ) : loadError ? (
+            <div role="alert" className="rounded-xl border border-red-200 bg-red-50 px-5 py-4 text-sm text-red-800">
+              Could not load courses: {loadError}
             </div>
           ) : filtered.length === 0 ? (
             <div className="rounded-xl border border-gray-200 bg-white py-20 text-center">
@@ -253,15 +266,17 @@ const CourseCard = ({ course, featured = false }: { course: any; featured?: bool
       </p>
 
       {/* Rating */}
-      <div className="flex items-center gap-1 mt-2">
-        <span className="text-xs font-bold text-amber-700">{Number(course.rating || 4.5).toFixed(1)}</span>
-        <div className="flex">
-          {[1,2,3,4,5].map(i => (
-            <Star key={i} size={11} className={i <= Math.round(Number(course.rating || 4.5)) ? "fill-amber-400 text-amber-400" : "text-gray-300"} />
-          ))}
+      {(Number(course.rating ?? course.average_rating ?? 0) > 0) && (
+        <div className="flex items-center gap-1 mt-2">
+          <span className="text-xs font-bold text-amber-700">{Number(course.rating ?? course.average_rating).toFixed(1)}</span>
+          <div className="flex">
+            {[1,2,3,4,5].map(i => (
+              <Star key={i} size={11} className={i <= Math.round(Number(course.rating ?? course.average_rating)) ? "fill-amber-400 text-amber-400" : "text-gray-300"} />
+            ))}
+          </div>
+          <span className="text-xs text-gray-500">({Number(course.total_reviews || 0)} reviews)</span>
         </div>
-        <span className="text-xs text-gray-500">({course.total_students || 0})</span>
-      </div>
+      )}
 
       {/* Price */}
       <div className="mt-2 flex items-center gap-2">

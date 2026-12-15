@@ -250,6 +250,25 @@ const createSessionPaymentAndEarnings = async ({ bookingId, paymentId, grossAmou
 const markPaymentVerified = async ({ reference, type, userId, contentId, amount, metadata = {} }) => {
   if (!supabaseAdmin) return;
 
+  if (type === "course" && userId && contentId) {
+    const { data: existingAccess, error: accessLookupError } = await supabaseAdmin
+      .from("content_access")
+      .select("id")
+      .eq("user_id", userId)
+      .eq("content_id", contentId)
+      .eq("content_type", "course")
+      .maybeSingle();
+    if (accessLookupError) throw accessLookupError;
+    if (!existingAccess) {
+      const { error: accessInsertError } = await supabaseAdmin.from("content_access").insert({
+        user_id: userId,
+        content_id: contentId,
+        content_type: "course",
+      });
+      if (accessInsertError) throw accessInsertError;
+    }
+  }
+
   const { data: existingPayment, error: existingPaymentError } = await supabaseAdmin
     .from("payments")
     .select("id, status, stripe_payment_intent_id, commission_settled")
@@ -937,9 +956,27 @@ app.post("/api/checkout/initialize", async (req, res) => {
   try {
     const { email, user_id: userId, type, amount, content_id: contentId, content_title: contentTitle, plan, callback_url: callbackUrl } = req.body || {};
     if (!email || !userId || !type) return res.status(400).json({ message: "email, user_id, and type are required." });
+    const user = await getAuthenticatedUser(req);
+    if (!user) return res.status(401).json({ message: "Please sign in to continue to checkout." });
+    if (user.id !== userId) return res.status(403).json({ message: "The checkout account does not match your session." });
+    if (!user.email) return res.status(400).json({ message: "A valid account email is required for checkout." });
 
     const normalizedType = String(type).toLowerCase();
-    const numericAmount = safeNumber(amount, 0);
+    let numericAmount = safeNumber(amount, 0);
+    if (normalizedType === "course" && contentId) {
+      const { data: course, error: courseError } = await supabaseAdmin
+        .from("courses")
+        .select("price, status")
+        .eq("id", contentId)
+        .maybeSingle();
+      if (courseError) throw courseError;
+      if (course) {
+        if (course.status !== "published") {
+          return res.status(404).json({ message: "This course is unavailable." });
+        }
+        numericAmount = safeNumber(course.price);
+      }
+    }
     const reference = buildReference(normalizedType.slice(0, 3) || "chk");
     await persistPaymentIntent({ reference, userId, amount: numericAmount, type: normalizedType, contentId });
 
@@ -951,7 +988,7 @@ app.post("/api/checkout/initialize", async (req, res) => {
       const session = await stripe.checkout.sessions.create({
         mode: "payment",
         payment_method_types: ["card"],
-        customer_email: email,
+        customer_email: user.email,
         line_items: [{ price_data: { currency: CURRENCY, product_data: { name: contentTitle || normalizedType }, unit_amount: toCents(numericAmount) }, quantity: 1 }],
         success_url: successUrl,
         cancel_url: cancelUrl,
@@ -967,6 +1004,49 @@ app.post("/api/checkout/initialize", async (req, res) => {
     return res.json({ success: true, reference, redirect_url: authUrl, authorization_url: authUrl, message: numericAmount > 0 ? "Demo checkout initialized." : "No-payment checkout initialized." });
   } catch (error) {
     return res.status(500).json({ message: error instanceof Error ? error.message : "Could not initialize checkout." });
+  }
+});
+
+app.post("/api/courses/:courseId/enroll-free", async (req, res) => {
+  try {
+    const user = await getAuthenticatedUser(req);
+    if (!user) return res.status(401).json({ message: "Please sign in to enroll in this course." });
+
+    const { courseId } = req.params;
+    const { data: course, error: courseError } = await supabaseAdmin
+      .from("courses")
+      .select("id, price, status")
+      .eq("id", courseId)
+      .maybeSingle();
+    if (courseError) throw courseError;
+    if (!course || course.status !== "published") {
+      return res.status(404).json({ message: "This course is unavailable." });
+    }
+    if (safeNumber(course.price) > 0) {
+      return res.status(400).json({ message: "This course requires payment." });
+    }
+
+    const { data: existingAccess, error: accessLookupError } = await supabaseAdmin
+      .from("content_access")
+      .select("id")
+      .eq("user_id", user.id)
+      .eq("content_id", course.id)
+      .eq("content_type", "course")
+      .maybeSingle();
+    if (accessLookupError) throw accessLookupError;
+    if (!existingAccess) {
+      const { error: accessInsertError } = await supabaseAdmin.from("content_access").insert({
+        user_id: user.id,
+        content_id: course.id,
+        content_type: "course",
+      });
+      if (accessInsertError && accessInsertError.code !== "23505") throw accessInsertError;
+    }
+
+    return res.json({ success: true, courseId: course.id });
+  } catch (error) {
+    console.error("[courses] Free enrollment failed:", error);
+    return res.status(500).json({ message: error instanceof Error ? error.message : "Could not enroll in this course." });
   }
 });
 
@@ -1018,12 +1098,13 @@ app.get("/api/checkout/verify", async (req, res) => {
     return res.json({
       success: true, reference, status: "success",
       message: normalizedType === "subscription" ? "Subscription verified successfully." : "Payment verified successfully.",
-      redirectTo: ({
+      redirectTo: normalizedType === "course" && metadata.contentId
+        ? `/learner/courses/${encodeURIComponent(metadata.contentId)}`
+        : ({
         booking: "/dashboard/bookings",
-        course: "/dashboard/courses",
         video: "/dashboard/videos",
         subscription: "/dashboard/subscription",
-      })[normalizedType] || "/dashboard",
+      })[normalizedType] || "/dashboard"),
       bookingId: metadata.contentId || null,
       payment: { amount: verification.amount, type: normalizedType, payment_id: verification.payment_id },
     });

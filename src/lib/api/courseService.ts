@@ -27,11 +27,9 @@ export async function createCourse(courseData: {
   title: string;
   description?: string;
   short_description?: string;
-  category?: string;
+  category_id?: string;
   level?: 'beginner' | 'intermediate' | 'advanced';
   price?: number;
-  is_free?: boolean;
-  tags?: string[];
 }): Promise<{ data: Course | null; error: Error | null }> {
   try {
     const { data: { user } } = await supabase.auth.getUser();
@@ -51,11 +49,9 @@ export async function createCourse(courseData: {
         slug,
         description: courseData.description,
         short_description: courseData.short_description,
-        category: courseData.category,
+        category_id: courseData.category_id,
         level: courseData.level || 'beginner',
         price: courseData.price || 0,
-        is_free: courseData.is_free ?? (courseData.price === 0),
-        tags: courseData.tags,
         status: 'draft',
       })
       .select()
@@ -284,20 +280,17 @@ export async function publishCourse(courseId: string): Promise<{ data: Course | 
     if (!user) throw new Error("User not authenticated");
 
     // Validate course has required content before publishing
-    const { data: sections } = await supabase
+    const { data: sections, error: sectionsError } = await supabase
       .from('course_sections')
-      .select('id')
+      .select('id, course_lessons(id)')
       .eq('course_id', courseId);
-
-    const { data: lessons } = await supabase
-      .from('lessons')
-      .select('id')
-      .eq('course_id', courseId);
+    if (sectionsError) throw sectionsError;
 
     if (!sections || sections.length === 0) {
       throw new Error("Course must have at least one section");
     }
-    if (!lessons || lessons.length === 0) {
+    const lessonCount = sections.reduce((total, section) => total + (section.course_lessons?.length || 0), 0);
+    if (lessonCount === 0) {
       throw new Error("Course must have at least one lesson");
     }
 
@@ -375,8 +368,7 @@ export async function archiveCourse(courseId: string): Promise<{ data: Course | 
 export async function createSection(sectionData: {
   course_id: string;
   title: string;
-  description?: string;
-  order_index: number;
+  sort_order: number;
 }): Promise<{ data: CourseSection | null; error: Error | null }> {
   try {
     const { data, error } = await supabase
@@ -494,6 +486,29 @@ export async function createLesson(lessonData: {
       .select()
       .single();
 
+    if (error) throw error;
+    return { data, error: null };
+  } catch (error) {
+    return { data: null, error: error as Error };
+  }
+}
+
+export async function createCourseLesson(lessonData: {
+  id: string;
+  section_id: string;
+  title: string;
+  description?: string;
+  video_url?: string;
+  duration_seconds?: number;
+  sort_order: number;
+  is_preview?: boolean;
+}): Promise<{ data: Database['public']['Tables']['course_lessons']['Row'] | null; error: Error | null }> {
+  try {
+    const { data, error } = await supabase
+      .from('course_lessons')
+      .insert(lessonData)
+      .select()
+      .single();
     if (error) throw error;
     return { data, error: null };
   } catch (error) {

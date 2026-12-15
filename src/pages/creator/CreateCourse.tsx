@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { 
   ArrowLeft, 
   Upload, 
@@ -8,8 +8,15 @@ import {
   Eye,
   Save,
   Settings as SettingsIcon,
+  LoaderCircle,
+  X,
 } from "lucide-react";
-import { Link } from "react-router-dom";
+import { Link, useNavigate } from "react-router-dom";
+import { toast } from "sonner";
+import { supabase } from "@/integrations/supabase/client";
+import { useAuth } from "@/contexts/AuthContext";
+import { createCourse, createCourseLesson, createSection, deleteCourse, publishCourse, updateCourse } from "@/lib/api/courseService";
+import { deleteCourseThumbnail, deleteLessonVideo, uploadCourseThumbnail, uploadLessonVideo } from "@/lib/api/storageService";
 
 // ── Figma-exact Creator Portal design tokens ──────────────────────────────────
 const S = {
@@ -27,7 +34,9 @@ interface Lesson {
   id: string;
   title: string;
   duration: string;
-  type: "video" | "article" | "quiz";
+  type: "video" | "article";
+  description: string;
+  videoFile: File | null;
 }
 
 interface Section {
@@ -36,34 +45,73 @@ interface Section {
   lessons: Lesson[];
 }
 
+interface CourseCategory {
+  id: string;
+  name: string;
+}
+
 export default function CreateCourse() {
+  const navigate = useNavigate();
+  const { user } = useAuth();
   const [activeTab, setActiveTab] = useState<"basic" | "curriculum" | "pricing">("basic");
+  const [categories, setCategories] = useState<CourseCategory[]>([]);
+  const [categoryLoading, setCategoryLoading] = useState(true);
+  const [categoryError, setCategoryError] = useState("");
+  const [saving, setSaving] = useState(false);
+  const [previewOpen, setPreviewOpen] = useState(false);
+  const [formError, setFormError] = useState("");
+  const [thumbnailPreview, setThumbnailPreview] = useState("");
   const [courseData, setCourseData] = useState({
     title: "",
     description: "",
-    category: "",
+    categoryId: "",
     level: "beginner",
     price: "",
     thumbnail: null as File | null,
   });
   
-  const [sections, setSections] = useState<Section[]>([
-    {
-      id: "1",
-      title: "Introduction",
-      lessons: [
-        { id: "1-1", title: "Welcome to the Course", duration: "5:30", type: "video" },
-        { id: "1-2", title: "Course Overview", duration: "3:45", type: "article" },
-      ],
-    },
-  ]);
+  const [sections, setSections] = useState<Section[]>([]);
+
+  useEffect(() => {
+    let active = true;
+    const loadCategories = async () => {
+      setCategoryLoading(true);
+      setCategoryError("");
+      const { data, error } = await supabase.from("categories").select("id, name").order("name");
+      if (!active) return;
+      if (error) {
+        setCategoryError(error.message);
+        setCategories([]);
+      } else {
+        setCategories(data || []);
+      }
+      setCategoryLoading(false);
+    };
+    void loadCategories();
+    return () => { active = false; };
+  }, []);
+
+  useEffect(() => {
+    if (!courseData.thumbnail) {
+      setThumbnailPreview("");
+      return;
+    }
+    const url = URL.createObjectURL(courseData.thumbnail);
+    setThumbnailPreview(url);
+    return () => URL.revokeObjectURL(url);
+  }, [courseData.thumbnail]);
+
+  const categoryName = useMemo(
+    () => categories.find((category) => category.id === courseData.categoryId)?.name || "",
+    [categories, courseData.categoryId],
+  );
 
   const addSection = () => {
     setSections([
       ...sections,
       {
-        id: Date.now().toString(),
-        title: "New Section",
+        id: crypto.randomUUID(),
+        title: "",
         lessons: [],
       },
     ]);
@@ -77,10 +125,12 @@ export default function CreateCourse() {
             lessons: [
               ...section.lessons,
               {
-                id: `${sectionId}-${Date.now()}`,
-                title: "New Lesson",
-                duration: "0:00",
+                id: crypto.randomUUID(),
+                title: "",
+                duration: "",
                 type: "video",
+                description: "",
+                videoFile: null,
               },
             ],
           }
@@ -98,6 +148,174 @@ export default function CreateCourse() {
         ? { ...section, lessons: section.lessons.filter(l => l.id !== lessonId) }
         : section
     ));
+  };
+
+  const updateLesson = (sectionId: string, lessonId: string, updates: Partial<Lesson>) => {
+    setSections((current) => current.map((section) => section.id !== sectionId ? section : {
+        ...section,
+        lessons: section.lessons.map((lesson) => lesson.id === lessonId ? { ...lesson, ...updates } : lesson),
+    }));
+  };
+
+  const parseDuration = (value: string) => {
+    const trimmed = value.trim();
+    if (!trimmed) return null;
+    const parts = trimmed.split(":").map(Number);
+    if (!parts.length || parts.some((part) => !Number.isInteger(part) || part < 0)) return null;
+    if (parts.length === 1) return parts[0];
+    if (parts.length === 2) return parts[1] < 60 ? parts[0] * 60 + parts[1] : null;
+    if (parts.length === 3) return parts[1] < 60 && parts[2] < 60 ? parts[0] * 3600 + parts[1] * 60 + parts[2] : null;
+    return null;
+  };
+
+  const persistCourse = async (publish: boolean) => {
+    setFormError("");
+    const title = courseData.title.trim();
+    const description = courseData.description.trim();
+    const price = courseData.price.trim() ? Number(courseData.price) : 0;
+    if (!title) {
+        setActiveTab("basic");
+        setFormError("Add a course title before saving.");
+        return;
+    }
+    if (!Number.isFinite(price) || price < 0) {
+        setActiveTab("pricing");
+        setFormError("Enter a valid course price of zero or more.");
+        return;
+    }
+    if (publish) {
+        if (!description || !courseData.categoryId || !courseData.thumbnail) {
+          setActiveTab("basic");
+          setFormError("Add a description, choose a category, and upload a thumbnail before publishing.");
+          return;
+        }
+        if (!sections.length || sections.some((section) => !section.title.trim() || !section.lessons.length)) {
+          setActiveTab("curriculum");
+          setFormError("Publishing needs at least one named section, with at least one lesson in every section.");
+          return;
+        }
+        if (sections.some((section) => section.lessons.some((lesson) =>
+          !lesson.title.trim()
+          || (lesson.type === "video" && !lesson.videoFile)
+          || (lesson.type === "article" && !lesson.description.trim())
+          || parseDuration(lesson.duration) === null
+        ))) {
+          setActiveTab("curriculum");
+          setFormError("Complete each lesson title, duration, and video or article content before publishing.");
+          return;
+        }
+    }
+    if (sections.some((section) => !section.title.trim() && (section.lessons.length > 0 || publish))
+        || sections.some((section) => section.lessons.some((lesson) => !lesson.title.trim()))) {
+        setActiveTab("curriculum");
+        setFormError("Name each section and lesson, or remove empty items before saving.");
+        return;
+    }
+    if (!user?.id) {
+        setFormError("Your session has expired. Sign in again to create a course.");
+        return;
+    }
+    if (categoryError) {
+        setActiveTab("basic");
+        setFormError(`Categories could not be loaded: ${categoryError}`);
+        return;
+    }
+
+    setSaving(true);
+    let createdCourseId: string | null = null;
+    const uploadedVideos: string[] = [];
+    let uploadedThumbnail: string | null = null;
+    try {
+        const created = await createCourse({
+          title,
+          description: description || undefined,
+          short_description: description.slice(0, 180) || undefined,
+          category_id: courseData.categoryId || undefined,
+          level: courseData.level as "beginner" | "intermediate" | "advanced",
+          price,
+        });
+        if (created.error) throw created.error;
+        if (!created.data) throw new Error("Course creation did not return a saved course.");
+        createdCourseId = created.data.id;
+
+        if (courseData.thumbnail) {
+          const upload = await uploadCourseThumbnail(createdCourseId, courseData.thumbnail);
+          if (upload.error) throw upload.error;
+          if (!upload.data) throw new Error("Course thumbnail upload returned no file.");
+          uploadedThumbnail = upload.data.path;
+          const thumbnailUpdate = await updateCourse(createdCourseId, { thumbnail_url: upload.data.url });
+          if (thumbnailUpdate.error) throw thumbnailUpdate.error;
+          if (!thumbnailUpdate.data) throw new Error("Could not save the course thumbnail.");
+        }
+
+        for (const [sectionIndex, section] of sections.entries()) {
+          if (!section.title.trim()) continue;
+          const createdSection = await createSection({
+            course_id: createdCourseId,
+            title: section.title.trim(),
+            sort_order: sectionIndex,
+          });
+          if (createdSection.error) throw createdSection.error;
+          if (!createdSection.data) throw new Error(`Could not save section "${section.title}".`);
+
+          for (const [lessonIndex, lesson] of section.lessons.entries()) {
+            if (!lesson.title.trim()) continue;
+            let videoPath: string | undefined;
+            if (lesson.type === "video" && lesson.videoFile) {
+              const upload = await uploadLessonVideo(lesson.id, lesson.videoFile);
+              if (upload.error) throw upload.error;
+              if (!upload.data) throw new Error(`Could not upload video for "${lesson.title}".`);
+              videoPath = upload.data.path;
+              uploadedVideos.push(upload.data.path);
+            }
+            const createdLesson = await createCourseLesson({
+              id: lesson.id,
+              section_id: createdSection.data.id,
+              title: lesson.title.trim(),
+              description: lesson.description.trim() || undefined,
+              video_url: videoPath,
+              duration_seconds: parseDuration(lesson.duration) || 0,
+              sort_order: lessonIndex,
+              is_preview: false,
+            });
+            if (createdLesson.error) throw createdLesson.error;
+            if (!createdLesson.data) throw new Error(`Could not save lesson "${lesson.title}".`);
+          }
+        }
+
+        if (publish) {
+          const published = await publishCourse(createdCourseId);
+          if (published.error) throw published.error;
+          if (!published.data) throw new Error("Course was saved but publishing did not complete.");
+        }
+
+        toast.success(publish ? "Course published successfully." : "Course draft saved.");
+        navigate(publish ? `/courses/${created.data.slug}` : "/creator/courses");
+    } catch (error) {
+        const message = error instanceof Error ? error.message : "Could not save the course.";
+        if (createdCourseId) {
+          const cleanup = await deleteCourse(createdCourseId);
+          if (cleanup.error) console.error("Could not clean up incomplete course:", cleanup.error);
+        }
+        if (uploadedThumbnail) {
+          const cleanup = await deleteCourseThumbnail(uploadedThumbnail);
+          if (cleanup.error) console.error("Could not clean up course thumbnail:", cleanup.error);
+        }
+        if (uploadedVideos.length) {
+          const cleanupResults = await Promise.all(uploadedVideos.map((path) => deleteLessonVideo(path)));
+          cleanupResults.forEach((result) => {
+            if (result.error) console.error("Could not clean up lesson video:", result.error);
+          });
+        }
+        setFormError(message);
+        toast.error(message);
+    } finally {
+        setSaving(false);
+    }
+  };
+
+  const updateCourseField = <K extends keyof typeof courseData>(key: K, value: (typeof courseData)[K]) => {
+    setCourseData((current) => ({ ...current, [key]: value }));
   };
 
   return (
@@ -129,8 +347,8 @@ export default function CreateCourse() {
               Build your course content and curriculum
             </p>
           </div>
-          <div style={{ display: "flex", gap: 12 }}>
-            <button style={{
+          <div style={{ display: "flex", gap: 12, flexWrap: "wrap" }}>
+            <button type="button" onClick={() => setPreviewOpen(true)} style={{
               display: "flex",
               alignItems: "center",
               gap: 8,
@@ -146,7 +364,24 @@ export default function CreateCourse() {
               <Eye size={18} />
               Preview
             </button>
-            <button style={{
+            <button type="button" onClick={() => void persistCourse(false)} disabled={saving} style={{
+              display: "flex",
+              alignItems: "center",
+              gap: 8,
+              padding: "10px 18px",
+              background: S.card,
+              border: `1px solid ${S.border}`,
+              borderRadius: 8,
+              fontSize: 15,
+              fontWeight: 600,
+              color: S.full,
+              cursor: saving ? "wait" : "pointer",
+              opacity: saving ? .7 : 1,
+            }}>
+              {saving ? <LoaderCircle size={18} className="animate-spin" /> : <Save size={18} />}
+              Save Draft
+            </button>
+            <button type="button" onClick={() => void persistCourse(true)} disabled={saving} style={{
               display: "flex",
               alignItems: "center",
               gap: 8,
@@ -157,14 +392,24 @@ export default function CreateCourse() {
               fontSize: 15,
               fontWeight: 600,
               color: "#FFFFFF",
-              cursor: "pointer",
+              cursor: saving ? "wait" : "pointer",
+              opacity: saving ? .7 : 1,
             }}>
-              <Save size={18} />
-              Save & Publish
+              {saving ? <LoaderCircle size={18} className="animate-spin" /> : <Save size={18} />}
+              {saving ? "Saving…" : "Publish Course"}
             </button>
           </div>
         </div>
       </div>
+
+      {formError && (
+        <div role="alert" style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", gap: 16, padding: "12px 16px", marginBottom: 20, color: "#B42318", background: "#FEF3F2", border: "1px solid #FECDCA", borderRadius: 10, fontSize: 14 }}>
+          <span>{formError}</span>
+          <button type="button" onClick={() => setFormError("")} aria-label="Dismiss error" style={{ border: 0, background: "transparent", color: "#B42318", cursor: "pointer" }}>
+            <X size={16} />
+          </button>
+        </div>
+      )}
 
       {/* Tabs */}
       <div style={{ 
@@ -220,11 +465,12 @@ export default function CreateCourse() {
                 }}>
                   Course Title *
                 </label>
-                <input 
+                <input
                   type="text"
                   placeholder="e.g., Advanced React Patterns"
                   value={courseData.title}
-                  onChange={(e) => setCourseData({ ...courseData, title: e.target.value })}
+                  onChange={(e) => updateCourseField("title", e.target.value)}
+                  required
                   style={{
                     width: "100%",
                     padding: "12px 16px",
@@ -251,8 +497,9 @@ export default function CreateCourse() {
                 <textarea 
                   placeholder="Describe what students will learn..."
                   value={courseData.description}
-                  onChange={(e) => setCourseData({ ...courseData, description: e.target.value })}
+                  onChange={(e) => updateCourseField("description", e.target.value)}
                   rows={5}
+                  required
                   style={{
                     width: "100%",
                     padding: "12px 16px",
@@ -267,7 +514,7 @@ export default function CreateCourse() {
               </div>
 
               {/* Category & Level */}
-              <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 20 }}>
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
                 <div>
                   <label style={{ 
                     display: "block", 
@@ -279,8 +526,9 @@ export default function CreateCourse() {
                     Category *
                   </label>
                   <select 
-                    value={courseData.category}
-                    onChange={(e) => setCourseData({ ...courseData, category: e.target.value })}
+                    value={courseData.categoryId}
+                    onChange={(e) => updateCourseField("categoryId", e.target.value)}
+                    disabled={categoryLoading || !!categoryError}
                     style={{
                       width: "100%",
                       padding: "12px 16px",
@@ -292,12 +540,10 @@ export default function CreateCourse() {
                       background: S.card,
                     }}
                   >
-                    <option value="">Select category</option>
-                    <option value="development">Development</option>
-                    <option value="design">Design</option>
-                    <option value="business">Business</option>
-                    <option value="marketing">Marketing</option>
+                    <option value="">{categoryLoading ? "Loading categories…" : "Select a category"}</option>
+                    {categories.map((category) => <option key={category.id} value={category.id}>{category.name}</option>)}
                   </select>
+                  {categoryError && <p role="alert" style={{ color: "#B42318", fontSize: 12, margin: "6px 0 0" }}>Could not load categories: {categoryError}</p>}
                 </div>
                 <div>
                   <label style={{ 
@@ -311,7 +557,7 @@ export default function CreateCourse() {
                   </label>
                   <select 
                     value={courseData.level}
-                    onChange={(e) => setCourseData({ ...courseData, level: e.target.value })}
+                    onChange={(e) => updateCourseField("level", e.target.value)}
                     style={{
                       width: "100%",
                       padding: "12px 16px",
@@ -341,21 +587,31 @@ export default function CreateCourse() {
                 }}>
                   Course Thumbnail *
                 </label>
-                <div style={{
+                <label htmlFor="course-thumbnail" style={{
                   border: `2px dashed ${S.border}`,
                   borderRadius: 8,
                   padding: 40,
                   textAlign: "center",
                   cursor: "pointer",
+                  display: "block",
                 }}>
-                  <Upload size={32} style={{ color: S.dim, margin: "0 auto 12px" }} />
+                  <input
+                    id="course-thumbnail"
+                    type="file"
+                    accept="image/jpeg,image/png,image/webp"
+                    onChange={(event) => updateCourseField("thumbnail", event.target.files?.[0] || null)}
+                    style={{ display: "none" }}
+                  />
+                  {thumbnailPreview
+                    ? <img src={thumbnailPreview} alt="Course thumbnail preview" style={{ display: "block", width: "100%", maxHeight: 220, objectFit: "cover", borderRadius: 8, marginBottom: 12 }} />
+                    : <Upload size={32} style={{ color: S.dim, margin: "0 auto 12px" }} />}
                   <p style={{ fontSize: 14, color: S.dim, margin: 0, marginBottom: 4 }}>
-                    Drop your image here, or <span style={{ color: S.accent, fontWeight: 600 }}>browse</span>
+                    {courseData.thumbnail?.name || <>Choose an image <span style={{ color: S.accent, fontWeight: 600 }}>browse files</span></>}
                   </p>
                   <p style={{ fontSize: 13, color: S.dim, margin: 0 }}>
-                    Recommended: 1920x1080px (16:9 ratio)
+                    JPEG, PNG or WebP · up to 5 MB · 16:9 recommended
                   </p>
-                </div>
+                </label>
               </div>
             </div>
           </div>
@@ -389,11 +645,8 @@ export default function CreateCourse() {
                   <input 
                     type="text"
                     value={section.title}
-                    onChange={(e) => {
-                      const newSections = [...sections];
-                      newSections[sectionIndex].title = e.target.value;
-                      setSections(newSections);
-                    }}
+                    onChange={(e) => setSections((current) => current.map((item) => item.id === section.id ? { ...item, title: e.target.value } : item))}
+                    placeholder={`Section ${sectionIndex + 1}`}
                     style={{
                       width: "100%",
                       padding: "8px 12px",
@@ -453,22 +706,21 @@ export default function CreateCourse() {
                       padding: "16px 24px",
                       borderBottom: lessonIndex < section.lessons.length - 1 ? `1px solid ${S.border}` : "none",
                       display: "flex",
-                      alignItems: "center",
+                                    flexDirection: "column",
                       gap: 12,
                     }}
                   >
-                    <GripVertical size={18} style={{ color: S.dim, cursor: "grab" }} />
-                    <div style={{ flex: 1, display: "flex", gap: 12, alignItems: "center" }}>
-                      <input 
-                        type="text"
-                        value={lesson.title}
-                        onChange={(e) => {
-                          const newSections = [...sections];
-                          newSections[sectionIndex].lessons[lessonIndex].title = e.target.value;
-                          setSections(newSections);
-                        }}
+                                  <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: 12 }}>
+                                  <GripVertical size={18} style={{ color: S.dim, cursor: "grab" }} />
+                                  <div style={{ flex: "1 1 300px", display: "flex", flexWrap: "wrap", gap: 12, alignItems: "center" }}>
+                                    <input type="text"
+                                      value={lesson.title}
+                        onChange={(e) => updateLesson(section.id, lesson.id, { title: e.target.value })}
+                        placeholder="Lesson title"
+                        aria-label={`Lesson ${lessonIndex + 1} title`}
                         style={{
-                          flex: 1,
+                          flex: "1 1 180px",
+                          minWidth: 140,
                           padding: "8px 12px",
                           border: `1px solid ${S.border}`,
                           borderRadius: 6,
@@ -479,11 +731,10 @@ export default function CreateCourse() {
                       />
                       <select 
                         value={lesson.type}
-                        onChange={(e) => {
-                          const newSections = [...sections];
-                          newSections[sectionIndex].lessons[lessonIndex].type = e.target.value as "video" | "article" | "quiz";
-                          setSections(newSections);
-                        }}
+                        onChange={(e) => updateLesson(section.id, lesson.id, {
+                          type: e.target.value as "video" | "article",
+                          videoFile: null,
+                        })}
                         style={{
                           padding: "8px 12px",
                           border: `1px solid ${S.border}`,
@@ -497,17 +748,13 @@ export default function CreateCourse() {
                       >
                         <option value="video">Video</option>
                         <option value="article">Article</option>
-                        <option value="quiz">Quiz</option>
                       </select>
                       <input 
                         type="text"
                         value={lesson.duration}
-                        onChange={(e) => {
-                          const newSections = [...sections];
-                          newSections[sectionIndex].lessons[lessonIndex].duration = e.target.value;
-                          setSections(newSections);
-                        }}
-                        placeholder="0:00"
+                        onChange={(e) => updateLesson(section.id, lesson.id, { duration: e.target.value })}
+                        placeholder="mm:ss"
+                        aria-label={`Lesson ${lessonIndex + 1} duration`}
                         style={{
                           width: 80,
                           padding: "8px 12px",
@@ -521,6 +768,7 @@ export default function CreateCourse() {
                       />
                     </div>
                     <button
+                      type="button"
                       onClick={() => deleteLesson(section.id, lesson.id)}
                       style={{
                         width: 32,
@@ -536,6 +784,32 @@ export default function CreateCourse() {
                     >
                       <Trash2 size={16} style={{ color: S.dim }} />
                     </button>
+                    </div>
+                    <div style={{ padding: "0 24px 16px 54px" }}>
+                      {lesson.type === "video" ? (
+                        <label style={{ display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap", color: S.dim, fontSize: 13 }}>
+                          <span style={{ display: "inline-flex", alignItems: "center", gap: 7, padding: "8px 11px", border: `1px solid ${S.border}`, borderRadius: 8, color: S.accent, fontWeight: 600, cursor: "pointer" }}>
+                            <Upload size={15} /> Choose lesson video
+                            <input
+                              type="file"
+                              accept="video/mp4,video/webm,video/quicktime,video/x-m4v"
+                              onChange={(event) => updateLesson(section.id, lesson.id, { videoFile: event.target.files?.[0] || null })}
+                              style={{ display: "none" }}
+                            />
+                          </span>
+                          <span>{lesson.videoFile?.name || "MP4, WebM or MOV · up to 500 MB"}</span>
+                        </label>
+                      ) : (
+                        <textarea
+                          value={lesson.description}
+                          onChange={(event) => updateLesson(section.id, lesson.id, { description: event.target.value })}
+                          placeholder="Write the lesson content for learners…"
+                          aria-label={`Lesson ${lessonIndex + 1} article content`}
+                          rows={4}
+                          style={{ width: "100%", padding: "10px 12px", border: `1px solid ${S.border}`, borderRadius: 8, font: "14px Inter,sans-serif", resize: "vertical" }}
+                        />
+                      )}
+                    </div>
                   </div>
                 ))}
                 {section.lessons.length === 0 && (
@@ -614,8 +888,10 @@ export default function CreateCourse() {
                 <input 
                   type="number"
                   placeholder="0.00"
+                  min="0"
+                  step="0.01"
                   value={courseData.price}
-                  onChange={(e) => setCourseData({ ...courseData, price: e.target.value })}
+                  onChange={(e) => updateCourseField("price", e.target.value)}
                   style={{
                     width: "100%",
                     padding: "12px 16px 12px 32px",
@@ -649,6 +925,45 @@ export default function CreateCourse() {
               </p>
             </div>
           </div>
+        </div>
+      )}
+
+      {previewOpen && (
+        <div
+          role="presentation"
+          onMouseDown={(event) => {
+            if (event.target === event.currentTarget) setPreviewOpen(false);
+          }}
+          style={{ position: "fixed", inset: 0, zIndex: 100, display: "grid", placeItems: "center", padding: 20, background: "rgba(15,23,42,.58)" }}
+        >
+          <section role="dialog" aria-modal="true" aria-labelledby="course-preview-title" style={{ width: "min(760px, 100%)", maxHeight: "90vh", overflowY: "auto", borderRadius: 16, background: "#fff", boxShadow: "0 24px 70px rgba(15,23,42,.3)" }}>
+            <header style={{ display: "flex", justifyContent: "space-between", alignItems: "center", padding: "16px 20px", borderBottom: `1px solid ${S.border}` }}>
+              <span style={{ fontSize: 13, fontWeight: 700, color: S.dim }}>Learner preview · unsaved</span>
+              <button type="button" onClick={() => setPreviewOpen(false)} aria-label="Close preview" style={{ width: 34, height: 34, border: 0, borderRadius: 8, background: "#F1F5F9", color: S.full, display: "grid", placeItems: "center", cursor: "pointer" }}>
+                <X size={17} />
+              </button>
+            </header>
+            {thumbnailPreview && <img src={thumbnailPreview} alt="" style={{ width: "100%", maxHeight: 300, objectFit: "cover" }} />}
+            <div style={{ padding: "24px clamp(20px, 5vw, 40px)" }}>
+              {categoryName && <span style={{ color: S.accent, fontSize: 12, fontWeight: 700 }}>{categoryName}</span>}
+              <h2 id="course-preview-title" style={{ color: S.full, fontSize: 28, lineHeight: 1.2, margin: "8px 0" }}>{courseData.title || "Your course title"}</h2>
+              <p style={{ color: S.dim, fontSize: 14, lineHeight: 1.65, whiteSpace: "pre-wrap" }}>{courseData.description || "Your course description will appear here."}</p>
+              <p style={{ color: S.full, fontSize: 18, fontWeight: 700, margin: "18px 0" }}>
+                {courseData.price && Number(courseData.price) > 0 ? `$${Number(courseData.price).toFixed(2)}` : "Free"}
+              </p>
+              <h3 style={{ color: S.full, fontSize: 17, margin: "24px 0 12px" }}>Course content</h3>
+              {sections.length ? sections.map((section, index) => (
+                <div key={section.id} style={{ borderTop: `1px solid ${S.border}`, padding: "14px 0" }}>
+                  <strong style={{ color: S.full, fontSize: 14 }}>{section.title || `Section ${index + 1}`}</strong>
+                  {section.lessons.map((lesson, lessonIndex) => (
+                    <p key={lesson.id} style={{ color: S.dim, fontSize: 13, margin: "9px 0 0 12px" }}>
+                      {lesson.title || `Lesson ${lessonIndex + 1}`} · {lesson.type === "video" ? "Video" : "Article"}
+                    </p>
+                  ))}
+                </div>
+              )) : <p style={{ color: S.dim, fontSize: 13 }}>Add sections and lessons to show the course curriculum.</p>}
+            </div>
+          </section>
         </div>
       )}
     </div>
