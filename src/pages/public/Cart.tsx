@@ -1,12 +1,12 @@
 import { useState, useEffect } from "react";
 import { useNavigate } from "react-router-dom";
 import { useAuth } from "@/contexts/AuthContext";
-import { getCartItems, removeCartItem, clearCart, type CartItem } from "@/lib/cart";
+import { getCartItems, removeCartItem, type CartItem } from "@/lib/cart";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import Navbar from "@/components/landing/Navbar";
 import Footer from "@/components/landing/Footer";
-import { ShoppingCart, Trash2, Video, Lock, ArrowRight, X } from "lucide-react";
+import { ShoppingCart, Trash2, Video, BookOpen, Lock, ArrowRight, X } from "lucide-react";
 import { toast } from "sonner";
 import { initializeCheckout } from "@/lib/paymentGateway";
 
@@ -26,6 +26,12 @@ export default function Cart() {
     toast.success("Removed from cart");
   };
 
+  useEffect(() => {
+    const refreshItems = () => setItems(getCartItems());
+    window.addEventListener("cartUpdated", refreshItems);
+    return () => window.removeEventListener("cartUpdated", refreshItems);
+  }, []);
+
   const handleCheckout = async () => {
     if (!user?.id || !user.email) {
       toast.error("Please sign in to checkout");
@@ -41,7 +47,7 @@ export default function Cart() {
     setProcessing(true);
 
     try {
-      // For now, checkout first item (you can extend this to handle multiple items)
+      // The payment endpoint settles one content item per checkout.
       const item = items[0];
       
       const checkout = await initializeCheckout({
@@ -56,9 +62,6 @@ export default function Cart() {
       const url = checkout.authorization_url || checkout.redirect_url;
       if (!url) throw new Error("No payment URL returned.");
 
-      // Clear cart on successful checkout initiation
-      clearCart();
-      
       // Redirect to payment
       window.location.href = url;
     } catch (error: any) {
@@ -68,6 +71,7 @@ export default function Cart() {
   };
 
   const total = items.reduce((sum, item) => sum + item.price, 0);
+  const checkoutAmount = items[0]?.price || 0;
 
   return (
     <div className="min-h-screen bg-background">
@@ -94,11 +98,9 @@ export default function Cart() {
                 </div>
                 <h3 className="text-xl font-semibold mb-2">Your cart is empty</h3>
                 <p className="text-muted-foreground mb-6">
-                  Browse videos and add them to your cart to get started
+                  Browse courses and videos, then add what you want to learn to your cart.
                 </p>
-                <Button onClick={() => navigate("/courses")}>
-                  Browse Courses
-                </Button>
+                <Button onClick={() => navigate("/courses")}>Browse Courses</Button>
               </CardContent>
             </Card>
           ) : (
@@ -118,7 +120,9 @@ export default function Cart() {
                               className="w-full h-full object-cover"
                             />
                           ) : (
-                            <Video size={24} className="text-muted-foreground" />
+                            item.type === "course"
+                              ? <BookOpen size={24} className="text-muted-foreground" />
+                              : <Video size={24} className="text-muted-foreground" />
                           )}
                         </div>
 
@@ -154,7 +158,7 @@ export default function Cart() {
                               <Button
                                 variant="ghost"
                                 size="sm"
-                                onClick={() => navigate(`/video/${item.slug}`)}
+                                onClick={() => navigate(item.type === "course" ? `/courses/${item.slug}` : `/video/${item.slug}`)}
                               >
                                 View Details
                               </Button>
@@ -186,12 +190,17 @@ export default function Cart() {
                           <span className="font-medium">$0.00</span>
                         </div>
                         <div className="border-t pt-3 flex justify-between">
-                          <span className="font-semibold">Total</span>
+                          <span className="font-semibold">{items.length > 1 ? "Cart total" : "Total"}</span>
                           <span className="text-2xl font-bold text-foreground">
                             ${total.toFixed(2)}
                           </span>
                         </div>
                       </div>
+                      {items.length > 1 && (
+                        <p className="mt-3 text-xs text-muted-foreground">
+                          Checkout processes one item at a time. The next checkout will charge ${checkoutAmount.toFixed(2)} for “{items[0].title}”; other items stay in your cart.
+                        </p>
+                      )}
                     </div>
 
                     <div className="space-y-3">
@@ -205,7 +214,7 @@ export default function Cart() {
                         ) : (
                           <>
                             <Lock size={16} className="mr-2" />
-                            Proceed to Checkout
+                            {items.length > 1 ? "Checkout First Item" : "Proceed to Checkout"}
                             <ArrowRight size={16} className="ml-2" />
                           </>
                         )}

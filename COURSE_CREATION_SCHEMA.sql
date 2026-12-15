@@ -2,11 +2,27 @@
 -- Safe to apply after earlier creator portal migrations.
 
 ALTER TABLE public.categories ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.categories
+  ADD COLUMN IF NOT EXISTS creator_id UUID REFERENCES auth.users(id) ON DELETE SET NULL;
 DROP POLICY IF EXISTS "Categories are publicly readable" ON public.categories;
 CREATE POLICY "Categories are publicly readable" ON public.categories
   FOR SELECT TO anon, authenticated
   USING (true);
 GRANT SELECT ON public.categories TO anon, authenticated;
+
+DROP POLICY IF EXISTS "Creators create their own course categories" ON public.categories;
+CREATE POLICY "Creators create their own course categories" ON public.categories
+  FOR INSERT TO authenticated
+  WITH CHECK (
+    creator_id = auth.uid()
+    AND EXISTS (
+      SELECT 1
+      FROM public.user_roles
+      WHERE user_roles.user_id = auth.uid()
+        AND user_roles.role = 'creator'
+    )
+  );
+GRANT INSERT ON public.categories TO authenticated;
 
 ALTER TABLE public.courses
   ADD COLUMN IF NOT EXISTS category_id UUID REFERENCES public.categories(id),

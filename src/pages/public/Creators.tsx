@@ -8,6 +8,12 @@ import { Search, Star, Video, Users, TrendingUp, BadgeCheck, ArrowRight, Sparkle
 
 const creatorChips = ["All", "Business", "Education", "Technology", "Health", "Lifestyle", "Finance", "Creative"];
 
+const getCreatorSkills = (skills: unknown): string[] => {
+  if (Array.isArray(skills)) return skills.map((skill) => String(skill).trim()).filter(Boolean);
+  if (typeof skills === "string") return skills.split(",").map((skill) => skill.trim()).filter(Boolean);
+  return [];
+};
+
 const Creators = () => {
   const [creators, setCreators] = useState<any[]>([]);
   const [query, setQuery] = useState("");
@@ -78,10 +84,15 @@ const Creators = () => {
     });
   }, [creators, query, topic]);
 
+  const ratedCreators = creators.filter((creator) =>
+    creator.rating != null && Number.isFinite(Number(creator.rating)) && Number(creator.rating) > 0,
+  );
   const stats = {
     creators: creators.length,
     verified: creators.filter(c => c.is_verified).length,
-    avgRating: creators.length > 0 ? (creators.reduce((sum, c) => sum + (c.rating || 5), 0) / creators.length).toFixed(1) : "5.0"
+    avgRating: ratedCreators.length
+      ? (ratedCreators.reduce((sum, creator) => sum + Number(creator.rating), 0) / ratedCreators.length).toFixed(1)
+      : null,
   };
 
   return (
@@ -135,15 +146,17 @@ const Creators = () => {
                   <div className="text-slate-500">Verified</div>
                 </div>
               </div>
-              <div className="flex items-center gap-2">
-                <div className="flex h-10 w-10 items-center justify-center rounded-full bg-amber-100">
-                  <Star size={18} className="text-amber-600 fill-amber-600" />
+              {stats.avgRating && (
+                <div className="flex items-center gap-2">
+                  <div className="flex h-10 w-10 items-center justify-center rounded-full bg-amber-100">
+                    <Star size={18} className="text-amber-600 fill-amber-600" />
+                  </div>
+                  <div className="text-left">
+                    <div className="font-bold text-slate-900">{stats.avgRating}</div>
+                    <div className="text-slate-500">Avg Rating</div>
+                  </div>
                 </div>
-                <div className="text-left">
-                  <div className="font-bold text-slate-900">{stats.avgRating}</div>
-                  <div className="text-slate-500">Avg Rating</div>
-                </div>
-              </div>
+              )}
             </div>
           </div>
         </div>
@@ -230,65 +243,72 @@ const Creators = () => {
               <Link
                 key={creator.user_id}
                 to={`/profile/${creator.profile_slug || creator.user_id}`}
-                className="group relative flex flex-col rounded-3xl border border-slate-200 bg-white p-6 shadow-sm transition-all duration-300 hover:-translate-y-1 hover:shadow-xl hover:shadow-primary/10"
+                className="group relative flex min-h-[300px] flex-col overflow-hidden rounded-2xl border border-slate-200/80 bg-white shadow-sm transition duration-300 hover:-translate-y-1 hover:border-primary/30 hover:shadow-xl hover:shadow-slate-900/10 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-primary/20"
                 style={{ animationDelay: `${index * 50}ms` }}
               >
-                {/* Verified Badge */}
-                {creator.is_verified && (
-                  <div className="absolute right-4 top-4 flex h-7 w-7 items-center justify-center rounded-full bg-emerald-500 shadow-lg">
-                    <BadgeCheck size={14} className="text-white" />
-                  </div>
-                )}
-
-                {/* Avatar & Info */}
-                <div className="flex items-start gap-4">
-                  <div className="relative">
-                    <ProfileAvatar 
-                      src={creator.avatar_url} 
-                      name={creator.full_name} 
-                      className="h-16 w-16 shrink-0 ring-2 ring-slate-100 group-hover:ring-primary/20 transition" 
-                    />
-                    <div className="absolute -bottom-1 -right-1 flex h-6 w-6 items-center justify-center rounded-full bg-primary shadow-md">
-                      <Play size={10} className="text-white fill-white ml-0.5" />
-                    </div>
-                  </div>
-                  <div className="min-w-0 flex-1">
-                    <h3 className="truncate font-bold text-slate-900 group-hover:text-primary transition">
-                      {creator.full_name || "Unnamed Creator"}
-                    </h3>
-                    <p className="truncate text-sm text-slate-500">
-                      {creator.profession || creator.headline || "Content Creator"}
-                    </p>
-                  </div>
-                </div>
-
-                {/* Bio */}
-                <p className="mt-4 line-clamp-3 flex-1 text-sm leading-relaxed text-slate-600">
-                  {creator.bio || "Creating premium educational content to help you master new skills and achieve your goals."}
-                </p>
-
-                {/* Tags */}
-                <div className="mt-4 flex flex-wrap gap-2">
-                  <span className="rounded-full bg-slate-100 px-3 py-1 text-xs font-medium text-slate-600">
-                    {creator.country || "Global"}
-                  </span>
-                  {creator.specialization && (
-                    <span className="rounded-full bg-primary/10 px-3 py-1 text-xs font-medium text-primary">
-                      {creator.specialization}
+                <div className="relative h-24 bg-gradient-to-br from-slate-950 via-slate-800 to-primary/80">
+                  <div className="absolute inset-0 opacity-30" style={{ backgroundImage: "radial-gradient(circle at 85% 20%, white 0, transparent 35%)" }} />
+                  {creator.is_verified && (
+                    <span className="absolute right-4 top-4 inline-flex items-center gap-1.5 rounded-full border border-white/20 bg-black/20 px-2.5 py-1 text-[11px] font-semibold text-white backdrop-blur">
+                      <BadgeCheck size={13} /> Verified
                     </span>
                   )}
-                </div>
-
-                {/* Footer */}
-                <div className="mt-5 flex items-center justify-between border-t border-slate-100 pt-4">
-                  <div className="flex items-center gap-1.5">
-                    <Star size={14} className="fill-amber-400 text-amber-400" />
-                    <span className="text-sm font-bold text-slate-900">{Number(creator.rating || 5).toFixed(1)}</span>
-                    <span className="text-xs text-slate-400">({creator.review_count || 0})</span>
+                  <div className="absolute -bottom-9 left-5 rounded-2xl bg-white p-1 shadow-md">
+                    <ProfileAvatar
+                      src={creator.avatar_url}
+                      name={creator.full_name}
+                      className="h-[68px] w-[68px] rounded-xl"
+                    />
                   </div>
-                  <span className="flex items-center gap-1.5 text-sm font-semibold text-primary group-hover:gap-2 transition-all">
-                    View profile <ArrowRight size={14} />
-                  </span>
+                </div>
+                <div className="flex flex-1 flex-col px-5 pb-5 pt-12">
+                  <div className="min-w-0">
+                    <div className="flex items-start justify-between gap-3">
+                      <div className="min-w-0">
+                        <h3 className="truncate text-lg font-bold tracking-tight text-slate-950 transition group-hover:text-primary">
+                          {creator.full_name || "Creator"}
+                        </h3>
+                        {(creator.profession || creator.headline) && (
+                          <p className="mt-1 truncate text-sm font-medium text-slate-500">
+                            {creator.profession || creator.headline}
+                          </p>
+                        )}
+                      </div>
+                      {creator.rating != null && Number.isFinite(Number(creator.rating)) && Number(creator.rating) > 0 && (
+                        <span className="inline-flex shrink-0 items-center gap-1 rounded-lg bg-amber-50 px-2 py-1 text-xs font-bold text-amber-700">
+                          <Star size={13} className="fill-amber-400 text-amber-400" />
+                          {Number(creator.rating).toFixed(1)}
+                        </span>
+                      )}
+                    </div>
+                  </div>
+                  {creator.bio && (
+                    <p className="mt-3 line-clamp-3 flex-1 text-sm leading-6 text-slate-600">
+                      {creator.bio}
+                    </p>
+                  )}
+                  <div className="mt-4 flex flex-wrap gap-2">
+                    {(creator.specialization ? [creator.specialization] : getCreatorSkills(creator.skills).slice(0, 2)).map((item) => (
+                      <span key={item} className="rounded-full bg-primary/10 px-3 py-1 text-xs font-semibold text-primary">
+                        {item}
+                      </span>
+                    ))}
+                    {(creator.city || creator.country) && (
+                      <span className="rounded-full bg-slate-100 px-3 py-1 text-xs font-medium text-slate-600">
+                        {[creator.city, creator.country].filter(Boolean).join(", ")}
+                      </span>
+                    )}
+                  </div>
+                  <div className="mt-5 flex items-center justify-between border-t border-slate-100 pt-4">
+                    {creator.review_count != null && Number.isFinite(Number(creator.review_count)) && (
+                      <span className="text-xs font-medium text-slate-500">
+                        {Number(creator.review_count)} review{Number(creator.review_count) === 1 ? "" : "s"}
+                      </span>
+                    )}
+                    <span className="inline-flex items-center gap-1.5 text-sm font-semibold text-primary transition group-hover:gap-2">
+                      View profile <ArrowRight size={15} />
+                    </span>
+                  </div>
                 </div>
               </Link>
             ))}

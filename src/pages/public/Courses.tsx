@@ -67,7 +67,6 @@ const Courses = () => {
         const publishedCourses = [...(unified || []), ...courseRows.filter((course) => !existingSlugs.has(course.slug))] as any[];
         setCourses(publishedCourses);
         setCategories([...new Set([
-          ...(categoryRows || []).map((item) => item.name),
           ...publishedCourses.map((course) => course.category).filter((value): value is string => Boolean(value)),
         ])].sort((a, b) => a.localeCompare(b)));
       } catch (error) {

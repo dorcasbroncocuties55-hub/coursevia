@@ -1106,7 +1106,12 @@ app.get("/api/checkout/verify", async (req, res) => {
         subscription: "/dashboard/subscription",
       })[normalizedType] || "/dashboard"),
       bookingId: metadata.contentId || null,
-      payment: { amount: verification.amount, type: normalizedType, payment_id: verification.payment_id },
+      payment: {
+        amount: verification.amount,
+        type: normalizedType,
+        content_id: metadata.contentId || null,
+        payment_id: verification.payment_id,
+      },
     });
   } catch (error) {
     return res.status(500).json({ message: error instanceof Error ? error.message : "Could not verify checkout." });

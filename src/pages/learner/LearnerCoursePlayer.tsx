@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState, type FormEvent } from "react";
 import { Link, useParams, useSearchParams } from "react-router-dom";
-import { ArrowLeft, ArrowRight, BookOpen, Check, ChevronDown, ChevronRight, Loader2, LockKeyhole, Play, Save, ShieldCheck } from "lucide-react";
+import { ArrowLeft, ArrowRight, BookOpen, Check, ChevronDown, ChevronRight, Loader2, LockKeyhole, Play, Save, ShieldCheck, Star, X } from "lucide-react";
 import { toast } from "sonner";
 import DashboardLayout from "@/components/layouts/DashboardLayout";
 import { useAuth } from "@/contexts/AuthContext";
@@ -88,8 +88,48 @@ export default function LearnerCoursePlayer() {
   const [noteSaving, setNoteSaving] = useState(false);
   const [lessonCompleteSaving, setLessonCompleteSaving] = useState(false);
   const [openSections, setOpenSections] = useState<Set<string>>(new Set());
+  const [reviewReminderOpen, setReviewReminderOpen] = useState(false);
+  const [reviewReminderSaving, setReviewReminderSaving] = useState(false);
 
   const activeLessonId = searchParams.get("lesson");
+
+  const maybePromptForReview = async (
+    completed: Set<string>,
+    lessonIds: string[],
+    targetCourseId: string,
+    learnerId: string,
+    isCurrent: () => boolean = () => true,
+  ) => {
+    if (!lessonIds.length || !lessonIds.every((lessonId) => completed.has(lessonId))) return;
+    try {
+      const [{ data: review, error: reviewError }, { data: reminder, error: reminderError }] = await Promise.all([
+        supabase
+          .from("course_reviews" as any)
+          .select("id")
+          .eq("course_id", targetCourseId)
+          .eq("student_id", learnerId)
+          .maybeSingle(),
+        supabase
+          .from("course_review_reminders" as any)
+          .select("snoozed_until")
+          .eq("course_id", targetCourseId)
+          .eq("user_id", learnerId)
+          .maybeSingle(),
+      ]);
+      if (reviewError) throw reviewError;
+      if (reminderError) throw reminderError;
+      if (!isCurrent()) return;
+      if (review) {
+        setReviewReminderOpen(false);
+        return;
+      }
+      const snoozedUntil = reminder?.snoozed_until ? new Date(reminder.snoozed_until).getTime() : 0;
+      setReviewReminderOpen(!snoozedUntil || snoozedUntil <= Date.now());
+    } catch (error) {
+      console.error("Could not check course review reminder:", error);
+      toast.error(error instanceof Error ? error.message : "Could not check your course review reminder.");
+    }
+  };
 
   useEffect(() => {
     let active = true;
@@ -102,6 +142,7 @@ export default function LearnerCoursePlayer() {
 
       setLoadState("loading");
       setErrorMessage("");
+      setReviewReminderOpen(false);
       try {
         const [courseResult, accessResult, enrollmentResult] = await Promise.all([
           supabase
@@ -182,6 +223,13 @@ export default function LearnerCoursePlayer() {
           setCompletedLessonIds(completed);
           setOpenSections(new Set(sections.map((section) => section.id)));
           setLoadState("ready");
+          void maybePromptForReview(
+            completed,
+            flattenedLessons.map((lesson) => lesson.id),
+            courseId,
+            user.id,
+            () => active,
+          );
         }
       } catch (error) {
         console.error("Could not load course player:", error);
@@ -203,7 +251,7 @@ export default function LearnerCoursePlayer() {
   const currentIndex = currentLesson ? lessons.findIndex((lesson) => lesson.id === currentLesson.id) : -1;
   const previousLesson = currentIndex > 0 ? lessons[currentIndex - 1] : null;
   const nextLesson = currentIndex >= 0 && currentIndex < lessons.length - 1 ? lessons[currentIndex + 1] : null;
-  const completedCount = completedLessonIds.size;
+  const completedCount = lessons.filter((lesson) => completedLessonIds.has(lesson.id)).length;
   const courseProgress = lessons.length ? Math.round((completedCount / lessons.length) * 100) : 0;
 
   useEffect(() => {
@@ -333,6 +381,9 @@ export default function LearnerCoursePlayer() {
       updated.add(currentLesson.id);
       setCompletedLessonIds(updated);
       toast.success("Lesson marked complete.");
+      if (lessons.every((lesson) => updated.has(lesson.id))) {
+        void maybePromptForReview(updated, lessons.map((lesson) => lesson.id), course.id, user.id);
+      }
     } catch (error) {
       console.error("Could not mark lesson complete:", error);
       toast.error(error instanceof Error ? error.message : "Could not update lesson progress.");
@@ -346,6 +397,32 @@ export default function LearnerCoursePlayer() {
     if (updated.has(sectionId)) updated.delete(sectionId);
     else updated.add(sectionId);
     setOpenSections(updated);
+  };
+
+  const snoozeCourseReview = async () => {
+    if (!user?.id || !course) return;
+    setReviewReminderSaving(true);
+    try {
+      const snoozedUntil = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000).toISOString();
+      const { error } = await supabase
+        .from("course_review_reminders" as any)
+        .upsert(
+          {
+            user_id: user.id,
+            course_id: course.id,
+            snoozed_until: snoozedUntil,
+            updated_at: new Date().toISOString(),
+          },
+          { onConflict: "user_id,course_id" },
+        );
+      if (error) throw error;
+      setReviewReminderOpen(false);
+    } catch (error) {
+      console.error("Could not snooze course review reminder:", error);
+      toast.error(error instanceof Error ? error.message : "Could not snooze the reminder.");
+    } finally {
+      setReviewReminderSaving(false);
+    }
   };
 
   const groupedLessons = useMemo(() => {
@@ -377,6 +454,44 @@ export default function LearnerCoursePlayer() {
 
           {loadState === "ready" && course && (
             <>
+              {reviewReminderOpen && (
+                <div className="learner-course-review-backdrop" role="presentation">
+                  <section
+                    className="learner-course-review-card"
+                    role="dialog"
+                    aria-modal="true"
+                    aria-labelledby="course-review-reminder-title"
+                  >
+                    <button
+                      type="button"
+                      className="learner-course-review-close"
+                      onClick={() => void snoozeCourseReview()}
+                      disabled={reviewReminderSaving}
+                      aria-label="Remind me in seven days"
+                    >
+                      <X size={18} />
+                    </button>
+                    <div className="learner-course-review-icon"><Star size={23} fill="currentColor" /></div>
+                    <p className="learner-course-review-eyebrow">Course completed</p>
+                    <h2 id="course-review-reminder-title">How was {course.title}?</h2>
+                    <p className="learner-course-review-copy">
+                      Your feedback helps other learners choose what to study next.
+                    </p>
+                    <Link className="learner-course-review-primary" to={`/learner/courses/${course.id}/review`}>
+                      Rate this course
+                    </Link>
+                    <button
+                      type="button"
+                      className="learner-course-review-secondary"
+                      onClick={() => void snoozeCourseReview()}
+                      disabled={reviewReminderSaving}
+                    >
+                      {reviewReminderSaving ? "Saving…" : "No thanks"}
+                    </button>
+                    <span className="learner-course-review-footnote">We’ll remind you in 7 days when you revisit this course.</span>
+                  </section>
+                </div>
+              )}
               <header className="learner-course-player-header">
                 <Link className="learner-course-player-back" to="/dashboard/videos"><ArrowLeft size={15} />{course.title}</Link>
                 <div className="learner-course-player-title-row">

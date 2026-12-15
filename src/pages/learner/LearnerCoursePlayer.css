@@ -480,6 +480,129 @@
   animation: learner-course-player-spin 0.9s linear infinite;
 }
 
+.learner-course-review-backdrop {
+  position: fixed;
+  z-index: 80;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  padding: 20px;
+  background: rgba(15, 23, 42, 0.58);
+  backdrop-filter: blur(5px);
+}
+
+.learner-course-review-card {
+  position: relative;
+  width: min(100%, 430px);
+  padding: 34px;
+  border: 1px solid #e6ebf1;
+  border-radius: 22px;
+  background: #fff;
+  box-shadow: 0 24px 80px rgba(15, 23, 42, 0.25);
+  text-align: center;
+}
+
+.learner-course-review-close {
+  position: absolute;
+  top: 14px;
+  right: 14px;
+  display: grid;
+  width: 36px;
+  height: 36px;
+  place-items: center;
+  border: 0;
+  border-radius: 10px;
+  background: #f1f5f9;
+  color: #526179;
+  cursor: pointer;
+}
+
+.learner-course-review-close:disabled,
+.learner-course-review-secondary:disabled {
+  cursor: wait;
+  opacity: 0.65;
+}
+
+.learner-course-review-icon {
+  display: grid;
+  width: 54px;
+  height: 54px;
+  margin: 0 auto 17px;
+  place-items: center;
+  border-radius: 17px;
+  background: #fff7e6;
+  color: #e6a11a;
+}
+
+.learner-course-review-eyebrow {
+  margin: 0 0 8px;
+  color: #078f83;
+  font-size: 11px;
+  font-weight: 750;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+}
+
+.learner-course-review-card h2 {
+  margin: 0;
+  color: #152033;
+  font-size: 23px;
+  letter-spacing: -0.035em;
+  line-height: 1.25;
+}
+
+.learner-course-review-copy {
+  margin: 11px 0 22px;
+  color: #526179;
+  font-size: 13px;
+  line-height: 1.6;
+}
+
+.learner-course-review-primary,
+.learner-course-review-secondary {
+  display: flex;
+  width: 100%;
+  min-height: 46px;
+  align-items: center;
+  justify-content: center;
+  border-radius: 10px;
+  font: inherit;
+  font-size: 13px;
+  font-weight: 700;
+  text-decoration: none;
+  cursor: pointer;
+}
+
+.learner-course-review-primary {
+  border: 1px solid #11998b;
+  background: #11998b;
+  color: #fff;
+}
+
+.learner-course-review-primary:hover {
+  background: #0e887c;
+}
+
+.learner-course-review-secondary {
+  margin-top: 8px;
+  border: 0;
+  background: transparent;
+  color: #526179;
+}
+
+.learner-course-review-secondary:hover:not(:disabled) {
+  background: #f6f9fc;
+  color: #152033;
+}
+
+.learner-course-review-footnote {
+  display: block;
+  margin-top: 8px;
+  color: #8491a4;
+  font-size: 11px;
+  line-height: 1.5;
+}
+
 @keyframes learner-course-player-spin {
   to { transform: rotate(360deg); }
 }
@@ -517,6 +640,10 @@
 
   .learner-course-player-title-row h1 {
     font-size: 25px;
+  }
+
+  .learner-course-review-card {
+    padding: 30px 22px 24px;
   }
 
   .learner-video-frame {

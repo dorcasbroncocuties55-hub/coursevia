@@ -110,6 +110,54 @@ const VideoCard = ({ video }: { video: any }) => (
   </Link>
 );
 
+const CourseCard = ({ course }: { course: any }) => (
+  <Link
+    to={`/courses/${course.slug}`}
+    className="group overflow-hidden rounded-2xl border border-border bg-white shadow-sm transition hover:-translate-y-0.5 hover:shadow-lg"
+  >
+    <div className="relative aspect-video overflow-hidden bg-slate-100">
+      {course.thumbnail_url ? (
+        <img src={course.thumbnail_url} alt={course.title} className="h-full w-full object-cover transition-transform duration-500 group-hover:scale-105" />
+      ) : (
+        <div className="flex h-full w-full items-center justify-center">
+          <BookOpen size={30} className="text-slate-300" />
+        </div>
+      )}
+      {Number(course.price) > 0 && (
+        <span className="absolute right-3 top-3 rounded-full bg-slate-950/75 px-3 py-1 text-xs font-semibold text-white backdrop-blur">
+          ${Number(course.price).toFixed(2)}
+        </span>
+      )}
+    </div>
+    <div className="p-4">
+      <h3 className="line-clamp-2 font-semibold leading-snug text-foreground">{course.title}</h3>
+      {(Number(course.average_rating || course.rating) > 0 || Number(course.total_reviews) > 0) && (
+        <div className="mt-2 flex items-center gap-1.5 text-xs">
+          {Number(course.average_rating || course.rating) > 0 && (
+            <>
+              <Star size={13} className="fill-amber-400 text-amber-400" />
+              <span className="font-semibold text-foreground">
+                {Number(course.average_rating || course.rating).toFixed(1)}
+              </span>
+            </>
+          )}
+          {Number(course.total_reviews) > 0 && (
+            <span className="text-muted-foreground">
+              {Number(course.total_reviews)} review{Number(course.total_reviews) === 1 ? "" : "s"}
+            </span>
+          )}
+        </div>
+      )}
+      {course.short_description && (
+        <p className="mt-2 line-clamp-2 text-sm leading-6 text-muted-foreground">{course.short_description}</p>
+      )}
+      <span className="mt-4 inline-flex items-center gap-1 text-sm font-semibold text-primary">
+        View course <ChevronRight size={15} />
+      </span>
+    </div>
+  </Link>
+);
+
 // ── Booking modal ─────────────────────────────────────────────────────────────
 const BookingModal = ({
   profile, services, selectedServiceId, setSelectedServiceId,
@@ -232,13 +280,14 @@ const ProfilePreview = () => {
   const [providerProfile, setProviderProfile] = useState<any>(null);
   const [services, setServices] = useState<any[]>([]);
   const [videos, setVideos] = useState<any[]>([]);
+  const [courses, setCourses] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
   const [bookingOpen, setBookingOpen] = useState(false);
   const [selectedServiceId, setSelectedServiceId] = useState("");
   const [bookingDate, setBookingDate] = useState("");
   const [bookingNotes, setBookingNotes] = useState("");
   const [bookingLoading, setBookingLoading] = useState(false);
-  const [activeTab, setActiveTab] = useState<"about" | "services" | "videos">("about");
+  const [activeTab, setActiveTab] = useState<"about" | "services" | "videos" | "courses">("about");
 
   // Realtime: subscribe to profile changes while page is open
   useEffect(() => {
@@ -261,6 +310,8 @@ const ProfilePreview = () => {
     () => getProviderRole(profile?.role || profile?.provider_type),
     [profile?.role, profile?.provider_type]
   );
+  const isCreatorProfile = [profile?.role, profile?.provider_type, profile?.account_type]
+    .some((role) => String(role || "").toLowerCase() === "creator");
   const roleText = useMemo(() => getRoleText(providerRole), [providerRole]);
 
   const messagePath = useMemo(() => {
@@ -271,7 +322,6 @@ const ProfilePreview = () => {
     return `/dashboard/messages?user=${profile.user_id}`;
   }, [profile?.user_id, primaryRole, user]);
 
-  const savedServices = useMemo(() => asList(providerProfile?.services_offered || profile?.services_offered), [profile?.services_offered, providerProfile?.services_offered]);
   const savedWorksWith = useMemo(() => asList(providerProfile?.works_with || profile?.works_with), [profile?.works_with, providerProfile?.works_with]);
   const savedExpertise = useMemo(() => asList(providerProfile?.skills || profile?.skills), [profile?.skills, providerProfile?.skills]);
   const savedLanguages = useMemo(() => asList(providerProfile?.languages || profile?.languages), [profile?.languages, providerProfile?.languages]);
@@ -280,46 +330,79 @@ const ProfilePreview = () => {
   useEffect(() => {
     if (!slug) return;
     setLoading(true);
+    setProfile(null);
+    setProviderProfile(null);
+    setServices([]);
+    setVideos([]);
+    setCourses([]);
     const loadProfile = async () => {
-      let profileQuery = await supabase.from("profiles").select("*").eq("profile_slug", slug).maybeSingle();
-      if (!profileQuery.data) {
-        profileQuery = await supabase.from("profiles").select("*").eq("user_id", slug).maybeSingle();
+      try {
+        let profileQuery = await supabase.from("profiles").select("*").eq("profile_slug", slug).maybeSingle();
+        if (profileQuery.error) throw profileQuery.error;
+        if (!profileQuery.data) {
+          profileQuery = await supabase.from("profiles").select("*").eq("user_id", slug).maybeSingle();
+          if (profileQuery.error) throw profileQuery.error;
+        }
+        const data = profileQuery.data;
+        setProfile(data || null);
+        if (!data?.user_id) return;
+
+        const creator = [data.role, data.provider_type, data.account_type]
+          .some((role) => String(role || "").toLowerCase() === "creator");
+        const videoQuery = supabase
+          .from("videos")
+          .select("*")
+          .eq("creator_id", data.user_id)
+          .eq("status", "published")
+          .order("created_at", { ascending: false });
+        const courseQuery = creator
+          ? supabase.from("courses").select("*").eq("creator_id", data.user_id).eq("status", "published").order("created_at", { ascending: false })
+          : Promise.resolve({ data: [], error: null });
+        const [{ data: videoData, error: videoError }, { data: courseData, error: courseError }] = await Promise.all([videoQuery, courseQuery]);
+        if (videoError) throw videoError;
+        if (courseError) throw courseError;
+        setVideos(videoData || []);
+        setCourses(courseData || []);
+        setActiveTab("about");
+
+        if (creator) {
+          setProviderProfile(null);
+          setServices([]);
+          return;
+        }
+
+        const resolvedRole = getProviderRole(data.role || data.provider_type);
+        const providerTable = resolvedRole === "therapist" ? "therapist_profiles" : "coach_profiles";
+        const serviceTable = resolvedRole === "therapist" ? "therapist_services" : "coach_services";
+        const serviceKey = resolvedRole === "therapist" ? "therapist_id" : "coach_id";
+        const { data: providerData, error: providerError } = await (supabase as any)
+          .from(providerTable).select("*").eq("user_id", data.user_id).maybeSingle();
+        if (providerError) throw providerError;
+        setProviderProfile(providerData || null);
+
+        if (providerData?.id) {
+          const { data: serviceData, error: serviceError } = await (supabase as any)
+            .from(serviceTable).select("*").eq(serviceKey, providerData.id)
+            .eq("is_active", true).order("created_at", { ascending: false });
+          if (serviceError) throw serviceError;
+          setServices(serviceData || []);
+          if (serviceData?.[0]?.id) setSelectedServiceId(serviceData[0].id);
+        }
+      } catch (error) {
+        toast.error(error instanceof Error ? error.message : "Could not load this profile.");
+      } finally {
+        setLoading(false);
       }
-      const data = profileQuery.data;
-      setProfile(data || null);
-      if (!data?.user_id) { setLoading(false); return; }
-
-      const resolvedRole = getProviderRole(data.role || data.provider_type);
-      const providerTable = resolvedRole === "therapist" ? "therapist_profiles" : "coach_profiles";
-      const serviceTable = resolvedRole === "therapist" ? "therapist_services" : "coach_services";
-      const serviceKey = resolvedRole === "therapist" ? "therapist_id" : "coach_id";
-
-      const [{ data: providerData }, { data: videoData }] = await Promise.all([
-        (supabase as any).from(providerTable).select("*").eq("user_id", data.user_id).maybeSingle(),
-        supabase.from("videos").select("*").eq("creator_id", data.user_id).eq("status", "published").order("created_at", { ascending: false }),
-      ]);
-
-      setProviderProfile(providerData || null);
-      setVideos(videoData || []);
-
-      if (providerData?.id) {
-        const { data: serviceData } = await (supabase as any)
-          .from(serviceTable).select("*").eq(serviceKey, providerData.id)
-          .eq("is_active", true).order("created_at", { ascending: false });
-        setServices(serviceData || []);
-        if (serviceData?.[0]?.id) setSelectedServiceId(serviceData[0].id);
-      }
-      setLoading(false);
     };
-    loadProfile();
+    void loadProfile();
   }, [slug]);
 
   useEffect(() => {
-    if (new URLSearchParams(location.search).get("intent") === "booking") setBookingOpen(true);
-  }, [location.search]);
+    if (!isCreatorProfile && new URLSearchParams(location.search).get("intent") === "booking") setBookingOpen(true);
+  }, [isCreatorProfile, location.search]);
 
   useEffect(() => {
-    if (!user || !profile?.user_id) return;
+    if (isCreatorProfile || !user || !profile?.user_id) return;
     const raw = window.sessionStorage.getItem(PENDING_BOOKING_KEY);
     if (!raw) return;
     try {
@@ -331,10 +414,10 @@ const ProfilePreview = () => {
       setBookingOpen(true);
       window.sessionStorage.removeItem(PENDING_BOOKING_KEY);
     } catch { window.sessionStorage.removeItem(PENDING_BOOKING_KEY); }
-  }, [user, profile?.user_id, profile?.profile_slug]);
+  }, [isCreatorProfile, user, profile?.user_id, profile?.profile_slug]);
 
   const handleBook = async () => {
-    if (!profile?.user_id) return;
+    if (isCreatorProfile || !profile?.user_id) return;
     if (!bookingDate) { toast.error("Please choose a date and time."); return; }
     if (!user) {
       window.sessionStorage.setItem(PENDING_BOOKING_KEY, JSON.stringify({
@@ -377,13 +460,15 @@ const ProfilePreview = () => {
   };
 
   const tabs = [
-    { id: "about", label: "About", icon: BookOpen },
-    { id: "services", label: "Services", icon: Award },
-    { id: "videos", label: `Videos${videos.length > 0 ? ` (${videos.length})` : ""}`, icon: Video },
-  ] as const;
+    { id: "about" as const, label: "About", icon: BookOpen },
+    ...(isCreatorProfile ? [{ id: "courses" as const, label: `Courses${courses.length ? ` (${courses.length})` : ""}`, icon: BookOpen }] : [{ id: "services" as const, label: "Services", icon: Award }]),
+    { id: "videos" as const, label: `Videos${videos.length > 0 ? ` (${videos.length})` : ""}`, icon: Video },
+  ];
 
   const rate = Number(providerProfile?.hourly_rate || profile?.hourly_rate || 0);
-  const rating = Number(providerProfile?.rating || profile?.rating || 5).toFixed(1);
+  const profileRating = providerProfile?.rating ?? providerProfile?.average_rating ?? profile?.rating;
+  const hasRating = profileRating != null && Number.isFinite(Number(profileRating));
+  const rating = hasRating ? Number(profileRating).toFixed(1) : "";
 
   if (loading) {
     return (
@@ -437,33 +522,45 @@ const ProfilePreview = () => {
             {/* Info */}
             <div className="flex-1 min-w-0">
               <div className="flex flex-wrap items-center gap-2 mb-2">
-                <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-500/20 border border-emerald-400/30 px-3 py-1 text-xs font-semibold text-emerald-300">
-                  <span className="h-1.5 w-1.5 rounded-full bg-emerald-400 animate-pulse" />
-                  Available
-                </span>
+                {!isCreatorProfile && (
+                  <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-500/20 border border-emerald-400/30 px-3 py-1 text-xs font-semibold text-emerald-300">
+                    <span className="h-1.5 w-1.5 rounded-full bg-emerald-400 animate-pulse" />
+                    Available
+                  </span>
+                )}
                 <span className="rounded-full bg-white/10 border border-white/20 px-3 py-1 text-xs font-medium text-white/80 capitalize">
-                  {providerRole}
+                  {isCreatorProfile ? "Creator" : providerRole}
                 </span>
               </div>
               <h1 className="text-3xl sm:text-4xl font-bold text-white tracking-tight mb-1">
-                {profile.full_name || "Professional Profile"}
+                {profile.full_name || (isCreatorProfile ? "Creator" : "Professional Profile")}
               </h1>
-              <p className="text-lg text-white/70 mb-4">
-                {profile.profession || providerProfile?.headline || roleText.heading}
-              </p>
+              {(profile.profession || providerProfile?.headline || (!isCreatorProfile && roleText.heading)) && (
+                <p className="text-lg text-white/70 mb-4">
+                  {profile.profession || providerProfile?.headline || (!isCreatorProfile ? roleText.heading : "")}
+                </p>
+              )}
               <div className="flex flex-wrap items-center gap-4 text-sm text-white/60">
-                <span className="flex items-center gap-1.5"><MapPin size={14} /> {profile.city || profile.location || profile.country || "Online"}</span>
-                <span className="flex items-center gap-1.5"><Globe size={14} /> {savedLanguages.length > 0 ? savedLanguages.join(", ") : "English"}</span>
-                <span className="flex items-center gap-1.5"><Star size={14} className="text-amber-400" /> {rating} rating</span>
+                {(profile.city || profile.location || profile.country || !isCreatorProfile) && (
+                  <span className="flex items-center gap-1.5"><MapPin size={14} /> {profile.city || profile.location || profile.country || "Online"}</span>
+                )}
+                {(savedLanguages.length > 0 || !isCreatorProfile) && (
+                  <span className="flex items-center gap-1.5"><Globe size={14} /> {savedLanguages.length > 0 ? savedLanguages.join(", ") : "English"}</span>
+                )}
+                {(hasRating || !isCreatorProfile) && (
+                  <span className="flex items-center gap-1.5"><Star size={14} className="text-amber-400" /> {hasRating ? rating : "5.0"} rating</span>
+                )}
               </div>
             </div>
 
             {/* CTA buttons */}
             <div className="flex flex-col sm:flex-row md:flex-col gap-3 shrink-0">
-              <Button size="lg" className="rounded-2xl gap-2 bg-white text-slate-900 hover:bg-white/90 shadow-lg" onClick={() => setBookingOpen(true)}>
-                <Calendar size={16} /> Book Session
-              </Button>
-              <Button size="lg" variant="outline" className="rounded-2xl gap-2 border-white/30 text-white hover:bg-white/10" onClick={handleMessage}>
+              {!isCreatorProfile && (
+                <Button size="lg" className="rounded-2xl gap-2 bg-white text-slate-900 hover:bg-white/90 shadow-lg" onClick={() => setBookingOpen(true)}>
+                  <Calendar size={16} /> Book Session
+                </Button>
+              )}
+              <Button size="lg" variant={isCreatorProfile ? "default" : "outline"} className={`rounded-2xl gap-2 ${isCreatorProfile ? "shadow-lg" : "border-white/30 text-white hover:bg-white/10"}`} onClick={handleMessage}>
                 <MessageCircle size={16} /> Message
               </Button>
             </div>
@@ -475,10 +572,11 @@ const ProfilePreview = () => {
       <div className="bg-white border-b border-border shadow-sm">
         <div className="container max-w-6xl mx-auto px-4 py-4">
           <div className="flex flex-wrap gap-3">
-            {rate > 0 && <StatPill icon={DollarSign} label="Hourly rate" value={`$${rate.toFixed(2)}`} />}
-            <StatPill icon={Star} label="Rating" value={`${rating} / 5`} />
-            <StatPill icon={Clock} label="Session mode" value={profile.service_delivery_mode === "in_person" ? "In person" : profile.service_delivery_mode === "both" ? "Online & In person" : "Online"} />
-            {services.length > 0 && <StatPill icon={Award} label="Services" value={`${services.length} available`} />}
+            {!isCreatorProfile && rate > 0 && <StatPill icon={DollarSign} label="Hourly rate" value={`$${rate.toFixed(2)}`} />}
+            {!isCreatorProfile && hasRating && <StatPill icon={Star} label="Rating" value={`${rating} / 5`} />}
+            {!isCreatorProfile && <StatPill icon={Clock} label="Session mode" value={profile.service_delivery_mode === "in_person" ? "In person" : profile.service_delivery_mode === "both" ? "Online & In person" : "Online"} />}
+            {!isCreatorProfile && services.length > 0 && <StatPill icon={Award} label="Services" value={`${services.length} available`} />}
+            {isCreatorProfile && courses.length > 0 && <StatPill icon={BookOpen} label="Published courses" value={String(courses.length)} />}
             {videos.length > 0 && <StatPill icon={Video} label="Videos" value={`${videos.length} published`} />}
           </div>
         </div>
@@ -486,7 +584,7 @@ const ProfilePreview = () => {
 
       {/* Main content */}
       <div className="container max-w-6xl mx-auto px-4 py-10">
-        <div className="grid gap-8 lg:grid-cols-[1fr_340px]">
+        <div className={`grid gap-8 ${isCreatorProfile ? "" : "lg:grid-cols-[1fr_340px]"}`}>
 
           {/* Left column */}
           <div className="space-y-6">
@@ -495,7 +593,7 @@ const ProfilePreview = () => {
               {tabs.map(({ id, label, icon: Icon }) => (
                 <button
                   key={id}
-                  onClick={() => setActiveTab(id as any)}
+                  onClick={() => setActiveTab(id)}
                   className={`flex items-center gap-2 rounded-xl px-4 py-2 text-sm font-medium transition-all ${
                     activeTab === id
                       ? "bg-primary text-primary-foreground shadow-sm"
@@ -511,35 +609,61 @@ const ProfilePreview = () => {
             {/* About tab */}
             {activeTab === "about" && (
               <div className="space-y-5">
-                <div className="rounded-3xl border border-border bg-white p-7 shadow-sm">
-                  <h2 className="text-xl font-bold text-foreground mb-4">About</h2>
-                  <p className="text-base leading-8 text-muted-foreground">{profile.bio || roleText.about}</p>
-                </div>
-                <div className="rounded-3xl border border-border bg-white p-7 shadow-sm">
-                  <h2 className="text-xl font-bold text-foreground mb-4">Approach</h2>
-                  <p className="text-base leading-8 text-muted-foreground">{providerProfile?.headline || roleText.approach}</p>
-                </div>
-                <div className="rounded-3xl border border-border bg-white p-7 shadow-sm">
-                  <h2 className="text-xl font-bold text-foreground mb-5">Area of Expertise</h2>
-                  <div className="flex flex-wrap gap-2">
-                    {(savedExpertise.length > 0 ? savedExpertise : roleText.expertise).map((item) => (
+                {(profile.bio || !isCreatorProfile) && (
+                  <div className="rounded-3xl border border-border bg-white p-7 shadow-sm">
+                    <h2 className="text-xl font-bold text-foreground mb-4">About</h2>
+                    <p className="text-base leading-8 text-muted-foreground">{profile.bio || roleText.about}</p>
+                  </div>
+                )}
+                {!isCreatorProfile && (
+                  <div className="rounded-3xl border border-border bg-white p-7 shadow-sm">
+                    <h2 className="text-xl font-bold text-foreground mb-4">Approach</h2>
+                    <p className="text-base leading-8 text-muted-foreground">{providerProfile?.headline || roleText.approach}</p>
+                  </div>
+                )}
+                {(savedExpertise.length > 0 || !isCreatorProfile) && (
+                  <div className="rounded-3xl border border-border bg-white p-7 shadow-sm">
+                    <h2 className="text-xl font-bold text-foreground mb-5">Area of Expertise</h2>
+                    <div className="flex flex-wrap gap-2">
+                    {(isCreatorProfile ? savedExpertise : savedExpertise.length > 0 ? savedExpertise : roleText.expertise).map((item) => (
                       <Tag key={item} label={item} />
                     ))}
+                    </div>
                   </div>
-                </div>
-                <div className="rounded-3xl border border-border bg-white p-7 shadow-sm">
-                  <h2 className="text-xl font-bold text-foreground mb-5">Works With</h2>
-                  <div className="flex flex-wrap gap-2">
+                )}
+                {!isCreatorProfile && (
+                  <div className="rounded-3xl border border-border bg-white p-7 shadow-sm">
+                    <h2 className="text-xl font-bold text-foreground mb-5">Works With</h2>
+                    <div className="flex flex-wrap gap-2">
                     {(savedWorksWith.length > 0 ? savedWorksWith : roleText.worksWith).map((item) => (
                       <Tag key={item} label={item} />
                     ))}
+                    </div>
                   </div>
-                </div>
+                )}
+                {isCreatorProfile && !profile.bio && savedExpertise.length === 0 && (
+                  <div className="rounded-3xl border border-dashed border-border bg-white p-8 text-center">
+                    <p className="font-semibold text-foreground">Profile details haven’t been added yet.</p>
+                  </div>
+                )}
               </div>
             )}
 
+            {activeTab === "courses" && isCreatorProfile && (
+              courses.length > 0 ? (
+                <div className="grid gap-5 sm:grid-cols-2">
+                  {courses.map((course) => <CourseCard key={course.id} course={course} />)}
+                </div>
+              ) : (
+                <div className="rounded-3xl border border-border bg-white p-12 text-center">
+                  <BookOpen size={30} className="mx-auto text-muted-foreground/40" />
+                  <p className="mt-3 font-semibold text-foreground">No published courses yet</p>
+                </div>
+              )
+            )}
+
             {/* Services tab */}
-            {activeTab === "services" && (
+            {activeTab === "services" && !isCreatorProfile && (
               <div className="space-y-4">
                 {services.length > 0 ? services.map((service) => (
                   <div key={service.id} className="rounded-3xl border border-border bg-white p-6 shadow-sm hover:shadow-md transition-shadow">
@@ -594,7 +718,7 @@ const ProfilePreview = () => {
                       <Video size={28} className="text-primary/40" />
                     </div>
                     <p className="font-semibold text-foreground">No videos yet</p>
-                    <p className="text-sm text-muted-foreground mt-1">This professional hasn't published any videos yet.</p>
+                    <p className="text-sm text-muted-foreground mt-1">{isCreatorProfile ? "This creator hasn't published any videos yet." : "This professional hasn't published any videos yet."}</p>
                   </div>
                 )}
               </div>
@@ -602,7 +726,7 @@ const ProfilePreview = () => {
           </div>
 
           {/* Right sidebar */}
-          <div className="space-y-5">
+          {!isCreatorProfile && <div className="space-y-5">
             {/* Contact card */}
             <div className="sticky top-24 space-y-4">
               <div className="rounded-3xl border border-border bg-white p-6 shadow-sm">
@@ -671,12 +795,12 @@ const ProfilePreview = () => {
                 </div>
               )}
             </div>
-          </div>
+          </div>}
         </div>
       </div>
 
       {/* Booking modal */}
-      {bookingOpen && (
+      {bookingOpen && !isCreatorProfile && (
         <BookingModal
           profile={profile}
           services={services}

@@ -4,6 +4,7 @@ import Navbar from "@/components/landing/Navbar";
 import Footer from "@/components/landing/Footer";
 import { Button } from "@/components/ui/button";
 import { cancelPendingBookingCheckout, verifyCheckout } from "@/lib/paymentGateway";
+import { removeCartItem } from "@/lib/cart";
 import { Loader2, CheckCircle2, XCircle } from "lucide-react";
 
 const getFallbackPath = (type?: string) => {
@@ -77,6 +78,11 @@ const SubscriptionCallback = () => {
           return;
         }
         const dest = result.redirectTo || getFallbackPath(result.payment?.type);
+        const contentId = result.payment?.content_id;
+        const paymentType = result.payment?.type;
+        if (typeof contentId === "string" && (paymentType === "course" || paymentType === "video")) {
+          removeCartItem(contentId, paymentType);
+        }
         setRedirectTo(dest);
         setMessage(result.message || "Payment verified successfully.");
         setStatus("success");

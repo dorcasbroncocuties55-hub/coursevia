@@ -11,11 +11,11 @@ import {
   LoaderCircle,
   X,
 } from "lucide-react";
-import { Link, useNavigate } from "react-router-dom";
+import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/contexts/AuthContext";
-import { createCourse, createCourseLesson, createSection, deleteCourse, publishCourse, updateCourse } from "@/lib/api/courseService";
+import { createCourse, createCourseLesson, createSection, deleteCourse, deleteCourseLesson, deleteSection, publishCourse, updateCourse, updateCourseLesson, updateSection } from "@/lib/api/courseService";
 import { deleteCourseThumbnail, deleteLessonVideo, uploadCourseThumbnail, uploadLessonVideo } from "@/lib/api/storageService";
 
 // ── Figma-exact Creator Portal design tokens ──────────────────────────────────
@@ -37,6 +37,7 @@ interface Lesson {
   type: "video" | "article";
   description: string;
   videoFile: File | null;
+  videoUrl: string | null;
 }
 
 interface Section {
@@ -50,14 +51,27 @@ interface CourseCategory {
   name: string;
 }
 
+const formatDurationInput = (seconds: number) => {
+  const minutes = Math.floor(seconds / 60);
+  const remainder = seconds % 60;
+  return `${minutes}:${String(remainder).padStart(2, "0")}`;
+};
+
 export default function CreateCourse() {
   const navigate = useNavigate();
+  const [searchParams] = useSearchParams();
+  const editingCourseId = searchParams.get("id");
   const { user } = useAuth();
   const [activeTab, setActiveTab] = useState<"basic" | "curriculum" | "pricing">("basic");
   const [categories, setCategories] = useState<CourseCategory[]>([]);
   const [categoryLoading, setCategoryLoading] = useState(true);
   const [categoryError, setCategoryError] = useState("");
+  const [categoryDraft, setCategoryDraft] = useState("");
+  const [categoryFormOpen, setCategoryFormOpen] = useState(false);
+  const [categorySaving, setCategorySaving] = useState(false);
   const [saving, setSaving] = useState(false);
+  const [courseLoading, setCourseLoading] = useState(Boolean(editingCourseId));
+  const [existingThumbnailUrl, setExistingThumbnailUrl] = useState("");
   const [previewOpen, setPreviewOpen] = useState(false);
   const [formError, setFormError] = useState("");
   const [thumbnailPreview, setThumbnailPreview] = useState("");
@@ -73,11 +87,104 @@ export default function CreateCourse() {
   const [sections, setSections] = useState<Section[]>([]);
 
   useEffect(() => {
+    if (!editingCourseId || !user?.id) {
+      setCourseLoading(false);
+      return;
+    }
+
+    let active = true;
+    const loadCourse = async () => {
+      setCourseLoading(true);
+      setFormError("");
+      try {
+        const { data: course, error: courseError } = await supabase
+          .from("courses")
+          .select("*")
+          .eq("id", editingCourseId)
+          .eq("creator_id", user.id)
+          .maybeSingle();
+        if (courseError) throw courseError;
+        if (!course) throw new Error("Course not found or you do not have permission to edit it.");
+
+        const { data: courseSections, error: sectionsError } = await supabase
+          .from("course_sections")
+          .select("id, title, sort_order, course_lessons(id, title, description, video_url, duration_seconds, sort_order, is_preview)")
+          .eq("course_id", course.id)
+          .order("sort_order", { ascending: true });
+        if (sectionsError) throw sectionsError;
+
+        const [{ data: categoryRows, error: categoryLoadError }, { data: courseCategory, error: courseCategoryError }] = await Promise.all([
+          supabase
+            .from("categories")
+            .select("id, name")
+            .or(`creator_id.is.null,creator_id.eq.${user.id}`)
+            .order("name"),
+          course.category_id
+            ? supabase.from("categories").select("id, name").eq("id", course.category_id).maybeSingle()
+            : Promise.resolve({ data: null, error: null }),
+        ]);
+        if (categoryLoadError) throw categoryLoadError;
+        if (courseCategoryError) throw courseCategoryError;
+        if (!active) return;
+
+        const availableCategories = [...(categoryRows || [])];
+        if (courseCategory && !availableCategories.some((category) => category.id === courseCategory.id)) {
+          availableCategories.push(courseCategory);
+        }
+        setCategories(availableCategories.sort((a, b) => a.name.localeCompare(b.name)));
+        setCourseData({
+          title: course.title || "",
+          description: course.description || "",
+          categoryId: course.category_id || "",
+          level: course.level || "beginner",
+          price: String(course.price ?? 0),
+          thumbnail: null,
+        });
+        setExistingThumbnailUrl(course.thumbnail_url || "");
+        setSections((courseSections || []).map((section) => ({
+          id: section.id,
+          title: section.title,
+          lessons: [...(section.course_lessons || [])]
+            .sort((a, b) => Number(a.sort_order || 0) - Number(b.sort_order || 0))
+            .map((lesson) => ({
+              id: lesson.id,
+              title: lesson.title,
+              duration: lesson.duration_seconds ? formatDurationInput(lesson.duration_seconds) : "",
+              type: lesson.video_url ? "video" as const : "article" as const,
+              description: lesson.description || "",
+              videoFile: null,
+              videoUrl: lesson.video_url,
+            })),
+        })));
+      } catch (error) {
+        if (active) {
+          const message = error instanceof Error ? error.message : "Could not load this course.";
+          setFormError(message);
+          toast.error(message);
+        }
+      } finally {
+        if (active) setCourseLoading(false);
+      }
+    };
+
+    void loadCourse();
+    return () => { active = false; };
+  }, [editingCourseId, user?.id]);
+
+  useEffect(() => {
     let active = true;
     const loadCategories = async () => {
       setCategoryLoading(true);
       setCategoryError("");
-      const { data, error } = await supabase.from("categories").select("id, name").order("name");
+      if (!user?.id) {
+        setCategoryLoading(false);
+        return;
+      }
+      const { data, error } = await supabase
+        .from("categories")
+        .select("id, name")
+        .or(`creator_id.is.null,creator_id.eq.${user.id}`)
+        .order("name");
       if (!active) return;
       if (error) {
         setCategoryError(error.message);
@@ -89,7 +196,7 @@ export default function CreateCourse() {
     };
     void loadCategories();
     return () => { active = false; };
-  }, []);
+  }, [user?.id]);
 
   useEffect(() => {
     if (!courseData.thumbnail) {
@@ -105,6 +212,48 @@ export default function CreateCourse() {
     () => categories.find((category) => category.id === courseData.categoryId)?.name || "",
     [categories, courseData.categoryId],
   );
+
+  const createCategory = async () => {
+    const name = categoryDraft.trim();
+    if (!name || !user?.id) return;
+
+    const existing = categories.find((category) => category.name.toLowerCase() === name.toLowerCase());
+    if (existing) {
+      setCourseData((current) => ({ ...current, categoryId: existing.id }));
+      setCategoryDraft("");
+      setCategoryFormOpen(false);
+      return;
+    }
+
+    setCategorySaving(true);
+    setCategoryError("");
+    try {
+      const slugBase = name.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/(^-|-$)/g, "") || "course-category";
+      const { data, error } = await supabase
+        .from("categories")
+        .insert({
+          name,
+          slug: `${slugBase}-${crypto.randomUUID().slice(0, 8)}`,
+          creator_id: user.id,
+        })
+        .select("id, name")
+        .single();
+      if (error) throw error;
+      if (!data) throw new Error("The new category was not returned by the database.");
+
+      setCategories((current) => [...current, data].sort((a, b) => a.name.localeCompare(b.name)));
+      updateCourseField("categoryId", data.id);
+      setCategoryError("");
+      setCategoryDraft("");
+      setCategoryFormOpen(false);
+      toast.success("Your course category was created.");
+    } catch (error) {
+      const message = error instanceof Error ? error.message : "Could not create this category.";
+      toast.error(message);
+    } finally {
+      setCategorySaving(false);
+    }
+  };
 
   const addSection = () => {
     setSections([
@@ -131,6 +280,7 @@ export default function CreateCourse() {
                 type: "video",
                 description: "",
                 videoFile: null,
+                videoUrl: null,
               },
             ],
           }
@@ -184,7 +334,7 @@ export default function CreateCourse() {
         return;
     }
     if (publish) {
-        if (!description || !courseData.categoryId || !courseData.thumbnail) {
+        if (!description || !courseData.categoryId || (!courseData.thumbnail && !existingThumbnailUrl)) {
           setActiveTab("basic");
           setFormError("Add a description, choose a category, and upload a thumbnail before publishing.");
           return;
@@ -196,7 +346,7 @@ export default function CreateCourse() {
         }
         if (sections.some((section) => section.lessons.some((lesson) =>
           !lesson.title.trim()
-          || (lesson.type === "video" && !lesson.videoFile)
+          || (lesson.type === "video" && !lesson.videoFile && !lesson.videoUrl)
           || (lesson.type === "article" && !lesson.description.trim())
           || parseDuration(lesson.duration) === null
         ))) {
@@ -215,6 +365,8 @@ export default function CreateCourse() {
         setFormError("Your session has expired. Sign in again to create a course.");
         return;
     }
+    if (editingCourseId && courseLoading) return;
+    if (editingCourseId && formError) return;
     if (categoryError) {
         setActiveTab("basic");
         setFormError(`Categories could not be loaded: ${categoryError}`);
@@ -226,17 +378,42 @@ export default function CreateCourse() {
     const uploadedVideos: string[] = [];
     let uploadedThumbnail: string | null = null;
     try {
-        const created = await createCourse({
-          title,
-          description: description || undefined,
-          short_description: description.slice(0, 180) || undefined,
-          category_id: courseData.categoryId || undefined,
-          level: courseData.level as "beginner" | "intermediate" | "advanced",
-          price,
-        });
-        if (created.error) throw created.error;
-        if (!created.data) throw new Error("Course creation did not return a saved course.");
-        createdCourseId = created.data.id;
+        const existingContent = editingCourseId
+          ? await supabase
+              .from("course_sections")
+              .select("id, course_lessons(id, video_url)")
+              .eq("course_id", editingCourseId)
+          : null;
+        if (existingContent?.error) throw existingContent.error;
+
+        let savedCourse: NonNullable<Awaited<ReturnType<typeof createCourse>>["data"]>;
+        if (editingCourseId) {
+          const updated = await updateCourse(editingCourseId, {
+            title,
+            description: description || null,
+            short_description: description.slice(0, 180) || null,
+            category_id: courseData.categoryId || null,
+            level: courseData.level as "beginner" | "intermediate" | "advanced",
+            price,
+          });
+          if (updated.error) throw updated.error;
+          if (!updated.data) throw new Error("Could not update this course.");
+          savedCourse = updated.data;
+          createdCourseId = updated.data.id;
+        } else {
+          const created = await createCourse({
+            title,
+            description: description || undefined,
+            short_description: description.slice(0, 180) || undefined,
+            category_id: courseData.categoryId || undefined,
+            level: courseData.level as "beginner" | "intermediate" | "advanced",
+            price,
+          });
+          if (created.error) throw created.error;
+          if (!created.data) throw new Error("Course creation did not return a saved course.");
+          savedCourse = created.data;
+          createdCourseId = created.data.id;
+        }
 
         if (courseData.thumbnail) {
           const upload = await uploadCourseThumbnail(createdCourseId, courseData.thumbnail);
@@ -246,21 +423,37 @@ export default function CreateCourse() {
           const thumbnailUpdate = await updateCourse(createdCourseId, { thumbnail_url: upload.data.url });
           if (thumbnailUpdate.error) throw thumbnailUpdate.error;
           if (!thumbnailUpdate.data) throw new Error("Could not save the course thumbnail.");
+          setExistingThumbnailUrl(upload.data.url);
         }
 
+        const savedSectionIds = new Set<string>();
+        const savedLessonIds = new Set<string>();
         for (const [sectionIndex, section] of sections.entries()) {
           if (!section.title.trim()) continue;
-          const createdSection = await createSection({
-            course_id: createdCourseId,
-            title: section.title.trim(),
-            sort_order: sectionIndex,
-          });
-          if (createdSection.error) throw createdSection.error;
-          if (!createdSection.data) throw new Error(`Could not save section "${section.title}".`);
+          let sectionId = section.id;
+          if (editingCourseId && (existingContent?.data || []).some((existing) => existing.id === section.id)) {
+            const updatedSection = await updateSection(section.id, {
+              title: section.title.trim(),
+              sort_order: sectionIndex,
+            });
+            if (updatedSection.error) throw updatedSection.error;
+            if (!updatedSection.data) throw new Error(`Could not update section "${section.title}".`);
+            sectionId = updatedSection.data.id;
+          } else {
+            const createdSection = await createSection({
+              course_id: createdCourseId,
+              title: section.title.trim(),
+              sort_order: sectionIndex,
+            });
+            if (createdSection.error) throw createdSection.error;
+            if (!createdSection.data) throw new Error(`Could not save section "${section.title}".`);
+            sectionId = createdSection.data.id;
+          }
+          savedSectionIds.add(sectionId);
 
           for (const [lessonIndex, lesson] of section.lessons.entries()) {
             if (!lesson.title.trim()) continue;
-            let videoPath: string | undefined;
+            let videoPath: string | null = lesson.type === "video" ? lesson.videoUrl : null;
             if (lesson.type === "video" && lesson.videoFile) {
               const upload = await uploadLessonVideo(lesson.id, lesson.videoFile);
               if (upload.error) throw upload.error;
@@ -268,18 +461,49 @@ export default function CreateCourse() {
               videoPath = upload.data.path;
               uploadedVideos.push(upload.data.path);
             }
-            const createdLesson = await createCourseLesson({
-              id: lesson.id,
-              section_id: createdSection.data.id,
+            const lessonData = {
+              section_id: sectionId,
               title: lesson.title.trim(),
-              description: lesson.description.trim() || undefined,
+              description: lesson.description.trim() || null,
               video_url: videoPath,
               duration_seconds: parseDuration(lesson.duration) || 0,
               sort_order: lessonIndex,
               is_preview: false,
-            });
-            if (createdLesson.error) throw createdLesson.error;
-            if (!createdLesson.data) throw new Error(`Could not save lesson "${lesson.title}".`);
+            };
+            const existingLesson = (existingContent?.data || []).some((existingSection) =>
+              (existingSection.course_lessons || []).some((existingLessonRow) => existingLessonRow.id === lesson.id),
+            );
+            if (editingCourseId && existingLesson) {
+              const updatedLesson = await updateCourseLesson(lesson.id, lessonData);
+              if (updatedLesson.error) throw updatedLesson.error;
+              if (!updatedLesson.data) throw new Error(`Could not update lesson "${lesson.title}".`);
+              savedLessonIds.add(updatedLesson.data.id);
+            } else {
+              const createdLesson = await createCourseLesson({ id: lesson.id, ...lessonData });
+              if (createdLesson.error) throw createdLesson.error;
+              if (!createdLesson.data) throw new Error(`Could not save lesson "${lesson.title}".`);
+              savedLessonIds.add(createdLesson.data.id);
+            }
+          }
+        }
+
+        if (editingCourseId) {
+          const oldSections = existingContent?.data || [];
+          for (const section of oldSections) {
+            for (const lesson of section.course_lessons || []) {
+              if (!savedLessonIds.has(lesson.id)) {
+                const deletedLesson = await deleteCourseLesson(lesson.id);
+                if (deletedLesson.error) throw deletedLesson.error;
+                if (lesson.video_url) {
+                  const deletedVideo = await deleteLessonVideo(lesson.video_url);
+                  if (deletedVideo.error) console.error("Could not delete removed lesson video:", deletedVideo.error);
+                }
+              }
+            }
+            if (!savedSectionIds.has(section.id)) {
+              const deletedSection = await deleteSection(section.id);
+              if (deletedSection.error) throw deletedSection.error;
+            }
           }
         }
 
@@ -287,21 +511,24 @@ export default function CreateCourse() {
           const published = await publishCourse(createdCourseId);
           if (published.error) throw published.error;
           if (!published.data) throw new Error("Course was saved but publishing did not complete.");
+          savedCourse = published.data;
         }
 
-        toast.success(publish ? "Course published successfully." : "Course draft saved.");
-        navigate(publish ? `/courses/${created.data.slug}` : "/creator/courses");
+        toast.success(editingCourseId
+          ? publish ? "Course updated and published." : "Course changes saved."
+          : publish ? "Course published successfully." : "Course draft saved.");
+        navigate(publish ? `/courses/${savedCourse.slug}` : "/creator/courses");
     } catch (error) {
         const message = error instanceof Error ? error.message : "Could not save the course.";
-        if (createdCourseId) {
+        if (createdCourseId && !editingCourseId) {
           const cleanup = await deleteCourse(createdCourseId);
           if (cleanup.error) console.error("Could not clean up incomplete course:", cleanup.error);
         }
-        if (uploadedThumbnail) {
+        if (uploadedThumbnail && !editingCourseId) {
           const cleanup = await deleteCourseThumbnail(uploadedThumbnail);
           if (cleanup.error) console.error("Could not clean up course thumbnail:", cleanup.error);
         }
-        if (uploadedVideos.length) {
+        if (uploadedVideos.length && !editingCourseId) {
           const cleanupResults = await Promise.all(uploadedVideos.map((path) => deleteLessonVideo(path)));
           cleanupResults.forEach((result) => {
             if (result.error) console.error("Could not clean up lesson video:", result.error);
@@ -317,6 +544,14 @@ export default function CreateCourse() {
   const updateCourseField = <K extends keyof typeof courseData>(key: K, value: (typeof courseData)[K]) => {
     setCourseData((current) => ({ ...current, [key]: value }));
   };
+
+  if (courseLoading) {
+    return (
+      <div role="status" style={{ display: "grid", minHeight: 360, placeItems: "center", color: S.dim }}>
+        Loading course for editing…
+      </div>
+    );
+  }
 
   return (
     <div style={{ fontFamily: "Inter,sans-serif", maxWidth: 1200, margin: "0 auto" }}>
@@ -341,10 +576,10 @@ export default function CreateCourse() {
         <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", flexWrap: "wrap", gap: 16 }}>
           <div>
             <h1 style={{ fontSize: 28, fontWeight: 700, color: S.full, margin: 0, marginBottom: 8 }}>
-              Create New Course
+              {editingCourseId ? "Edit Course" : "Create New Course"}
             </h1>
             <p style={{ fontSize: 15, color: S.dim, margin: 0 }}>
-              Build your course content and curriculum
+              {editingCourseId ? "Update course details, pricing, and curriculum." : "Build your course content and curriculum"}
             </p>
           </div>
           <div style={{ display: "flex", gap: 12, flexWrap: "wrap" }}>
@@ -364,7 +599,7 @@ export default function CreateCourse() {
               <Eye size={18} />
               Preview
             </button>
-            <button type="button" onClick={() => void persistCourse(false)} disabled={saving} style={{
+            <button type="button" onClick={() => void persistCourse(false)} disabled={saving || courseLoading} style={{
               display: "flex",
               alignItems: "center",
               gap: 8,
@@ -379,9 +614,9 @@ export default function CreateCourse() {
               opacity: saving ? .7 : 1,
             }}>
               {saving ? <LoaderCircle size={18} className="animate-spin" /> : <Save size={18} />}
-              Save Draft
+              {editingCourseId ? "Save Changes" : "Save Draft"}
             </button>
-            <button type="button" onClick={() => void persistCourse(true)} disabled={saving} style={{
+            <button type="button" onClick={() => void persistCourse(true)} disabled={saving || courseLoading} style={{
               display: "flex",
               alignItems: "center",
               gap: 8,
@@ -396,7 +631,7 @@ export default function CreateCourse() {
               opacity: saving ? .7 : 1,
             }}>
               {saving ? <LoaderCircle size={18} className="animate-spin" /> : <Save size={18} />}
-              {saving ? "Saving…" : "Publish Course"}
+              {saving ? "Saving…" : editingCourseId ? "Save & Publish" : "Publish Course"}
             </button>
           </div>
         </div>
@@ -525,24 +760,91 @@ export default function CreateCourse() {
                   }}>
                     Category *
                   </label>
-                  <select 
-                    value={courseData.categoryId}
-                    onChange={(e) => updateCourseField("categoryId", e.target.value)}
-                    disabled={categoryLoading || !!categoryError}
-                    style={{
-                      width: "100%",
-                      padding: "12px 16px",
-                      border: `1px solid ${S.border}`,
-                      borderRadius: 8,
-                      fontSize: 15,
-                      fontFamily: "Inter,sans-serif",
-                      outline: "none",
-                      background: S.card,
-                    }}
-                  >
-                    <option value="">{categoryLoading ? "Loading categories…" : "Select a category"}</option>
-                    {categories.map((category) => <option key={category.id} value={category.id}>{category.name}</option>)}
-                  </select>
+                  <div style={{ display: "flex", gap: 8 }}>
+                    <select
+                      value={courseData.categoryId}
+                      onChange={(e) => updateCourseField("categoryId", e.target.value)}
+                      disabled={categoryLoading || !!categoryError}
+                      style={{
+                        flex: 1,
+                        minWidth: 0,
+                        padding: "12px 16px",
+                        border: `1px solid ${S.border}`,
+                        borderRadius: 8,
+                        fontSize: 15,
+                        fontFamily: "Inter,sans-serif",
+                        outline: "none",
+                        background: S.card,
+                      }}
+                    >
+                      <option value="">{categoryLoading ? "Loading categories…" : "Select a category"}</option>
+                      {categories.map((category) => <option key={category.id} value={category.id}>{category.name}</option>)}
+                    </select>
+                    <button
+                      type="button"
+                      onClick={() => setCategoryFormOpen((open) => !open)}
+                      style={{
+                        flexShrink: 0,
+                        display: "inline-flex",
+                        alignItems: "center",
+                        gap: 6,
+                        padding: "0 12px",
+                        border: `1px solid ${S.border}`,
+                        borderRadius: 8,
+                        background: S.card,
+                        color: S.accent,
+                        fontSize: 13,
+                        fontWeight: 600,
+                        cursor: "pointer",
+                      }}
+                    >
+                      <Plus size={15} /> New category
+                    </button>
+                  </div>
+                  {categoryFormOpen && (
+                    <div className="mt-2 flex flex-col gap-2 sm:flex-row">
+                      <input
+                        type="text"
+                        value={categoryDraft}
+                        onChange={(event) => setCategoryDraft(event.target.value)}
+                        onKeyDown={(event) => {
+                          if (event.key === "Enter") {
+                            event.preventDefault();
+                            void createCategory();
+                          }
+                        }}
+                        maxLength={80}
+                        placeholder="Name your course category"
+                        aria-label="New course category name"
+                        style={{
+                          flex: 1,
+                          minWidth: 0,
+                          padding: "10px 12px",
+                          border: `1px solid ${S.border}`,
+                          borderRadius: 8,
+                          fontSize: 14,
+                          fontFamily: "Inter,sans-serif",
+                        }}
+                      />
+                      <button
+                        type="button"
+                        onClick={() => void createCategory()}
+                        disabled={categorySaving || !categoryDraft.trim()}
+                        style={{
+                          padding: "10px 14px",
+                          border: 0,
+                          borderRadius: 8,
+                          background: categorySaving || !categoryDraft.trim() ? "#CBD5E1" : S.accent,
+                          color: "#fff",
+                          fontSize: 13,
+                          fontWeight: 600,
+                          cursor: categorySaving || !categoryDraft.trim() ? "not-allowed" : "pointer",
+                        }}
+                      >
+                        {categorySaving ? "Creating…" : "Create category"}
+                      </button>
+                    </div>
+                  )}
                   {categoryError && <p role="alert" style={{ color: "#B42318", fontSize: 12, margin: "6px 0 0" }}>Could not load categories: {categoryError}</p>}
                 </div>
                 <div>
@@ -602,11 +904,13 @@ export default function CreateCourse() {
                     onChange={(event) => updateCourseField("thumbnail", event.target.files?.[0] || null)}
                     style={{ display: "none" }}
                   />
-                  {thumbnailPreview
-                    ? <img src={thumbnailPreview} alt="Course thumbnail preview" style={{ display: "block", width: "100%", maxHeight: 220, objectFit: "cover", borderRadius: 8, marginBottom: 12 }} />
+                  {thumbnailPreview || existingThumbnailUrl
+                    ? <img src={thumbnailPreview || existingThumbnailUrl} alt="Course thumbnail preview" style={{ display: "block", width: "100%", maxHeight: 220, objectFit: "cover", borderRadius: 8, marginBottom: 12 }} />
                     : <Upload size={32} style={{ color: S.dim, margin: "0 auto 12px" }} />}
                   <p style={{ fontSize: 14, color: S.dim, margin: 0, marginBottom: 4 }}>
-                    {courseData.thumbnail?.name || <>Choose an image <span style={{ color: S.accent, fontWeight: 600 }}>browse files</span></>}
+                    {courseData.thumbnail?.name || (existingThumbnailUrl
+                      ? <>Current thumbnail · <span style={{ color: S.accent, fontWeight: 600 }}>replace image</span></>
+                      : <>Choose an image <span style={{ color: S.accent, fontWeight: 600 }}>browse files</span></>)}
                   </p>
                   <p style={{ fontSize: 13, color: S.dim, margin: 0 }}>
                     JPEG, PNG or WebP · up to 5 MB · 16:9 recommended
@@ -820,7 +1124,7 @@ export default function CreateCourse() {
                             <span style={{ display: "inline-flex", alignItems: "center", gap: 7, padding: "7px 10px", border: `1px solid ${S.border}`, borderRadius: 7, color: S.accent, fontWeight: 600 }}>
                               <Upload size={15} /> {lesson.videoFile ? "Replace video" : "Choose video"}
                             </span>
-                            <span>{lesson.videoFile?.name || "MP4, WebM or MOV · up to 500 MB"}</span>
+                            <span>{lesson.videoFile?.name || (lesson.videoUrl ? "Current video saved · choose a file to replace it" : "MP4, WebM or MOV · up to 500 MB")}</span>
                             <input
                               id={`lesson-video-${lesson.id}`}
                               type="file"
@@ -998,7 +1302,7 @@ export default function CreateCourse() {
                 <X size={17} />
               </button>
             </header>
-            {thumbnailPreview && <img src={thumbnailPreview} alt="" style={{ width: "100%", maxHeight: 300, objectFit: "cover" }} />}
+            {(thumbnailPreview || existingThumbnailUrl) && <img src={thumbnailPreview || existingThumbnailUrl} alt="" style={{ width: "100%", maxHeight: 300, objectFit: "cover" }} />}
             <div style={{ padding: "24px clamp(20px, 5vw, 40px)" }}>
               {categoryName && <span style={{ color: S.accent, fontSize: 12, fontWeight: 700 }}>{categoryName}</span>}
               <h2 id="course-preview-title" style={{ color: S.full, fontSize: 28, lineHeight: 1.2, margin: "8px 0" }}>{courseData.title || "Your course title"}</h2>

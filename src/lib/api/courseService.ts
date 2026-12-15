@@ -493,16 +493,9 @@ export async function createLesson(lessonData: {
   }
 }
 
-export async function createCourseLesson(lessonData: {
-  id: string;
-  section_id: string;
-  title: string;
-  description?: string;
-  video_url?: string;
-  duration_seconds?: number;
-  sort_order: number;
-  is_preview?: boolean;
-}): Promise<{ data: Database['public']['Tables']['course_lessons']['Row'] | null; error: Error | null }> {
+export async function createCourseLesson(
+  lessonData: Database['public']['Tables']['course_lessons']['Insert'],
+): Promise<{ data: Database['public']['Tables']['course_lessons']['Row'] | null; error: Error | null }> {
   try {
     const { data, error } = await supabase
       .from('course_lessons')
@@ -513,6 +506,37 @@ export async function createCourseLesson(lessonData: {
     return { data, error: null };
   } catch (error) {
     return { data: null, error: error as Error };
+  }
+}
+
+export async function updateCourseLesson(
+  lessonId: string,
+  updates: Partial<Database['public']['Tables']['course_lessons']['Update']>,
+): Promise<{ data: Database['public']['Tables']['course_lessons']['Row'] | null; error: Error | null }> {
+  try {
+    const { data, error } = await supabase
+      .from('course_lessons')
+      .update(updates)
+      .eq('id', lessonId)
+      .select()
+      .single();
+    if (error) throw error;
+    return { data, error: null };
+  } catch (error) {
+    return { data: null, error: error as Error };
+  }
+}
+
+export async function deleteCourseLesson(lessonId: string): Promise<{ error: Error | null }> {
+  try {
+    const { error } = await supabase
+      .from('course_lessons')
+      .delete()
+      .eq('id', lessonId);
+    if (error) throw error;
+    return { error: null };
+  } catch (error) {
+    return { error: error as Error };
   }
 }
 
