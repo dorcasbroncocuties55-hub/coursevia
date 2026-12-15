@@ -71,13 +71,36 @@
   }
 }
 
+.provider-message-page {
+  min-width: 0;
+}
+
 .provider-message-back {
   display: none;
 }
 
-@media (max-width: 640px) {
+@media (min-width: 768px) and (max-width: 1023px) {
+  .provider-message-shell {
+    flex-wrap: nowrap !important;
+    gap: 12px !important;
+  }
+
+  .provider-message-inbox {
+    width: 250px !important;
+    flex: 0 0 250px !important;
+  }
+
+  .provider-message-chat {
+    flex: 1 1 0 !important;
+    min-width: 0 !important;
+  }
+}
+
+@media (max-width: 767px) {
   .provider-message-shell {
     display: block !important;
+    height: calc(100dvh - 280px);
+    min-height: 340px;
   }
 
   .provider-message-inbox,
@@ -89,7 +112,8 @@
   }
 
   .provider-message-inbox {
-    max-height: calc(100dvh - 205px) !important;
+    height: 100% !important;
+    max-height: none !important;
     overflow-y: auto;
   }
 
@@ -104,15 +128,34 @@
   .provider-message-shell.is-chat-open .provider-message-chat {
     display: flex !important;
     flex-wrap: nowrap !important;
-    height: calc(100dvh - 180px);
-    min-height: 390px !important;
+    height: 100% !important;
+    min-height: 0 !important;
     max-height: none !important;
-    padding: 16px !important;
+    padding: 12px !important;
+  }
+
+  .provider-message-page.is-chat-open .provider-message-heading {
+    display: none !important;
+  }
+
+  .provider-message-page.is-chat-open .provider-message-shell {
+    height: calc(100dvh - 150px);
+    min-height: 300px;
+  }
+
+  .provider-message-chat > div:first-child {
+    flex-wrap: nowrap !important;
+    flex: 0 0 auto;
+  }
+
+  .provider-message-chat > div:first-child > div {
+    min-width: 0;
   }
 
   .provider-message-chat [style*="overflowY: auto"] {
     min-height: 0;
     overflow-wrap: anywhere;
+    overscroll-behavior: contain;
   }
 
   .provider-message-chat [style*="maxWidth: 340px"] {
@@ -134,15 +177,22 @@
   }
 
   .provider-message-composer > div {
-    flex-wrap: wrap !important;
-    gap: 8px !important;
-    padding: 9px !important;
+    flex-wrap: nowrap !important;
+    gap: 7px !important;
+    padding: 8px !important;
   }
 
   .provider-message-composer input {
     min-width: 0;
-    flex: 1 1 100% !important;
-    min-height: 36px;
+    width: 0;
+    flex: 1 1 auto !important;
+    min-height: 40px;
+    font-size: 16px !important;
+  }
+
+  .provider-message-composer button {
+    padding: 8px !important;
+    font-size: 11px !important;
   }
 
   .provider-offer-overlay {

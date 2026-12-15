@@ -9,6 +9,7 @@ import { useEffect, useState, useCallback } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import type { Database } from "@/integrations/supabase/types";
 import { getContactDetailTypes, getContactDetailWarning } from "@/lib/api/messageSafety";
+import { buildBackendUrl } from "@/lib/backendApi";
 
 const BACKEND = import.meta.env.VITE_BACKEND_URL || "";
 
@@ -113,6 +114,15 @@ export interface Transaction {
   created_at: string;
   reference_id?: string | null;
   commission_amount?: number | null;
+}
+
+export interface WalletLedgerEntry {
+  id: string;
+  amount: number;
+  type: string;
+  description: string | null;
+  created_at: string;
+  reference_type: string | null;
 }
 
 export interface BankAccount {
@@ -365,6 +375,28 @@ export function useTransactions(userId: string | undefined): AsyncState<Transact
     if (error) throw error;
     return (data || []) as Transaction[];
   }, [userId]);
+}
+
+export function useWalletLedger(
+  userId: string | undefined,
+  accessToken: string | undefined
+): AsyncState<WalletLedgerEntry[]> {
+  return useAsync<WalletLedgerEntry[]>(async () => {
+    if (!userId) return [];
+    if (!accessToken) throw new Error("Please sign in again to view wallet activity.");
+    const response = await fetch(buildBackendUrl(`/api/wallet/${encodeURIComponent(userId)}/ledger`), {
+      headers: { Authorization: `Bearer ${accessToken}` },
+    });
+    const data: unknown = await response.json();
+    if (!response.ok) {
+      const message = typeof data === "object" && data !== null && "error" in data
+        ? String(data.error)
+        : "Could not load wallet activity.";
+      throw new Error(message);
+    }
+    if (!Array.isArray(data)) throw new Error("Wallet activity response was invalid.");
+    return data as WalletLedgerEntry[];
+  }, [userId, accessToken]);
 }
 
 // ── useBankAccounts ───────────────────────────────────────────────────────────

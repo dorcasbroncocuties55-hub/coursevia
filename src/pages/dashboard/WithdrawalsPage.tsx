@@ -316,7 +316,11 @@ export function CoachWithdrawals() {
 export function CreatorWithdrawals() {
   return (
     <DashboardLayout role="creator">
-      <WithdrawalsContent role="creator" bankPath="/creator/bank-accounts" />
+      <CreatorWithdrawalsContent />
     </DashboardLayout>
   );
+}
+
+export function CreatorWithdrawalsContent() {
+  return <WithdrawalsContent role="creator" bankPath="/creator/bank-accounts" />;
 }

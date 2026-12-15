@@ -42,7 +42,8 @@ export const purchaseVideo = async ({
     await supabase
       .from("wallets")
       .update({
-        pending_balance: Number((ownerWallet as any).pending_balance || 0) + ownerAmount,
+        balance: Number(ownerWallet.balance || 0) + ownerAmount,
+        available_balance: Number(ownerWallet.available_balance || ownerWallet.balance || 0) + ownerAmount,
       } as any)
       .eq("id", ownerWallet.id);
   }

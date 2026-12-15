@@ -314,6 +314,7 @@ const markPaymentVerified = async ({ reference, type, userId, contentId, amount,
     }
   }
 
+  const isCreatorSale = (type === "course" || type === "video") && await isCreatorAccount(providerId);
   const adminShare = type === "subscription" ? safeNumber(amount) : Math.round(safeNumber(amount) * 0.05 * 100) / 100;
   const providerShare = safeNumber(amount) - adminShare;
 
@@ -336,9 +337,26 @@ const markPaymentVerified = async ({ reference, type, userId, contentId, amount,
       await supabaseAdmin.from("wallets").upsert({ user_id: providerId, currency: CURRENCY, balance: 0, pending_balance: 0, available_balance: 0 }, { onConflict: "user_id", ignoreDuplicates: true });
       const { data: provWallet } = await supabaseAdmin.from("wallets").select("*").eq("user_id", providerId).maybeSingle();
       if (provWallet) {
-        const newPending = safeNumber(provWallet.pending_balance) + providerShare;
-        await supabaseAdmin.from("wallets").update({ pending_balance: newPending, updated_at: new Date().toISOString() }).eq("id", provWallet.id);
-        await supabaseAdmin.from("wallet_ledger").insert({ wallet_id: provWallet.id, amount: providerShare, type: "credit", description: `95% provider share from ${type} (pending 8-day release)`, balance_after: newPending });
+        if (isCreatorSale) {
+          const newAvailable = safeNumber(provWallet.available_balance) + providerShare;
+          await supabaseAdmin.from("wallets").update({
+            balance: safeNumber(provWallet.balance) + providerShare,
+            available_balance: newAvailable,
+            updated_at: new Date().toISOString(),
+          }).eq("id", provWallet.id);
+          await supabaseAdmin.from("wallet_ledger").insert({
+            wallet_id: provWallet.id,
+            amount: providerShare,
+            type: "credit",
+            description: `Creator share from ${type} sale after 5% commission`,
+            balance_after: newAvailable,
+            released: true,
+          });
+        } else {
+          const newPending = safeNumber(provWallet.pending_balance) + providerShare;
+          await supabaseAdmin.from("wallets").update({ pending_balance: newPending, updated_at: new Date().toISOString() }).eq("id", provWallet.id);
+          await supabaseAdmin.from("wallet_ledger").insert({ wallet_id: provWallet.id, amount: providerShare, type: "credit", description: `95% provider share from ${type} (pending 8-day release)`, balance_after: newPending });
+        }
       }
     }
 
@@ -408,6 +426,16 @@ const markPaymentVerified = async ({ reference, type, userId, contentId, amount,
       .eq("commission_settled", true);
     if (completePaymentError) throw completePaymentError;
   }
+};
+
+const isCreatorAccount = async (userId) => {
+  if (!userId) return false;
+  const { data: roles, error } = await supabaseAdmin
+    .from("user_roles")
+    .select("role")
+    .eq("user_id", userId);
+  if (error) throw error;
+  return roles?.some(({ role }) => role === "creator") || false;
 };
 
 // In-memory fallbacks
@@ -481,6 +509,7 @@ app.post("/api/pay", async (req, res) => {
         payment_type: type,
         reference_id: ref,
         status: "success",
+        commission_settled: true,
         payment_method: "card",
         admin_notes: [
           contentId ? `content_id:${contentId}` : null,
@@ -505,6 +534,7 @@ app.post("/api/pay", async (req, res) => {
         }
       }
 
+      const isCreatorSale = (type === "course" || type === "video") && await isCreatorAccount(providerId);
       const adminShare = type === "subscription" ? numericAmount : Math.round(numericAmount * 0.05 * 100) / 100;
       const providerShare = numericAmount - adminShare;
 
@@ -532,16 +562,33 @@ app.post("/api/pay", async (req, res) => {
         );
         const { data: provWallet } = await supabaseAdmin.from("wallets").select("*").eq("user_id", providerId).maybeSingle();
         if (provWallet) {
-          const newPending = safeNumber(provWallet.pending_balance) + providerShare;
-          await supabaseAdmin.from("wallets").update({
-            pending_balance: newPending,
-            updated_at: new Date().toISOString(),
-          }).eq("id", provWallet.id);
-          await supabaseAdmin.from("wallet_ledger").insert({
-            wallet_id: provWallet.id, amount: providerShare, type: "credit",
-            description: `95% provider share from ${type} (pending 8-day release)`,
-            balance_after: newPending,
-          });
+          if (isCreatorSale) {
+            const newAvailable = safeNumber(provWallet.available_balance) + providerShare;
+            await supabaseAdmin.from("wallets").update({
+              balance: safeNumber(provWallet.balance) + providerShare,
+              available_balance: newAvailable,
+              updated_at: new Date().toISOString(),
+            }).eq("id", provWallet.id);
+            await supabaseAdmin.from("wallet_ledger").insert({
+              wallet_id: provWallet.id,
+              amount: providerShare,
+              type: "credit",
+              description: `Creator share from ${type} sale after 5% commission`,
+              balance_after: newAvailable,
+              released: true,
+            });
+          } else {
+            const newPending = safeNumber(provWallet.pending_balance) + providerShare;
+            await supabaseAdmin.from("wallets").update({
+              pending_balance: newPending,
+              updated_at: new Date().toISOString(),
+            }).eq("id", provWallet.id);
+            await supabaseAdmin.from("wallet_ledger").insert({
+              wallet_id: provWallet.id, amount: providerShare, type: "credit",
+              description: `95% provider share from ${type} (pending 8-day release)`,
+              balance_after: newPending,
+            });
+          }
         }
       }
 
@@ -1363,14 +1410,64 @@ app.post("/api/webhooks/stripe-connect", express.raw({ type: "application/json" 
 
 // ── Wallet ────────────────────────────────────────────────────────────────────
 
+const releaseCreatorPendingBalances = async () => {
+  if (!supabaseAdmin) return 0;
+  const { data: wallets, error: walletsError } = await supabaseAdmin
+    .from("wallets")
+    .select("id, user_id, balance, available_balance, pending_balance")
+    .gt("pending_balance", 0);
+  if (walletsError) throw walletsError;
+  let released = 0;
+
+  for (const wallet of wallets || []) {
+    const { data: creatorRole, error: roleError } = await supabaseAdmin
+      .from("user_roles")
+      .select("user_id")
+      .eq("user_id", wallet.user_id)
+      .eq("role", "creator")
+      .limit(1)
+      .maybeSingle();
+    if (roleError) throw roleError;
+    if (!creatorRole) continue;
+
+    const pending = safeNumber(wallet.pending_balance);
+    if (pending <= 0) continue;
+    const { data: movedWallet, error: moveError } = await supabaseAdmin
+      .from("wallets")
+      .update({
+        balance: safeNumber(wallet.balance) + pending,
+        available_balance: safeNumber(wallet.available_balance) + pending,
+        pending_balance: 0,
+        updated_at: new Date().toISOString(),
+      })
+      .eq("id", wallet.id)
+      .eq("pending_balance", pending)
+      .select("id")
+      .maybeSingle();
+    if (moveError) throw moveError;
+    if (!movedWallet) continue;
+
+    const { error: ledgerError } = await supabaseAdmin
+      .from("wallet_ledger")
+      .update({ released: true })
+      .eq("wallet_id", wallet.id)
+      .eq("type", "credit")
+      .eq("released", false);
+    if (ledgerError) throw ledgerError;
+    released++;
+  }
+  return released;
+};
+
 app.post("/api/wallet/release-pending", async (req, res) => {
   try {
     if (!supabaseAdmin) return res.status(503).json({ error: "Database unavailable." });
+    const creatorReleases = await releaseCreatorPendingBalances();
     const cutoff = new Date(Date.now() - 8 * 24 * 60 * 60 * 1000).toISOString();
     const { data: entries, error: ledgerError } = await supabaseAdmin.from("wallet_ledger").select("id, wallet_id, amount").eq("type", "credit").eq("released", false).lte("created_at", cutoff);
     if (ledgerError) return res.status(500).json({ error: ledgerError.message });
-    if (!entries || entries.length === 0) return res.json({ released: 0 });
-    let released = 0;
+    if (!entries || entries.length === 0) return res.json({ released: creatorReleases });
+    let released = creatorReleases;
     for (const entry of entries) {
       const { data: wallet } = await supabaseAdmin.from("wallets").select("*").eq("id", entry.wallet_id).maybeSingle();
       if (!wallet) continue;
@@ -1397,6 +1494,34 @@ app.get("/api/wallet/:userId", async (req, res) => {
     return res.json({ user_id: userId, balance: 0, available_balance: 0 });
   } catch (error) {
     return res.status(500).json({ error: error instanceof Error ? error.message : "Could not load wallet." });
+  }
+});
+
+app.get("/api/wallet/:userId/ledger", async (req, res) => {
+  try {
+    if (!supabaseAdmin) return res.status(503).json({ error: "Database unavailable." });
+    const user = await getAuthenticatedUser(req);
+    if (!user) return res.status(401).json({ error: "Authentication required." });
+    if (user.id !== req.params.userId) return res.status(403).json({ error: "You can only view your own wallet activity." });
+
+    const { data: wallet, error: walletError } = await supabaseAdmin
+      .from("wallets")
+      .select("id")
+      .eq("user_id", user.id)
+      .maybeSingle();
+    if (walletError) throw walletError;
+    if (!wallet) return res.json([]);
+
+    const { data, error } = await supabaseAdmin
+      .from("wallet_ledger")
+      .select("id, amount, type, description, created_at, reference_type")
+      .eq("wallet_id", wallet.id)
+      .order("created_at", { ascending: false })
+      .limit(50);
+    if (error) throw error;
+    return res.json(data || []);
+  } catch (error) {
+    return res.status(500).json({ error: error instanceof Error ? error.message : "Could not load wallet activity." });
   }
 });
 
@@ -1988,15 +2113,48 @@ const createOfferBooking = async (offer, offerTable) => {
     .eq("user_id", offer.sender_id);
   if (rolesError) throw rolesError;
 
-  const providerType = roles?.some(({ role }) => role === "therapist") ? "therapist" : "coach";
-  const providerTable = providerType === "therapist" ? "therapist_profiles" : "coach_profiles";
-  const { data: provider, error: providerError } = await supabaseAdmin
-    .from(providerTable)
-    .select("id")
+  const { data: senderProfile, error: senderProfileError } = await supabaseAdmin
+    .from("profiles")
+    .select("role, provider_type, account_type")
     .eq("user_id", offer.sender_id)
     .maybeSingle();
-  if (providerError) throw providerError;
-  if (!provider?.id) throw new Error("The provider profile for this offer could not be found.");
+  if (senderProfileError) throw senderProfileError;
+
+  const loadProviderProfile = async (table) => {
+    const byUserId = await supabaseAdmin
+      .from(table)
+      .select("id, user_id")
+      .eq("user_id", offer.sender_id)
+      .maybeSingle();
+    if (byUserId.error) throw byUserId.error;
+    if (byUserId.data) return byUserId.data;
+
+    const byId = await supabaseAdmin
+      .from(table)
+      .select("id, user_id")
+      .eq("id", offer.sender_id)
+      .maybeSingle();
+    if (byId.error) throw byId.error;
+    return byId.data;
+  };
+  const [coachProfile, therapistProfile] = await Promise.all([
+    loadProviderProfile("coach_profiles"),
+    loadProviderProfile("therapist_profiles"),
+  ]);
+  const declaredRoles = [
+    ...(roles || []).map(({ role }) => role),
+    senderProfile?.provider_type,
+    senderProfile?.role,
+    senderProfile?.account_type,
+  ].filter(Boolean).map((role) => String(role).toLowerCase());
+  const preferredType = declaredRoles.includes("therapist") ? "therapist" : "coach";
+  const providerType = preferredType === "therapist"
+    ? (therapistProfile ? "therapist" : coachProfile ? "coach" : null)
+    : (coachProfile ? "coach" : therapistProfile ? "therapist" : null);
+  const provider = providerType === "therapist" ? therapistProfile : coachProfile;
+  if (!provider?.id || !providerType) {
+    throw new Error("The sender of this offer does not have a coach or therapist profile.");
+  }
 
   const scheduledAt = offer.scheduled_at || null;
   if (scheduledAt && new Date(scheduledAt).getTime() <= Date.now()) {
@@ -2004,7 +2162,7 @@ const createOfferBooking = async (offer, offerTable) => {
   }
 
   const { data: bookingData, error: bookingError } = await supabaseAdmin.rpc("create_booking_and_session", {
-    p_provider_id: provider.id,
+    p_provider_id: offer.sender_id,
     p_learner_id: offer.receiver_id,
     p_service_id: null,
     p_coach_id: providerType === "coach" ? provider.id : null,
@@ -2024,6 +2182,9 @@ const createOfferBooking = async (offer, offerTable) => {
     .from("bookings")
     .update({
       ...bookingDetails,
+      provider_id: offer.sender_id,
+      provider_type: providerType,
+      ...(providerType === "coach" ? { coach_id: provider.id } : { therapist_id: provider.id }),
       status: "pending",
     })
     .eq("id", bookingId);
@@ -2564,6 +2725,7 @@ app.post("/api/notifications/welcome", async (req, res) => {
 const releasePendingBalances = async () => {
   if (!supabaseAdmin) return;
   try {
+    let released = await releaseCreatorPendingBalances();
     const cutoff = new Date(Date.now() - 8 * 24 * 60 * 60 * 1000).toISOString();
     const { data: entries } = await supabaseAdmin
       .from("wallet_ledger")
@@ -2572,9 +2734,11 @@ const releasePendingBalances = async () => {
       .eq("released", false)
       .lte("created_at", cutoff);
 
-    if (!entries?.length) return;
+    if (!entries?.length) {
+      if (released > 0) console.log(`[Wallet] Released ${released} creator pending balance(s) to available`);
+      return;
+    }
 
-    let released = 0;
     for (const entry of entries) {
       const { data: wallet } = await supabaseAdmin.from("wallets").select("*").eq("id", entry.wallet_id).maybeSingle();
       if (!wallet) continue;

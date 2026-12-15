@@ -137,18 +137,19 @@ export default function TherapistMessages() {
 
   return (
     <TherapistLayout>
-      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", marginBottom: 24, flexWrap: "wrap", gap: 12 }}>
-        <div>
-          <h1 style={{ fontFamily: "Inter,sans-serif", fontWeight: 700, fontSize: 28, color: D, margin: 0 }}>Secure Messaging Portal</h1>
-          <p style={{ fontFamily: "Inter,sans-serif", fontSize: 14, color: TS, marginTop: 4 }}>Encrypted direct messaging channel for client therapy support.</p>
+      <div className={`provider-message-page${mobileChatOpen ? " is-chat-open" : ""}`}>
+        <div className="provider-message-heading" style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", marginBottom: 24, flexWrap: "wrap", gap: 12 }}>
+          <div>
+            <h1 style={{ fontFamily: "Inter,sans-serif", fontWeight: 700, fontSize: 28, color: D, margin: 0 }}>Secure Messaging Portal</h1>
+            <p style={{ fontFamily: "Inter,sans-serif", fontSize: 14, color: TS, marginTop: 4 }}>Encrypted direct messaging channel for client therapy support.</p>
+          </div>
+          <span style={{ display: "flex", alignItems: "center", gap: 6, padding: "5px 12px", borderRadius: 999, border: "1px solid #166534", background: "#F0FDF4" }}>
+            <span style={{ width: 7, height: 7, borderRadius: "50%", background: "#166534" }} />
+            <span style={{ fontFamily: "Inter,sans-serif", fontWeight: 600, fontSize: 12, color: "#166534" }}>Secure Channel Active</span>
+          </span>
         </div>
-        <span style={{ display: "flex", alignItems: "center", gap: 6, padding: "5px 12px", borderRadius: 999, border: "1px solid #166534", background: "#F0FDF4" }}>
-          <span style={{ width: 7, height: 7, borderRadius: "50%", background: "#166534" }} />
-          <span style={{ fontFamily: "Inter,sans-serif", fontWeight: 600, fontSize: 12, color: "#166534" }}>Secure Channel Active</span>
-        </span>
-      </div>
 
-      <div className={`provider-message-shell${mobileChatOpen ? " is-chat-open" : ""}`} style={{ display: "flex", gap: 20, alignItems: "flex-start", flexWrap: "wrap" }}>
+        <div className={`provider-message-shell${mobileChatOpen ? " is-chat-open" : ""}`} style={{ display: "flex", gap: 20, alignItems: "flex-start", flexWrap: "wrap" }}>
         {/* Inbox */}
         <div className="provider-message-inbox" style={{ width: 290, flexShrink: 0, background: "#fff", border: `1px solid ${B}`, borderRadius: 16, padding: 20, maxHeight: 580, overflowY: "auto" }}>
           <h3 style={{ fontFamily: "Inter,sans-serif", fontWeight: 700, fontSize: 17, color: D, margin: "0 0 14px" }}>Inbound Logs</h3>
@@ -281,6 +282,7 @@ export default function TherapistMessages() {
                 </div>
               </div>
             </>}
+        </div>
         </div>
       </div>
 

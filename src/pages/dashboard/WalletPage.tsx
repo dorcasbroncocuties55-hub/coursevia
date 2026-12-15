@@ -226,8 +226,11 @@ export function CoachWallet() {
 export function CreatorWallet() {
   return (
     <DashboardLayout role="creator">
-      <WalletContent role="creator" withdrawPath="/creator/withdrawals" bankPath="/creator/bank-accounts" />
+      <CreatorWalletContent />
     </DashboardLayout>
   );
 }
 
+export function CreatorWalletContent({ withdrawPath = "/creator/withdrawals" }: { withdrawPath?: string }) {
+  return <WalletContent role="creator" withdrawPath={withdrawPath} bankPath="/creator/bank-accounts" />;
+}

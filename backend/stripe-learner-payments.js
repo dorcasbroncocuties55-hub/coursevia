@@ -434,12 +434,42 @@ export async function confirmPayment(paymentIntentId, userId) {
         status: "active",
       });
 
-      // Add provider payment to escrow (will be released after 8 days)
-      await supabase.from("wallets").update({
-        pending_balance: supabase.rpc("increment_pending", {
-          amount: parseFloat(metadata.providerAmount),
-        }),
-      }).eq("user_id", metadata.creatorId);
+      const creatorId = metadata.creatorId;
+      const creatorAmount = Number(metadata.providerAmount);
+      if (creatorId && Number.isFinite(creatorAmount) && creatorAmount > 0) {
+        const { error: walletCreateError } = await supabase.from("wallets").upsert(
+          { user_id: creatorId, currency: paymentIntent.currency.toUpperCase(), balance: 0, pending_balance: 0, available_balance: 0 },
+          { onConflict: "user_id", ignoreDuplicates: true }
+        );
+        if (walletCreateError) throw walletCreateError;
+
+        const { data: creatorWallet, error: walletLoadError } = await supabase
+          .from("wallets")
+          .select("id, balance, available_balance")
+          .eq("user_id", creatorId)
+          .single();
+        if (walletLoadError) throw walletLoadError;
+
+        const availableAfter = Number(creatorWallet.available_balance || 0) + creatorAmount;
+        const { error: walletUpdateError } = await supabase.from("wallets").update({
+          balance: Number(creatorWallet.balance || 0) + creatorAmount,
+          available_balance: availableAfter,
+          updated_at: new Date().toISOString(),
+        }).eq("id", creatorWallet.id);
+        if (walletUpdateError) throw walletUpdateError;
+
+        const { error: ledgerError } = await supabase.from("wallet_ledger").insert({
+          wallet_id: creatorWallet.id,
+          amount: creatorAmount,
+          type: "credit",
+          description: "Creator course earnings after platform commission",
+          balance_after: availableAfter,
+          released: true,
+          reference_id: payment.id,
+          reference_type: "payment",
+        });
+        if (ledgerError) throw ledgerError;
+      }
 
     } else if (metadata.type === "session_booking") {
       // Booking creation handled separately (requires scheduled_at, duration, etc.)

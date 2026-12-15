@@ -187,11 +187,13 @@ DECLARE
   v_provider_user_id   uuid;
   v_provider_wallet_id uuid;
   v_content_id         text;
+  v_is_creator_sale    boolean := false;
 BEGIN
   v_type := lower(COALESCE(NEW.payment_type, ''));
   IF v_type NOT IN ('booking', 'video', 'course') THEN RETURN NEW; END IF;
   IF NEW.status <> 'success' THEN RETURN NEW; END IF;
   IF OLD.status = 'success' THEN RETURN NEW; END IF;
+  IF COALESCE(NEW.commission_settled, false) THEN RETURN NEW; END IF;
 
   v_amount := COALESCE(NEW.amount, 0);
   IF v_amount <= 0 THEN RETURN NEW; END IF;
@@ -229,22 +231,39 @@ BEGIN
     IF v_provider_user_id IS NULL THEN
       SELECT creator_id INTO v_provider_user_id FROM public.courses WHERE id = v_content_id::uuid LIMIT 1;
     END IF;
+    IF v_provider_user_id IS NOT NULL THEN
+      SELECT EXISTS (
+        SELECT 1 FROM public.user_roles
+        WHERE user_id = v_provider_user_id AND role = 'creator'
+      ) INTO v_is_creator_sale;
+    END IF;
   END IF;
 
   IF v_provider_user_id IS NOT NULL AND v_provider_share > 0 THEN
     INSERT INTO public.wallets (user_id, currency, balance, pending_balance, available_balance)
     VALUES (v_provider_user_id, 'USD', 0, 0, 0) ON CONFLICT (user_id) DO NOTHING;
     SELECT id INTO v_provider_wallet_id FROM public.wallets WHERE user_id = v_provider_user_id;
-    UPDATE public.wallets
-    SET pending_balance = pending_balance + v_provider_share, updated_at = now()
-    WHERE id = v_provider_wallet_id;
-    INSERT INTO public.wallet_ledger (wallet_id, amount, type, description, reference_id, reference_type)
-    VALUES (v_provider_wallet_id, v_provider_share, 'credit',
-            '95% earnings from ' || v_type || ' (held ' || v_hold_days || ' days)', NEW.id::text, 'payment');
-    INSERT INTO public.wallet_pending_releases (wallet_id, source_type, source_id, amount, release_at)
-    VALUES (v_provider_wallet_id, v_type, v_content_id, v_provider_share,
-            now() + (v_hold_days || ' days')::interval)
-    ON CONFLICT DO NOTHING;
+    IF v_is_creator_sale THEN
+      UPDATE public.wallets
+      SET balance = balance + v_provider_share,
+          available_balance = available_balance + v_provider_share,
+          updated_at = now()
+      WHERE id = v_provider_wallet_id;
+      INSERT INTO public.wallet_ledger (wallet_id, amount, type, description, reference_id, reference_type, released)
+      VALUES (v_provider_wallet_id, v_provider_share, 'credit',
+              'Creator earnings from ' || v_type || ' after platform commission', NEW.id::text, 'payment', true);
+    ELSE
+      UPDATE public.wallets
+      SET pending_balance = pending_balance + v_provider_share, updated_at = now()
+      WHERE id = v_provider_wallet_id;
+      INSERT INTO public.wallet_ledger (wallet_id, amount, type, description, reference_id, reference_type)
+      VALUES (v_provider_wallet_id, v_provider_share, 'credit',
+              '95% earnings from ' || v_type || ' (held ' || v_hold_days || ' days)', NEW.id::text, 'payment');
+      INSERT INTO public.wallet_pending_releases (wallet_id, source_type, source_id, amount, release_at)
+      VALUES (v_provider_wallet_id, v_type, v_content_id, v_provider_share,
+              now() + (v_hold_days || ' days')::interval)
+      ON CONFLICT DO NOTHING;
+    END IF;
   END IF;
 
   RETURN NEW;

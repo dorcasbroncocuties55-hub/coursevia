@@ -103,7 +103,7 @@ export default function CreatorSidebar() {
               color: S.full,
               whiteSpace: "nowrap"
             }}>
-              EduCraft
+              Coursevia
             </span>
             <span style={{
               fontFamily: "Inter,sans-serif",
