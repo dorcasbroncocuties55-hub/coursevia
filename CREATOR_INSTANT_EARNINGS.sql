@@ -138,3 +138,18 @@ WHERE wl.wallet_id = w.id
     SELECT 1 FROM public.user_roles ur
     WHERE ur.user_id = w.user_id AND ur.role = 'creator'
   );
+
+UPDATE public.wallet_ledger wl
+SET description = regexp_replace(
+  COALESCE(wl.description, 'Creator earnings'),
+  '\s*\(held [0-9]+ days\)|\s*\(pending 8-day release\)',
+  ' (available immediately)',
+  'gi'
+)
+FROM public.wallets w
+WHERE wl.wallet_id = w.id
+  AND wl.type = 'credit'
+  AND EXISTS (
+    SELECT 1 FROM public.user_roles ur
+    WHERE ur.user_id = w.user_id AND ur.role = 'creator'
+  );

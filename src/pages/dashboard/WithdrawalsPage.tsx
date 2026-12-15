@@ -58,7 +58,6 @@ function WithdrawalsContent({ role, bankPath }: Props) {
   const [onboarding, setOnboarding] = useState(false);
 
   const available = wallet?.available_balance ?? wallet?.balance ?? 0;
-  const pending   = wallet?.pending_balance ?? 0;
   const MIN = 20;
   const amt = parseFloat(amount) || 0;
 
@@ -187,7 +186,9 @@ function WithdrawalsContent({ role, bankPath }: Props) {
       <div style={{ display:"flex", gap:14, marginBottom:24, flexWrap:"wrap" }}>
         {[
           { label:"Available",       value:fmt(available),                    note:"Ready to withdraw",           color:A    },
-          { label:"Pending (8-day)", value:fmt(pending),                      note:"Clears after 8 days",         color:"#D97706" },
+          ...(role === "creator" ? [] : [
+            { label:"Pending (8-day)", value:fmt(wallet?.pending_balance ?? 0), note:"Clears after 8 days", color:"#D97706" },
+          ]),
           { label:"Total Earned",    value:fmt((history||[]).filter(h=>h.status==="completed").reduce((s,h)=>s+h.amount,0)), note:"Lifetime withdrawals", color:D    },
           { label:"Last Payout",     value:history?.[0] ? fmt(history[0].amount) : "—",                           note:history?.[0] ? fmtDate(history[0].processed_at||history[0].requested_at) : "No payouts yet", color:D },
         ].map(c => (

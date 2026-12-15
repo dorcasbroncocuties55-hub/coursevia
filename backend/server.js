@@ -1449,7 +1449,10 @@ const releaseCreatorPendingBalances = async () => {
 
     const { error: ledgerError } = await supabaseAdmin
       .from("wallet_ledger")
-      .update({ released: true })
+      .update({
+        released: true,
+        description: "Creator earnings available immediately",
+      })
       .eq("wallet_id", wallet.id)
       .eq("type", "credit")
       .eq("released", false);
