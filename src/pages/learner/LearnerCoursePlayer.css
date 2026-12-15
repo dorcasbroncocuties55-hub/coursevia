@@ -10,6 +10,61 @@
   margin: 0 auto;
 }
 
+.learner-certificate-ready {
+  display: flex;
+  align-items: center;
+  gap: 13px;
+  margin-bottom: 20px;
+  padding: 15px 17px;
+  border: 1px solid #c9c5ff;
+  border-radius: 12px;
+  background: linear-gradient(110deg, #f3f2ff, #fff);
+}
+
+.learner-certificate-ready > span {
+  display: grid;
+  width: 40px;
+  height: 40px;
+  flex: 0 0 auto;
+  place-items: center;
+  border-radius: 12px;
+  background: #e8e7ff;
+  color: #4f46e5;
+}
+
+.learner-certificate-ready > div {
+  min-width: 0;
+  flex: 1;
+}
+
+.learner-certificate-ready strong {
+  color: #20224d;
+  font-size: 13px;
+}
+
+.learner-certificate-ready p {
+  margin: 4px 0 0;
+  color: #68728b;
+  font-size: 11px;
+  line-height: 1.5;
+}
+
+.learner-certificate-ready a {
+  display: inline-flex;
+  min-height: 36px;
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 0 11px;
+  border-radius: 8px;
+  background: #4f46e5;
+  color: #fff;
+  font-size: 11px;
+  font-weight: 650;
+  text-decoration: none;
+}
+
 .learner-course-player-back {
   display: inline-flex;
   align-items: center;
@@ -103,6 +158,154 @@
   max-height: 68vh;
   background: #102b2a;
   object-fit: contain;
+}
+
+.learner-quiz-card {
+  display: grid;
+  gap: 17px;
+  padding: clamp(17px, 3vw, 24px);
+  border: 1px solid #dfe5ef;
+  border-radius: 14px;
+  background: #fff;
+}
+
+.learner-quiz-heading {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.learner-quiz-heading > span {
+  display: grid;
+  width: 38px;
+  height: 38px;
+  flex: 0 0 auto;
+  place-items: center;
+  border-radius: 11px;
+  background: #eeedff;
+  color: #4f46e5;
+}
+
+.learner-quiz-heading h2 {
+  margin: 0;
+  color: #152033;
+  font-size: 16px;
+}
+
+.learner-quiz-heading p {
+  margin: 4px 0 0;
+  color: #64748b;
+  font-size: 11px;
+}
+
+.learner-quiz-locked,
+.learner-quiz-result {
+  display: flex;
+  align-items: flex-start;
+  gap: 9px;
+  padding: 12px 13px;
+  border-radius: 9px;
+  color: #56647a;
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+.learner-quiz-locked {
+  background: #f5f7fb;
+}
+
+.learner-quiz-result svg,
+.learner-quiz-locked svg {
+  flex: 0 0 auto;
+}
+
+.learner-quiz-result.is-passed {
+  background: #ecfdf5;
+  color: #08764f;
+}
+
+.learner-quiz-result.is-failed {
+  background: #fff7ed;
+  color: #a34a08;
+}
+
+.learner-quiz-form {
+  display: grid;
+  gap: 15px;
+}
+
+.learner-quiz-question {
+  display: grid;
+  gap: 8px;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.learner-quiz-question legend {
+  width: 100%;
+  margin-bottom: 4px;
+  color: #1e293b;
+  font-size: 13px;
+  font-weight: 650;
+  line-height: 1.5;
+}
+
+.learner-quiz-option {
+  display: grid;
+  grid-template-columns: auto 25px minmax(0, 1fr);
+  align-items: center;
+  gap: 9px;
+  min-height: 43px;
+  box-sizing: border-box;
+  padding: 7px 10px;
+  border: 1px solid #e1e6ef;
+  border-radius: 9px;
+  color: #475569;
+  font-size: 12px;
+  line-height: 1.45;
+  cursor: pointer;
+}
+
+.learner-quiz-option.is-selected {
+  border-color: #8c86f4;
+  background: #f8f7ff;
+  color: #29256f;
+}
+
+.learner-quiz-option input {
+  accent-color: #4f46e5;
+}
+
+.learner-quiz-option > span:nth-of-type(1) {
+  display: grid;
+  width: 24px;
+  height: 24px;
+  place-items: center;
+  border-radius: 7px;
+  background: #f1f3f8;
+  color: #667085;
+  font-size: 10px;
+  font-weight: 700;
+}
+
+.learner-quiz-option.is-selected > span:nth-of-type(1) {
+  background: #e9e7ff;
+  color: #4f46e5;
+}
+
+.learner-quiz-footer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 11px;
+}
+
+.learner-quiz-footer > span {
+  color: #788398;
+  font-size: 10px;
 }
 
 .learner-video-message {
@@ -656,5 +859,27 @@
 
   .learner-course-outline {
     padding-inline: 16px;
+  }
+
+  .learner-certificate-ready {
+    align-items: flex-start;
+    flex-wrap: wrap;
+  }
+
+  .learner-certificate-ready > div {
+    flex-basis: calc(100% - 60px);
+  }
+
+  .learner-certificate-ready a {
+    margin-left: 52px;
+  }
+
+  .learner-quiz-footer {
+    align-items: stretch;
+    flex-direction: column;
+  }
+
+  .learner-quiz-footer .learner-course-player-complete {
+    width: 100%;
   }
 }

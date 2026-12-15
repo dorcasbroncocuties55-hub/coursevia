@@ -87,12 +87,37 @@ export default function CourseReview() {
             .filter((progress) => progress.completed && progress.lesson_id)
             .map((progress) => progress.lesson_id as string),
         );
+        const { data: requiredQuizzes, error: requiredQuizError } = lessonIds.length
+          ? await supabase
+              .from("lesson_quizzes" as any)
+              .select("id, passing_score")
+              .in("lesson_id", lessonIds)
+              .eq("is_required", true)
+          : { data: [], error: null };
+        if (requiredQuizError) throw requiredQuizError;
+        const requiredQuizIds = (requiredQuizzes || []).map((quiz: any) => quiz.id);
+        const { data: passedAttempts, error: attemptsError } = requiredQuizIds.length
+          ? await supabase
+              .from("lesson_quiz_attempts" as any)
+              .select("quiz_id, score")
+              .eq("user_id", user.id)
+              .in("quiz_id", requiredQuizIds)
+          : { data: [], error: null };
+        if (attemptsError) throw attemptsError;
+        const passedQuizIds = new Set(
+          (passedAttempts || [])
+            .filter((attempt: any) => requiredQuizzes?.some((quiz: any) =>
+              quiz.id === attempt.quiz_id && Number(attempt.score) >= Number(quiz.passing_score),
+            ))
+            .map((attempt: any) => attempt.quiz_id),
+        );
+        const requiredQuizzesPassed = (requiredQuizzes || []).every((quiz: any) => passedQuizIds.has(quiz.id));
         const hasCourseAccess = Boolean(accessResult.data || enrollmentResult.data);
         if (course.creator_id === user.id) {
           if (active) setPageState("denied");
           return;
         }
-        if (!hasCourseAccess || !lessonIds.length || completedIds.size < lessonIds.length) {
+        if (!hasCourseAccess || !lessonIds.length || completedIds.size < lessonIds.length || !requiredQuizzesPassed) {
           if (active) setPageState("denied");
           return;
         }
@@ -186,7 +211,7 @@ export default function CourseReview() {
               </h1>
               <p className="mt-2 text-sm leading-6 text-slate-600">
                 {pageState === "denied"
-                  ? "Complete every lesson in this course before leaving a review."
+                  ? "Complete every lesson and pass all required quizzes before leaving a review."
                   : errorMessage}
               </p>
               <Link className="mt-6 inline-flex items-center gap-2 font-semibold text-primary" to={`/learner/courses/${courseId}`}>

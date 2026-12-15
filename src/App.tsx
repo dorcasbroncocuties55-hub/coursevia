@@ -65,6 +65,8 @@ const NewLearnerDashboard = lazy(() => import("./pages/learner/LearnerDashboard"
 const NewLearnerCourses = lazy(() => import("./pages/learner/LearnerCourses"));
 const LearnerCoursePlayer = lazy(() => import("./pages/learner/LearnerCoursePlayer"));
 const LearnerCourseReview = lazy(() => import("./pages/learner/CourseReview"));
+const LearnerCourseCertificate = lazy(() => import("./pages/learner/CourseCertificate"));
+const VerifyCertificate = lazy(() => import("./pages/public/VerifyCertificate"));
 const NewLearnerBookings = lazy(() => import("./pages/learner/LearnerBookings"));
 const LearnerMessages = lazy(() => import("./pages/learner/LearnerMessages"));
 const LearnerSubscription = lazy(() => import("./pages/learner/LearnerSubscription"));
@@ -233,6 +235,7 @@ const App = () => {
                     <Route path="/profile/:slug" element={<ProfilePreview />} />
                     <Route path="/courses" element={<Courses />} />
                     <Route path="/courses/:slug" element={<CourseDetails />} />
+                    <Route path="/certificates/verify/:verificationCode" element={<VerifyCertificate />} />
                     <Route path="/videos" element={<Videos />} />
                     <Route path="/videos/:slug" element={<VideoDetails />} />
                     <Route path="/video/:slug" element={<VideoDetails />} />
@@ -485,6 +488,14 @@ const App = () => {
                       element={
                         <ProtectedRoute requiredRole="learner">
                           <LearnerCourseReview />
+                        </ProtectedRoute>
+                      }
+                    />
+                    <Route
+                      path="/learner/certificates/:certificateId"
+                      element={
+                        <ProtectedRoute requiredRole="learner">
+                          <LearnerCourseCertificate />
                         </ProtectedRoute>
                       }
                     />

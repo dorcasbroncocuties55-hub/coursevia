@@ -4,9 +4,19 @@ import ProfileAvatar from "@/components/shared/ProfileAvatar";
 import { useEffect, useMemo, useState } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import { Link } from "react-router-dom";
-import { Search, Star, Video, Users, TrendingUp, BadgeCheck, ArrowRight, Sparkles, Play } from "lucide-react";
+import { Search, Star, Video, Users, TrendingUp, BadgeCheck, ArrowRight, Sparkles, Play, ChevronLeft, ChevronRight } from "lucide-react";
 
 const creatorChips = ["All", "Business", "Education", "Technology", "Health", "Lifestyle", "Finance", "Creative"];
+const CREATORS_PER_PAGE = 12;
+
+const getPageNumbers = (pageCount: number, currentPage: number): Array<number | "ellipsis"> => {
+  const pages = Array.from({ length: pageCount }, (_, index) => index + 1)
+    .filter((page) => page === 1 || page === pageCount || Math.abs(page - currentPage) <= 1);
+  return pages.flatMap((page, index) => {
+    const previous = pages[index - 1];
+    return previous && page - previous > 1 ? ["ellipsis", page] : [page];
+  });
+};
 
 const getCreatorSkills = (skills: unknown): string[] => {
   if (Array.isArray(skills)) return skills.map((skill) => String(skill).trim()).filter(Boolean);
@@ -20,6 +30,7 @@ const Creators = () => {
   const [topic, setTopic] = useState("All");
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState("");
+  const [currentPage, setCurrentPage] = useState(1);
 
   useEffect(() => {
     setLoading(true);
@@ -83,6 +94,12 @@ const Creators = () => {
       return matchesQuery && matchesTopic;
     });
   }, [creators, query, topic]);
+  const pageCount = Math.ceil(filtered.length / CREATORS_PER_PAGE);
+  const paginatedCreators = filtered.slice((currentPage - 1) * CREATORS_PER_PAGE, currentPage * CREATORS_PER_PAGE);
+
+  useEffect(() => {
+    setCurrentPage(1);
+  }, [query, topic]);
 
   const ratedCreators = creators.filter((creator) =>
     creator.rating != null && Number.isFinite(Number(creator.rating)) && Number(creator.rating) > 0,
@@ -239,7 +256,7 @@ const Creators = () => {
           </div>
         ) : (
           <div className="grid gap-6 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
-            {filtered.map((creator, index) => (
+            {paginatedCreators.map((creator, index) => (
               <Link
                 key={creator.user_id}
                 to={`/profile/${creator.profile_slug || creator.user_id}`}
@@ -313,6 +330,46 @@ const Creators = () => {
               </Link>
             ))}
           </div>
+        )}
+        {!loading && !loadError && pageCount > 1 && (
+          <nav aria-label="Creator pages" className="mt-10 flex flex-wrap items-center justify-center gap-2">
+            <button
+              type="button"
+              onClick={() => setCurrentPage((page) => Math.max(1, page - 1))}
+              disabled={currentPage === 1}
+              aria-label="Previous page"
+              className="inline-flex h-10 items-center gap-1 rounded-lg border border-slate-200 px-3 text-sm font-medium text-slate-700 transition hover:border-primary hover:text-primary disabled:cursor-not-allowed disabled:opacity-40"
+            >
+              <ChevronLeft size={16} /> <span className="hidden sm:inline">Previous</span>
+            </button>
+            {getPageNumbers(pageCount, currentPage).map((page, index) => page === "ellipsis" ? (
+              <span key={`ellipsis-${index}`} aria-hidden="true" className="px-1 text-slate-400">…</span>
+            ) : (
+              <button
+                type="button"
+                key={page}
+                onClick={() => setCurrentPage(page)}
+                aria-label={`Page ${page}`}
+                aria-current={currentPage === page ? "page" : undefined}
+                className={`h-10 min-w-10 rounded-lg border px-3 text-sm font-semibold transition ${
+                  currentPage === page
+                    ? "border-primary bg-primary text-white"
+                    : "border-slate-200 bg-white text-slate-700 hover:border-primary hover:text-primary"
+                }`}
+              >
+                {page}
+              </button>
+            ))}
+            <button
+              type="button"
+              onClick={() => setCurrentPage((page) => Math.min(pageCount, page + 1))}
+              disabled={currentPage === pageCount}
+              aria-label="Next page"
+              className="inline-flex h-10 items-center gap-1 rounded-lg border border-slate-200 px-3 text-sm font-medium text-slate-700 transition hover:border-primary hover:text-primary disabled:cursor-not-allowed disabled:opacity-40"
+            >
+              <span className="hidden sm:inline">Next</span> <ChevronRight size={16} />
+            </button>
+          </nav>
         )}
       </section>
 

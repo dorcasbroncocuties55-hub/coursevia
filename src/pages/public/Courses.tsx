@@ -3,7 +3,18 @@ import Footer from "@/components/landing/Footer";
 import { useEffect, useMemo, useState, useRef } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import { Link } from "react-router-dom";
-import { BookOpen, PlayCircle, Search, Star, ChevronRight } from "lucide-react";
+import { BookOpen, PlayCircle, Search, Star, ChevronLeft, ChevronRight } from "lucide-react";
+
+const COURSES_PER_PAGE = 9;
+
+const getPageNumbers = (pageCount: number, currentPage: number): Array<number | "ellipsis"> => {
+  const pages = Array.from({ length: pageCount }, (_, index) => index + 1)
+    .filter((page) => page === 1 || page === pageCount || Math.abs(page - currentPage) <= 1);
+  return pages.flatMap((page, index) => {
+    const previous = pages[index - 1];
+    return previous && page - previous > 1 ? ["ellipsis", page] : [page];
+  });
+};
 
 const SORT_OPTIONS = [
   { value: "newest",     label: "Newest" },
@@ -22,6 +33,7 @@ const Courses = () => {
   const [loading, setLoading]           = useState(true);
   const [loadError, setLoadError]       = useState("");
   const [categories, setCategories]     = useState<string[]>([]);
+  const [currentPage, setCurrentPage] = useState(1);
   const debounceRef = useRef<ReturnType<typeof setTimeout>>();
 
   const handleQueryChange = (val: string) => {
@@ -94,6 +106,12 @@ const Courses = () => {
     }
     return result;
   }, [courses, debouncedQuery, category, sort]);
+  const pageCount = Math.ceil(filtered.length / COURSES_PER_PAGE);
+  const paginatedCourses = filtered.slice((currentPage - 1) * COURSES_PER_PAGE, currentPage * COURSES_PER_PAGE);
+
+  useEffect(() => {
+    setCurrentPage(1);
+  }, [debouncedQuery, category, sort]);
 
   return (
     <div className="min-h-screen bg-white">
@@ -178,8 +196,8 @@ const Courses = () => {
             <div className="flex items-center justify-between mb-4">
               <h2 className="text-xl font-bold text-gray-900">Featured Courses</h2>
             </div>
-            <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
-              {courses.filter((course) => course.is_featured).slice(0, 4).map(course => (
+            <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-6">
+              {courses.filter((course) => course.is_featured).slice(0, 3).map(course => (
                 <CourseCard key={course.id} course={course} featured />
               ))}
             </div>
@@ -193,13 +211,14 @@ const Courses = () => {
           </h2>
 
           {loading ? (
-            <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
+            <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-6">
               {[...Array(8)].map((_, i) => (
                 <div key={i} className="rounded-xl bg-gray-100 overflow-hidden animate-pulse">
                   <div className="aspect-video bg-gray-200" />
-                  <div className="p-4 space-y-2">
-                    <div className="h-4 bg-gray-200 rounded w-3/4" />
-                    <div className="h-3 bg-gray-200 rounded w-1/2" />
+                  <div className="p-5 space-y-3">
+                    <div className="h-5 bg-gray-200 rounded w-3/4" />
+                    <div className="h-4 bg-gray-200 rounded w-5/6" />
+                    <div className="h-4 bg-gray-200 rounded w-1/2" />
                   </div>
                 </div>
               ))}
@@ -215,11 +234,51 @@ const Courses = () => {
               <p className="text-sm text-gray-400 mt-1">Try a different search or category</p>
             </div>
           ) : (
-            <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
-              {filtered.map(course => (
+            <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-6">
+              {paginatedCourses.map(course => (
                 <CourseCard key={course.id} course={course} />
               ))}
             </div>
+          )}
+          {!loading && !loadError && pageCount > 1 && (
+            <nav aria-label="Course pages" className="mt-10 flex flex-wrap items-center justify-center gap-2">
+              <button
+                type="button"
+                onClick={() => setCurrentPage((page) => Math.max(1, page - 1))}
+                disabled={currentPage === 1}
+                aria-label="Previous page"
+                className="inline-flex h-10 items-center gap-1 rounded-lg border border-gray-200 px-3 text-sm font-medium text-gray-700 transition hover:border-primary hover:text-primary disabled:cursor-not-allowed disabled:opacity-40"
+              >
+                <ChevronLeft size={16} /> <span className="hidden sm:inline">Previous</span>
+              </button>
+              {getPageNumbers(pageCount, currentPage).map((page, index) => page === "ellipsis" ? (
+                <span key={`ellipsis-${index}`} aria-hidden="true" className="px-1 text-gray-400">…</span>
+              ) : (
+                <button
+                  type="button"
+                  key={page}
+                  onClick={() => setCurrentPage(page)}
+                  aria-label={`Page ${page}`}
+                  aria-current={currentPage === page ? "page" : undefined}
+                  className={`h-10 min-w-10 rounded-lg border px-3 text-sm font-semibold transition ${
+                    currentPage === page
+                      ? "border-primary bg-primary text-white"
+                      : "border-gray-200 bg-white text-gray-700 hover:border-primary hover:text-primary"
+                  }`}
+                >
+                  {page}
+                </button>
+              ))}
+              <button
+                type="button"
+                onClick={() => setCurrentPage((page) => Math.min(pageCount, page + 1))}
+                disabled={currentPage === pageCount}
+                aria-label="Next page"
+                className="inline-flex h-10 items-center gap-1 rounded-lg border border-gray-200 px-3 text-sm font-medium text-gray-700 transition hover:border-primary hover:text-primary disabled:cursor-not-allowed disabled:opacity-40"
+              >
+                <span className="hidden sm:inline">Next</span> <ChevronRight size={16} />
+              </button>
+            </nav>
           )}
         </div>
       </div>
@@ -232,7 +291,7 @@ const Courses = () => {
 const CourseCard = ({ course, featured = false }: { course: any; featured?: boolean }) => (
   <Link
     to={`/courses/${course.slug}`}
-    className="group bg-white border border-gray-200 rounded-xl overflow-hidden hover:shadow-lg transition-all hover:-translate-y-0.5"
+    className="group flex h-full flex-col overflow-hidden rounded-2xl border border-gray-200 bg-white transition-all hover:-translate-y-1 hover:shadow-xl"
   >
     {/* Thumbnail */}
     <div className="relative aspect-video overflow-hidden bg-gray-100">
@@ -240,37 +299,42 @@ const CourseCard = ({ course, featured = false }: { course: any; featured?: bool
         <img src={course.thumbnail_url} alt={course.title} className="h-full w-full object-cover group-hover:scale-105 transition-transform duration-300" />
       ) : (
         <div className="flex h-full w-full items-center justify-center bg-primary/5">
-          <BookOpen size={32} className="text-primary/30" />
+          <BookOpen size={40} className="text-primary/30" />
         </div>
       )}
       <div className="absolute inset-0 flex items-center justify-center bg-black/20 opacity-0 group-hover:opacity-100 transition-opacity">
-        <div className="bg-white rounded-full p-2.5 shadow-lg">
-          <PlayCircle size={20} className="text-primary" />
+        <div className="bg-white rounded-full p-3 shadow-lg">
+          <PlayCircle size={23} className="text-primary" />
         </div>
       </div>
       {featured && (
-        <span className="absolute top-2 left-2 bg-primary text-white text-[10px] font-bold px-2 py-0.5 rounded">
+        <span className="absolute top-3 left-3 bg-primary text-white text-[11px] font-bold px-2.5 py-1 rounded">
           FEATURED
         </span>
       )}
     </div>
 
     {/* Info */}
-    <div className="p-3">
-      <h3 className="font-bold text-gray-900 text-sm line-clamp-2 group-hover:text-primary transition-colors leading-snug">
+    <div className="flex flex-1 flex-col p-5 sm:p-6">
+      {course.category && (
+        <span className="mb-2 text-xs font-semibold uppercase tracking-wide text-primary line-clamp-1">
+          {course.category}
+        </span>
+      )}
+      <h3 className="font-bold text-gray-900 text-lg line-clamp-2 group-hover:text-primary transition-colors leading-snug">
         {course.title}
       </h3>
-      <p className="text-xs text-gray-500 mt-1 line-clamp-1">
+      <p className="text-sm text-gray-500 mt-2 line-clamp-2 leading-relaxed">
         {course.short_description || course.description}
       </p>
 
       {/* Rating */}
       {(Number(course.rating ?? course.average_rating ?? 0) > 0) && (
-        <div className="flex items-center gap-1 mt-2">
-          <span className="text-xs font-bold text-amber-700">{Number(course.rating ?? course.average_rating).toFixed(1)}</span>
+        <div className="flex items-center gap-1.5 mt-4">
+          <span className="text-sm font-bold text-amber-700">{Number(course.rating ?? course.average_rating).toFixed(1)}</span>
           <div className="flex">
             {[1,2,3,4,5].map(i => (
-              <Star key={i} size={11} className={i <= Math.round(Number(course.rating ?? course.average_rating)) ? "fill-amber-400 text-amber-400" : "text-gray-300"} />
+              <Star key={i} size={14} className={i <= Math.round(Number(course.rating ?? course.average_rating)) ? "fill-amber-400 text-amber-400" : "text-gray-300"} />
             ))}
           </div>
           <span className="text-xs text-gray-500">({Number(course.total_reviews || 0)} reviews)</span>
@@ -278,8 +342,8 @@ const CourseCard = ({ course, featured = false }: { course: any; featured?: bool
       )}
 
       {/* Price */}
-      <div className="mt-2 flex items-center gap-2">
-        <span className="font-bold text-gray-900 text-sm">
+      <div className="mt-auto flex items-center gap-2 pt-5">
+        <span className="font-bold text-gray-900 text-lg">
           {Number(course.price || 0) === 0 ? (
             <span className="text-primary">Free</span>
           ) : (

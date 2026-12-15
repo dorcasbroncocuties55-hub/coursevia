@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState, type FormEvent } from "react";
 import { Link, useParams, useSearchParams } from "react-router-dom";
-import { ArrowLeft, ArrowRight, BookOpen, Check, ChevronDown, ChevronRight, Loader2, LockKeyhole, Play, Save, ShieldCheck, Star, X } from "lucide-react";
+import { ArrowLeft, ArrowRight, Award, BookOpen, Check, ChevronDown, ChevronRight, Loader2, LockKeyhole, Play, Save, ShieldCheck, Star, X } from "lucide-react";
 import { toast } from "sonner";
 import DashboardLayout from "@/components/layouts/DashboardLayout";
 import { useAuth } from "@/contexts/AuthContext";
@@ -14,6 +14,19 @@ type CourseData = {
   description: string | null;
   thumbnail_url: string | null;
   creator_id: string;
+  certificate_enabled: boolean;
+};
+
+type LessonQuizData = {
+  id: string;
+  lesson_id: string;
+  is_required: boolean;
+  passing_score: number;
+  max_attempts: number;
+  questions: Array<{ id: string; prompt: string; options: Array<{ id: string; option_text: string }> }>;
+  attempt_count: number;
+  latest_score: number | null;
+  passed: boolean;
 };
 
 type LessonData = {
@@ -78,7 +91,12 @@ export default function LearnerCoursePlayer() {
   const [course, setCourse] = useState<CourseData | null>(null);
   const [instructorName, setInstructorName] = useState<string | null>(null);
   const [lessons, setLessons] = useState<LessonData[]>([]);
+  const [lessonQuizzes, setLessonQuizzes] = useState<Record<string, LessonQuizData>>({});
   const [completedLessonIds, setCompletedLessonIds] = useState<Set<string>>(new Set());
+  const [quizAnswers, setQuizAnswers] = useState<Record<string, string>>({});
+  const [quizSaving, setQuizSaving] = useState(false);
+  const [quizFeedback, setQuizFeedback] = useState<{ score: number; passed: boolean; attemptNumber: number; maxAttempts: number } | null>(null);
+  const [certificateId, setCertificateId] = useState<string | null>(null);
   const [activeTab, setActiveTab] = useState<PlayerTab>("overview");
   const [videoUrl, setVideoUrl] = useState("");
   const [videoLoading, setVideoLoading] = useState(false);
@@ -102,6 +120,29 @@ export default function LearnerCoursePlayer() {
   ) => {
     if (!lessonIds.length || !lessonIds.every((lessonId) => completed.has(lessonId))) return;
     try {
+      const { data: requiredQuizzes, error: quizError } = await supabase
+        .from("lesson_quizzes" as any)
+        .select("id, lesson_id, passing_score")
+        .in("lesson_id", lessonIds)
+        .eq("is_required", true);
+      if (quizError) throw quizError;
+      if (requiredQuizzes?.length) {
+        const { data: passedAttempts, error: attemptsError } = await supabase
+          .from("lesson_quiz_attempts" as any)
+          .select("quiz_id, score")
+          .eq("user_id", learnerId)
+          .eq("passed", true)
+          .in("quiz_id", requiredQuizzes.map((quiz: any) => quiz.id));
+        if (attemptsError) throw attemptsError;
+        const passedQuizIds = new Set(
+          (passedAttempts || [])
+            .filter((attempt: any) => requiredQuizzes.some((quiz: any) =>
+              quiz.id === attempt.quiz_id && Number(attempt.score) >= Number(quiz.passing_score),
+            ))
+            .map((attempt: any) => attempt.quiz_id),
+        );
+        if (requiredQuizzes.some((quiz: any) => !passedQuizIds.has(quiz.id))) return;
+      }
       const [{ data: review, error: reviewError }, { data: reminder, error: reminderError }] = await Promise.all([
         supabase
           .from("course_reviews" as any)
@@ -147,7 +188,7 @@ export default function LearnerCoursePlayer() {
         const [courseResult, accessResult, enrollmentResult] = await Promise.all([
           supabase
             .from("courses")
-            .select("id, title, description, thumbnail_url, creator_id")
+            .select("id, title, description, thumbnail_url, creator_id, certificate_enabled")
             .eq("id", courseId)
             .eq("status", "published")
             .maybeSingle(),
@@ -215,11 +256,64 @@ export default function LearnerCoursePlayer() {
             .filter((progress) => progress.completed && progress.lesson_id)
             .map((progress) => progress.lesson_id as string),
         );
+        const lessonIds = flattenedLessons.map((lesson) => lesson.id);
+        const { data: quizRows, error: quizError } = lessonIds.length
+          ? await supabase.from("lesson_quizzes" as any).select("id, lesson_id, is_required, passing_score, max_attempts").in("lesson_id", lessonIds)
+          : { data: [], error: null };
+        if (quizError) throw quizError;
+        const quizIds = (quizRows || []).map((quiz: any) => quiz.id);
+        const { data: questionRows, error: questionError } = quizIds.length
+          ? await supabase.from("lesson_quiz_questions" as any).select("id, quiz_id, prompt, sort_order").in("quiz_id", quizIds).order("sort_order")
+          : { data: [], error: null };
+        if (questionError) throw questionError;
+        const questionIds = (questionRows || []).map((question: any) => question.id);
+        const [{ data: optionRows, error: optionError }, { data: attemptRows, error: attemptError }] = await Promise.all([
+          questionIds.length
+            ? supabase.from("lesson_quiz_options" as any).select("id, question_id, option_text, sort_order").in("question_id", questionIds).order("sort_order")
+            : Promise.resolve({ data: [], error: null }),
+          quizIds.length
+            ? supabase.from("lesson_quiz_attempts" as any).select("quiz_id, score, passed, attempt_number").eq("user_id", user.id).in("quiz_id", quizIds).order("attempt_number")
+            : Promise.resolve({ data: [], error: null }),
+        ]);
+        if (optionError) throw optionError;
+        if (attemptError) throw attemptError;
+        const optionsByQuestion = new Map<string, any[]>();
+        for (const option of optionRows || []) {
+          optionsByQuestion.set(option.question_id, [...(optionsByQuestion.get(option.question_id) || []), option]);
+        }
+        const questionsByQuiz = new Map<string, any[]>();
+        for (const question of questionRows || []) {
+          questionsByQuiz.set(question.quiz_id, [
+            ...(questionsByQuiz.get(question.quiz_id) || []),
+            {
+              id: question.id,
+              prompt: question.prompt,
+              options: optionsByQuestion.get(question.id) || [],
+            },
+          ]);
+        }
+        const attemptsByQuiz = new Map<string, any[]>();
+        for (const attempt of attemptRows || []) {
+          attemptsByQuiz.set(attempt.quiz_id, [...(attemptsByQuiz.get(attempt.quiz_id) || []), attempt]);
+        }
+        const quizzesByLesson: Record<string, LessonQuizData> = {};
+        for (const quiz of quizRows || []) {
+          const attempts = attemptsByQuiz.get(quiz.id) || [];
+          const latestAttempt = attempts[attempts.length - 1];
+          quizzesByLesson[quiz.lesson_id] = {
+            ...quiz,
+            questions: questionsByQuiz.get(quiz.id) || [],
+            attempt_count: attempts.length,
+            latest_score: latestAttempt?.score ?? null,
+            passed: attempts.some((attempt: any) => Number(attempt.score) >= Number(quiz.passing_score)),
+          };
+        }
 
         if (active) {
           setCourse(courseResult.data);
           setInstructorName(instructorResult.data?.full_name || null);
           setLessons(flattenedLessons);
+          setLessonQuizzes(quizzesByLesson);
           setCompletedLessonIds(completed);
           setOpenSections(new Set(sections.map((section) => section.id)));
           setLoadState("ready");
@@ -253,6 +347,28 @@ export default function LearnerCoursePlayer() {
   const nextLesson = currentIndex >= 0 && currentIndex < lessons.length - 1 ? lessons[currentIndex + 1] : null;
   const completedCount = lessons.filter((lesson) => completedLessonIds.has(lesson.id)).length;
   const courseProgress = lessons.length ? Math.round((completedCount / lessons.length) * 100) : 0;
+  const activeQuiz = currentLesson ? lessonQuizzes[currentLesson.id] : undefined;
+
+  useEffect(() => {
+    if (!course?.certificate_enabled || !user?.id || !lessons.length) return;
+    if (!lessons.every((lesson) => completedLessonIds.has(lesson.id))) return;
+    const requiredQuizzes = Object.values(lessonQuizzes).filter((quiz) => quiz.is_required);
+    if (requiredQuizzes.some((quiz) => !quiz.passed)) return;
+
+    let active = true;
+    const issueCertificate = async () => {
+      try {
+        const { data, error } = await supabase.rpc("issue_my_course_certificate" as any, { p_course_id: course.id });
+        if (error) throw error;
+        if (active && typeof data === "string") setCertificateId(data);
+      } catch (error) {
+        console.error("Could not issue course certificate:", error);
+        toast.error(error instanceof Error ? error.message : "Could not issue your completion certificate.");
+      }
+    };
+    void issueCertificate();
+    return () => { active = false; };
+  }, [course, completedLessonIds, lessons, lessonQuizzes, user?.id]);
 
   useEffect(() => {
     if (!currentLesson) return;
@@ -263,6 +379,8 @@ export default function LearnerCoursePlayer() {
     setVideoError("");
     setNote("");
     setNoteLoading(true);
+    setQuizAnswers({});
+    setQuizFeedback(null);
     if (!currentLesson.video_url) {
       setVideoLoading(false);
     } else {
@@ -392,6 +510,58 @@ export default function LearnerCoursePlayer() {
     }
   };
 
+  const submitQuiz = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    if (!user?.id || !course || !currentLesson || !activeQuiz || quizSaving) return;
+    if (!completedLessonIds.has(currentLesson.id)) {
+      toast.error("Mark this lesson complete before taking its quiz.");
+      return;
+    }
+    if (activeQuiz.attempt_count >= activeQuiz.max_attempts) {
+      toast.error("You have used all attempts for this quiz.");
+      return;
+    }
+    if (activeQuiz.questions.some((question) => !quizAnswers[question.id])) {
+      toast.error("Please answer every question before submitting.");
+      return;
+    }
+    setQuizSaving(true);
+    setQuizFeedback(null);
+    try {
+      const { data, error } = await supabase.rpc("submit_lesson_quiz" as any, {
+        p_quiz_id: activeQuiz.id,
+        p_answers: quizAnswers,
+      });
+      if (error) throw error;
+      const result = data as { score: number; passed: boolean; attempt_number: number; max_attempts: number; certificate_id: string | null };
+      setQuizFeedback({
+        score: result.score,
+        passed: result.passed,
+        attemptNumber: result.attempt_number,
+        maxAttempts: result.max_attempts,
+      });
+      setLessonQuizzes((current) => ({
+        ...current,
+        [currentLesson.id]: {
+          ...activeQuiz,
+          attempt_count: result.attempt_number,
+          latest_score: result.score,
+          passed: activeQuiz.passed || result.passed,
+        },
+      }));
+      if (result.certificate_id) setCertificateId(result.certificate_id);
+      toast.success(result.passed ? "Quiz passed!" : "Quiz submitted.");
+      if (result.passed && lessons.every((lesson) => completedLessonIds.has(lesson.id))) {
+        void maybePromptForReview(completedLessonIds, lessons.map((lesson) => lesson.id), course.id, user.id);
+      }
+    } catch (error) {
+      console.error("Could not submit lesson quiz:", error);
+      toast.error(error instanceof Error ? error.message : "Could not submit your quiz.");
+    } finally {
+      setQuizSaving(false);
+    }
+  };
+
   const toggleSection = (sectionId: string) => {
     const updated = new Set(openSections);
     if (updated.has(sectionId)) updated.delete(sectionId);
@@ -454,6 +624,16 @@ export default function LearnerCoursePlayer() {
 
           {loadState === "ready" && course && (
             <>
+              {certificateId && (
+                <section className="learner-certificate-ready" role="status">
+                  <span><Award size={21} /></span>
+                  <div>
+                    <strong>Your course certificate is ready</strong>
+                    <p>Celebrate your achievement with a downloadable, verifiable certificate.</p>
+                  </div>
+                  <Link to={`/learner/certificates/${certificateId}`}>View certificate <ArrowRight size={15} /></Link>
+                </section>
+              )}
               {reviewReminderOpen && (
                 <div className="learner-course-review-backdrop" role="presentation">
                   <section
@@ -541,6 +721,65 @@ export default function LearnerCoursePlayer() {
                         </div>
                       )}
                     </section>
+
+                    {activeQuiz && (
+                      <section className="learner-quiz-card" aria-labelledby="learner-quiz-title">
+                        <div className="learner-quiz-heading">
+                          <span><ShieldCheck size={19} /></span>
+                          <div>
+                            <h2 id="learner-quiz-title">Lesson knowledge check</h2>
+                            <p>{activeQuiz.is_required ? "Pass this quiz to complete the course." : "An optional practice quiz for this lesson."}</p>
+                          </div>
+                        </div>
+                        {!completedLessonIds.has(currentLesson?.id || "") ? (
+                          <div className="learner-quiz-locked"><LockKeyhole size={17} /> Mark this lesson complete to unlock the quiz.</div>
+                        ) : activeQuiz.passed ? (
+                          <div className="learner-quiz-result is-passed">
+                            <Check size={17} /> Quiz passed{activeQuiz.latest_score !== null ? ` with ${activeQuiz.latest_score}%` : ""}.
+                            {activeQuiz.is_required ? " This lesson’s quiz requirement is complete." : " You can still revisit this optional quiz."}
+                          </div>
+                        ) : (
+                          <form onSubmit={(event) => void submitQuiz(event)} className="learner-quiz-form">
+                            {activeQuiz.questions.map((question, index) => (
+                              <fieldset className="learner-quiz-question" key={question.id}>
+                                <legend>{index + 1}. {question.prompt}</legend>
+                                {question.options.map((option, optionIndex) => (
+                                  <label key={option.id} className={`learner-quiz-option${quizAnswers[question.id] === option.id ? " is-selected" : ""}`}>
+                                    <input
+                                      type="radio"
+                                      name={`lesson-quiz-${question.id}`}
+                                      value={option.id}
+                                      checked={quizAnswers[question.id] === option.id}
+                                      onChange={() => setQuizAnswers((current) => ({ ...current, [question.id]: option.id }))}
+                                    />
+                                    <span>{String.fromCharCode(65 + optionIndex)}</span>
+                                    <span>{option.option_text}</span>
+                                  </label>
+                                ))}
+                              </fieldset>
+                            ))}
+                            {quizFeedback && (
+                              <div className={`learner-quiz-result${quizFeedback.passed ? " is-passed" : " is-failed"}`} role="status">
+                                {quizFeedback.passed ? <Check size={17} /> : <X size={17} />}
+                                <span>
+                                  Attempt {quizFeedback.attemptNumber}: {quizFeedback.score}%.{" "}
+                                  {quizFeedback.passed
+                                    ? "You passed."
+                                    : `You need ${activeQuiz.passing_score}% to pass. ${Math.max(0, quizFeedback.maxAttempts - quizFeedback.attemptNumber)} attempt${quizFeedback.maxAttempts - quizFeedback.attemptNumber === 1 ? "" : "s"} remaining.`}
+                                </span>
+                              </div>
+                            )}
+                            <div className="learner-quiz-footer">
+                              <span>{activeQuiz.attempt_count} of {activeQuiz.max_attempts} attempts used · pass score {activeQuiz.passing_score}%</span>
+                              <button type="submit" className="learner-course-player-complete" disabled={quizSaving || activeQuiz.attempt_count >= activeQuiz.max_attempts}>
+                                {quizSaving && <Loader2 className="learner-course-player-spinner" size={15} />}
+                                {quizSaving ? "Checking answers…" : activeQuiz.attempt_count >= activeQuiz.max_attempts ? "No attempts remaining" : "Submit answers"}
+                              </button>
+                            </div>
+                          </form>
+                        )}
+                      </section>
+                    )}
 
                     <section className="learner-lesson-details">
                       <nav className="learner-lesson-tabs" aria-label="Lesson information">

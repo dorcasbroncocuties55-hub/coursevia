@@ -30,6 +30,7 @@ export async function createCourse(courseData: {
   category_id?: string;
   level?: 'beginner' | 'intermediate' | 'advanced';
   price?: number;
+  certificate_enabled?: boolean;
 }): Promise<{ data: Course | null; error: Error | null }> {
   try {
     const { data: { user } } = await supabase.auth.getUser();
@@ -52,6 +53,7 @@ export async function createCourse(courseData: {
         category_id: courseData.category_id,
         level: courseData.level || 'beginner',
         price: courseData.price || 0,
+        certificate_enabled: courseData.certificate_enabled || false,
         status: 'draft',
       })
       .select()

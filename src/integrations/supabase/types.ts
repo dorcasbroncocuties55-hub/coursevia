@@ -455,6 +455,7 @@ export type Database = {
         Row: {
           category: string | null
           category_id: string | null
+          certificate_enabled: boolean
           created_at: string
           creator_id: string
           currency: string | null
@@ -478,6 +479,7 @@ export type Database = {
         Insert: {
           category?: string | null
           category_id?: string | null
+          certificate_enabled?: boolean
           created_at?: string
           creator_id: string
           currency?: string | null
@@ -501,6 +503,7 @@ export type Database = {
         Update: {
           category?: string | null
           category_id?: string | null
+          certificate_enabled?: boolean
           created_at?: string
           creator_id?: string
           currency?: string | null

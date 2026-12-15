@@ -7,9 +7,9 @@ import {
   Trash2, 
   Eye,
   Save,
-  Settings as SettingsIcon,
   LoaderCircle,
   X,
+  CircleHelp,
 } from "lucide-react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { toast } from "sonner";
@@ -38,6 +38,22 @@ interface Lesson {
   description: string;
   videoFile: File | null;
   videoUrl: string | null;
+  quiz: LessonQuiz;
+}
+
+interface QuizQuestion {
+  id: string;
+  prompt: string;
+  options: { id: string; text: string }[];
+  correctOptionId: string;
+}
+
+interface LessonQuiz {
+  enabled: boolean;
+  required: boolean;
+  passingScore: number;
+  maxAttempts: number;
+  questions: QuizQuestion[];
 }
 
 interface Section {
@@ -55,6 +71,16 @@ const formatDurationInput = (seconds: number) => {
   const minutes = Math.floor(seconds / 60);
   const remainder = seconds % 60;
   return `${minutes}:${String(remainder).padStart(2, "0")}`;
+};
+
+const createEmptyQuestion = (): QuizQuestion => {
+  const options = ["A", "B", "C", "D"].map(() => ({ id: crypto.randomUUID(), text: "" }));
+  return {
+    id: crypto.randomUUID(),
+    prompt: "",
+    options,
+    correctOptionId: options[0].id,
+  };
 };
 
 export default function CreateCourse() {
@@ -82,6 +108,7 @@ export default function CreateCourse() {
     level: "beginner",
     price: "",
     thumbnail: null as File | null,
+    certificateEnabled: false,
   });
   
   const [sections, setSections] = useState<Section[]>([]);
@@ -112,6 +139,47 @@ export default function CreateCourse() {
           .eq("course_id", course.id)
           .order("sort_order", { ascending: true });
         if (sectionsError) throw sectionsError;
+        const lessonIds = (courseSections || []).flatMap((section) => (section.course_lessons || []).map((lesson) => lesson.id));
+        const quizQuery = lessonIds.length
+          ? await supabase.from("lesson_quizzes" as any).select("*").in("lesson_id", lessonIds)
+          : { data: [], error: null };
+        if (quizQuery.error) throw quizQuery.error;
+        const quizzes = quizQuery.data || [];
+        const quizIds = quizzes.map((quiz: any) => quiz.id);
+        const questionQuery = quizIds.length
+          ? await supabase.from("lesson_quiz_questions" as any).select("*").in("quiz_id", quizIds).order("sort_order")
+          : { data: [], error: null };
+        if (questionQuery.error) throw questionQuery.error;
+        const questions = questionQuery.data || [];
+        const questionIds = questions.map((question: any) => question.id);
+        const [optionQuery, answerQuery] = questionIds.length
+          ? await Promise.all([
+              supabase.from("lesson_quiz_options" as any).select("*").in("question_id", questionIds).order("sort_order"),
+              supabase.from("lesson_quiz_answer_keys" as any).select("question_id, option_id").in("question_id", questionIds),
+            ])
+          : [{ data: [], error: null }, { data: [], error: null }];
+        if (optionQuery.error) throw optionQuery.error;
+        if (answerQuery.error) throw answerQuery.error;
+        const quizzesByLesson = new Map<string, any>();
+        for (const quiz of quizzes) quizzesByLesson.set(quiz.lesson_id, quiz);
+        const optionsByQuestion = new Map<string, any[]>();
+        for (const option of optionQuery.data || []) {
+          optionsByQuestion.set(option.question_id, [...(optionsByQuestion.get(option.question_id) || []), option]);
+        }
+        const answerByQuestion = new Map((answerQuery.data || []).map((answer: any) => [answer.question_id, answer.option_id]));
+        const questionsByQuiz = new Map<string, QuizQuestion[]>();
+        for (const question of questions) {
+          const items = (optionsByQuestion.get(question.id) || []).map((option: any) => ({ id: option.id, text: option.option_text }));
+          questionsByQuiz.set(question.quiz_id, [
+            ...(questionsByQuiz.get(question.quiz_id) || []),
+            {
+              id: question.id,
+              prompt: question.prompt,
+              options: items,
+              correctOptionId: String(answerByQuestion.get(question.id) || items[0]?.id || ""),
+            },
+          ]);
+        }
 
         const [{ data: categoryRows, error: categoryLoadError }, { data: courseCategory, error: courseCategoryError }] = await Promise.all([
           supabase
@@ -139,6 +207,7 @@ export default function CreateCourse() {
           level: course.level || "beginner",
           price: String(course.price ?? 0),
           thumbnail: null,
+          certificateEnabled: Boolean(course.certificate_enabled),
         });
         setExistingThumbnailUrl(course.thumbnail_url || "");
         setSections((courseSections || []).map((section) => ({
@@ -154,6 +223,16 @@ export default function CreateCourse() {
               description: lesson.description || "",
               videoFile: null,
               videoUrl: lesson.video_url,
+              quiz: (() => {
+                const quiz = quizzesByLesson.get(lesson.id);
+                return {
+                  enabled: Boolean(quiz),
+                  required: Boolean(quiz?.is_required),
+                  passingScore: Number(quiz?.passing_score || 70),
+                  maxAttempts: Number(quiz?.max_attempts || 3),
+                  questions: quiz ? questionsByQuiz.get(quiz.id) || [] : [],
+                };
+              })(),
             })),
         })));
       } catch (error) {
@@ -281,6 +360,13 @@ export default function CreateCourse() {
                 description: "",
                 videoFile: null,
                 videoUrl: null,
+                quiz: {
+                  enabled: false,
+                  required: false,
+                  passingScore: 70,
+                  maxAttempts: 3,
+                  questions: [],
+                },
               },
             ],
           }
@@ -305,6 +391,29 @@ export default function CreateCourse() {
         ...section,
         lessons: section.lessons.map((lesson) => lesson.id === lessonId ? { ...lesson, ...updates } : lesson),
     }));
+  };
+
+  const updateLessonQuiz = (sectionId: string, lessonId: string, updates: Partial<LessonQuiz>) => {
+    setSections((current) => current.map((section) => section.id !== sectionId ? section : ({
+      ...section,
+      lessons: section.lessons.map((lesson) => lesson.id !== lessonId ? lesson : ({
+        ...lesson,
+        quiz: { ...lesson.quiz, ...updates },
+      })),
+    })));
+  };
+
+  const updateQuizQuestion = (sectionId: string, lessonId: string, questionId: string, updates: Partial<QuizQuestion>) => {
+    setSections((current) => current.map((section) => section.id !== sectionId ? section : ({
+      ...section,
+      lessons: section.lessons.map((lesson) => lesson.id !== lessonId ? lesson : ({
+        ...lesson,
+        quiz: {
+          ...lesson.quiz,
+          questions: lesson.quiz.questions.map((question) => question.id === questionId ? { ...question, ...updates } : question),
+        },
+      })),
+    })));
   };
 
   const parseDuration = (value: string) => {
@@ -361,6 +470,25 @@ export default function CreateCourse() {
         setFormError("Name each section and lesson, or remove empty items before saving.");
         return;
     }
+    if (sections.some((section) => section.lessons.some((lesson) => lesson.quiz.enabled && (
+      !lesson.quiz.questions.length
+      || lesson.quiz.questions.some((question) =>
+        !question.prompt.trim()
+        || question.options.length !== 4
+        || question.options.some((option) => !option.text.trim())
+        || !question.options.some((option) => option.id === question.correctOptionId)
+      )
+      || !Number.isInteger(lesson.quiz.passingScore)
+      || lesson.quiz.passingScore < 1
+      || lesson.quiz.passingScore > 100
+      || !Number.isInteger(lesson.quiz.maxAttempts)
+      || lesson.quiz.maxAttempts < 1
+      || lesson.quiz.maxAttempts > 20
+    )))) {
+      setActiveTab("curriculum");
+      setFormError("Complete each quiz question, all four options, correct answer, passing score, and attempt limit.");
+      return;
+    }
     if (!user?.id) {
         setFormError("Your session has expired. Sign in again to create a course.");
         return;
@@ -395,6 +523,7 @@ export default function CreateCourse() {
             category_id: courseData.categoryId || null,
             level: courseData.level as "beginner" | "intermediate" | "advanced",
             price,
+            certificate_enabled: courseData.certificateEnabled,
           });
           if (updated.error) throw updated.error;
           if (!updated.data) throw new Error("Could not update this course.");
@@ -408,6 +537,7 @@ export default function CreateCourse() {
             category_id: courseData.categoryId || undefined,
             level: courseData.level as "beginner" | "intermediate" | "advanced",
             price,
+            certificate_enabled: courseData.certificateEnabled,
           });
           if (created.error) throw created.error;
           if (!created.data) throw new Error("Course creation did not return a saved course.");
@@ -483,6 +613,140 @@ export default function CreateCourse() {
               if (createdLesson.error) throw createdLesson.error;
               if (!createdLesson.data) throw new Error(`Could not save lesson "${lesson.title}".`);
               savedLessonIds.add(createdLesson.data.id);
+            }
+            if (lesson.quiz.enabled) {
+              if (!lesson.quiz.questions.length) {
+                throw new Error(`Add at least one question to the quiz for "${lesson.title}".`);
+              }
+              const { data: previousQuiz, error: previousQuizError } = await supabase
+                .from("lesson_quizzes" as any)
+                .select("id, is_required, passing_score, max_attempts")
+                .eq("lesson_id", lesson.id)
+                .maybeSingle();
+              if (previousQuizError) throw previousQuizError;
+              let quizChanged = Boolean(previousQuiz && (
+                previousQuiz.is_required !== lesson.quiz.required
+                || Number(previousQuiz.passing_score) !== lesson.quiz.passingScore
+                || Number(previousQuiz.max_attempts) !== lesson.quiz.maxAttempts
+              ));
+              if (previousQuiz) {
+                const { data: previousQuestions, error: previousQuestionError } = await supabase
+                  .from("lesson_quiz_questions" as any)
+                  .select("id, prompt, sort_order")
+                  .eq("quiz_id", previousQuiz.id)
+                  .order("sort_order");
+                if (previousQuestionError) throw previousQuestionError;
+                const previousQuestionIds = (previousQuestions || []).map((question: any) => question.id);
+                const [{ data: previousOptions, error: previousOptionError }, { data: previousAnswers, error: previousAnswerError }] = previousQuestionIds.length
+                  ? await Promise.all([
+                      supabase.from("lesson_quiz_options" as any).select("id, question_id, option_text, sort_order").in("question_id", previousQuestionIds).order("sort_order"),
+                      supabase.from("lesson_quiz_answer_keys" as any).select("question_id, option_id").in("question_id", previousQuestionIds),
+                    ])
+                  : [{ data: [], error: null }, { data: [], error: null }];
+                if (previousOptionError) throw previousOptionError;
+                if (previousAnswerError) throw previousAnswerError;
+                const oldOptionsByQuestion = new Map<string, any[]>();
+                for (const option of previousOptions || []) {
+                  oldOptionsByQuestion.set(option.question_id, [...(oldOptionsByQuestion.get(option.question_id) || []), option]);
+                }
+                const oldAnswerByQuestion = new Map((previousAnswers || []).map((answer: any) => [answer.question_id, answer.option_id]));
+                if ((previousQuestions || []).length !== lesson.quiz.questions.length) quizChanged = true;
+                for (const [questionIndex, question] of lesson.quiz.questions.entries()) {
+                  const oldQuestion = (previousQuestions || [])[questionIndex];
+                  if (!oldQuestion) {
+                    quizChanged = true;
+                    continue;
+                  }
+                  const oldOptions = oldOptionsByQuestion.get(oldQuestion.id) || [];
+                  const currentCorrectIndex = question.options.findIndex((option) => option.id === question.correctOptionId);
+                  const oldCorrectIndex = oldOptions.findIndex((option) => option.id === oldAnswerByQuestion.get(oldQuestion.id));
+                  if (
+                    oldQuestion.prompt !== question.prompt.trim()
+                    || oldOptions.length !== question.options.length
+                    || oldOptions.some((option: any, optionIndex: number) => option.option_text !== question.options[optionIndex]?.text.trim())
+                    || oldCorrectIndex !== currentCorrectIndex
+                  ) {
+                    quizChanged = true;
+                  }
+                }
+              }
+              if (previousQuiz && quizChanged) {
+                const { error: resetAttemptsError } = await supabase.rpc("reset_lesson_quiz_attempts" as any, {
+                  p_quiz_id: previousQuiz.id,
+                });
+                if (resetAttemptsError) throw resetAttemptsError;
+              }
+              const { data: quiz, error: quizError } = await supabase
+                .from("lesson_quizzes" as any)
+                .upsert(
+                  {
+                    lesson_id: lesson.id,
+                    is_required: lesson.quiz.required,
+                    passing_score: lesson.quiz.passingScore,
+                    max_attempts: lesson.quiz.maxAttempts,
+                    updated_at: new Date().toISOString(),
+                  },
+                  { onConflict: "lesson_id" },
+                )
+                .select("id")
+                .single();
+              if (quizError) throw quizError;
+              if (!quiz?.id) throw new Error(`Could not save quiz for "${lesson.title}".`);
+
+              const { data: questionsToReplace, error: previousQuestionError } = await supabase
+                .from("lesson_quiz_questions" as any)
+                .select("id")
+                .eq("quiz_id", quiz.id);
+              if (previousQuestionError) throw previousQuestionError;
+              const previousQuestionIds = (questionsToReplace || []).map((question: any) => question.id);
+              if (previousQuestionIds.length) {
+                const { error: deleteQuestionError } = await supabase
+                  .from("lesson_quiz_questions" as any)
+                  .delete()
+                  .in("id", previousQuestionIds);
+                if (deleteQuestionError) throw deleteQuestionError;
+              }
+
+              for (const [questionIndex, question] of lesson.quiz.questions.entries()) {
+                const prompt = question.prompt.trim();
+                if (!prompt || question.options.some((option) => !option.text.trim())) {
+                  throw new Error(`Complete the question and all four answer options in "${lesson.title}".`);
+                }
+                const { data: savedQuestion, error: saveQuestionError } = await supabase
+                  .from("lesson_quiz_questions" as any)
+                  .insert({
+                    quiz_id: quiz.id,
+                    prompt,
+                    sort_order: questionIndex,
+                  })
+                  .select("id")
+                  .single();
+                if (saveQuestionError) throw saveQuestionError;
+                if (!savedQuestion?.id) throw new Error("Could not save a quiz question.");
+
+                const { data: savedOptions, error: saveOptionsError } = await supabase
+                  .from("lesson_quiz_options" as any)
+                  .insert(question.options.map((option, optionIndex) => ({
+                    question_id: savedQuestion.id,
+                    option_text: option.text.trim(),
+                    sort_order: optionIndex,
+                  })))
+                  .select("id, sort_order");
+                if (saveOptionsError) throw saveOptionsError;
+                const correctIndex = question.options.findIndex((option) => option.id === question.correctOptionId);
+                const correctOption = (savedOptions || []).find((option: any) => option.sort_order === correctIndex);
+                if (!correctOption) throw new Error("Choose a correct answer for every quiz question.");
+                const { error: answerError } = await supabase
+                  .from("lesson_quiz_answer_keys" as any)
+                  .insert({ question_id: savedQuestion.id, option_id: correctOption.id });
+                if (answerError) throw answerError;
+              }
+            } else {
+              const { error: removeQuizError } = await supabase
+                .from("lesson_quizzes" as any)
+                .delete()
+                .eq("lesson_id", lesson.id);
+              if (removeQuizError) throw removeQuizError;
             }
           }
         }
@@ -1168,6 +1432,135 @@ export default function CreateCourse() {
                           </span>
                         </div>
                       )}
+                      <section style={{ marginTop: 18, overflow: "hidden", border: `1px solid ${lesson.quiz.enabled ? `${S.accent}55` : S.border}`, borderRadius: 12, background: lesson.quiz.enabled ? "#FAFAFF" : S.card }}>
+                        <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", justifyContent: "space-between", gap: 12, padding: "14px 16px" }}>
+                          <div style={{ display: "flex", alignItems: "center", gap: 11 }}>
+                            <span style={{ display: "grid", width: 38, height: 38, placeItems: "center", borderRadius: 11, background: S.accentLight, color: S.accent }}>
+                              <CircleHelp size={19} />
+                            </span>
+                            <div>
+                              <strong style={{ display: "block", color: S.full, fontSize: 13 }}>Lesson quiz</strong>
+                              <span style={{ display: "block", marginTop: 3, color: S.dim, fontSize: 11 }}>
+                                {lesson.quiz.enabled ? `${lesson.quiz.questions.length} question${lesson.quiz.questions.length === 1 ? "" : "s"} configured` : "Add an optional knowledge check after this lesson"}
+                              </span>
+                            </div>
+                          </div>
+                          <label style={{ display: "inline-flex", alignItems: "center", gap: 9, cursor: "pointer", color: S.full, fontSize: 12, fontWeight: 600 }}>
+                            <input
+                              type="checkbox"
+                              checked={lesson.quiz.enabled}
+                              onChange={(event) => updateLessonQuiz(section.id, lesson.id, { enabled: event.target.checked })}
+                              aria-label={`Add quiz to ${lesson.title || "lesson"}`}
+                              style={{ width: 17, height: 17, accentColor: S.accent }}
+                            />
+                            Add quiz
+                          </label>
+                        </div>
+                        {lesson.quiz.enabled && (
+                          <div style={{ display: "grid", gap: 16, padding: 16, borderTop: `1px solid ${S.border}` }}>
+                            <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+                              <label style={{ display: "flex", alignItems: "flex-start", gap: 9, padding: 12, border: `1px solid ${S.border}`, borderRadius: 9, background: "#fff", color: S.full, fontSize: 12, fontWeight: 600 }}>
+                                <input
+                                  type="checkbox"
+                                  checked={lesson.quiz.required}
+                                  onChange={(event) => updateLessonQuiz(section.id, lesson.id, { required: event.target.checked })}
+                                  style={{ marginTop: 1, accentColor: S.accent }}
+                                />
+                                <span>Required to complete course</span>
+                              </label>
+                              <label style={{ display: "grid", gap: 5, color: S.full, fontSize: 11, fontWeight: 600 }}>
+                                Passing score (%)
+                                <input
+                                  type="number"
+                                  min={1}
+                                  max={100}
+                                  value={lesson.quiz.passingScore}
+                                  onChange={(event) => updateLessonQuiz(section.id, lesson.id, { passingScore: Number(event.target.value) })}
+                                  style={{ width: "100%", boxSizing: "border-box", padding: "9px 10px", border: `1px solid ${S.border}`, borderRadius: 7, font: "13px Inter,sans-serif" }}
+                                />
+                              </label>
+                              <label style={{ display: "grid", gap: 5, color: S.full, fontSize: 11, fontWeight: 600 }}>
+                                Maximum attempts
+                                <input
+                                  type="number"
+                                  min={1}
+                                  max={20}
+                                  value={lesson.quiz.maxAttempts}
+                                  onChange={(event) => updateLessonQuiz(section.id, lesson.id, { maxAttempts: Number(event.target.value) })}
+                                  style={{ width: "100%", boxSizing: "border-box", padding: "9px 10px", border: `1px solid ${S.border}`, borderRadius: 7, font: "13px Inter,sans-serif" }}
+                                />
+                              </label>
+                            </div>
+                            {!lesson.quiz.required && (
+                              <p style={{ margin: "-6px 0 0", color: S.dim, fontSize: 11 }}>
+                                This quiz is for practice and won’t block course completion.
+                              </p>
+                            )}
+                            <div style={{ display: "grid", gap: 12 }}>
+                              {lesson.quiz.questions.map((question, questionIndex) => (
+                                <article key={question.id} style={{ padding: 14, border: `1px solid ${S.border}`, borderRadius: 10, background: "#fff" }}>
+                                  <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8, marginBottom: 10 }}>
+                                    <strong style={{ color: S.full, fontSize: 12 }}>Question {questionIndex + 1}</strong>
+                                    <button
+                                      type="button"
+                                      onClick={() => updateLessonQuiz(section.id, lesson.id, {
+                                        questions: lesson.quiz.questions.filter((item) => item.id !== question.id),
+                                      })}
+                                      aria-label={`Remove question ${questionIndex + 1}`}
+                                      style={{ display: "grid", width: 30, height: 30, placeItems: "center", border: 0, borderRadius: 7, background: "#FEF2F2", color: "#DC2626", cursor: "pointer" }}
+                                    >
+                                      <Trash2 size={14} />
+                                    </button>
+                                  </div>
+                                  <textarea
+                                    value={question.prompt}
+                                    onChange={(event) => updateQuizQuestion(section.id, lesson.id, question.id, { prompt: event.target.value })}
+                                    rows={2}
+                                    placeholder="Write the question…"
+                                    aria-label={`Question ${questionIndex + 1}`}
+                                    style={{ width: "100%", boxSizing: "border-box", resize: "vertical", padding: "10px 11px", border: `1px solid ${S.border}`, borderRadius: 8, color: S.full, font: "13px Inter,sans-serif" }}
+                                  />
+                                  <div style={{ display: "grid", gap: 8, marginTop: 10 }}>
+                                    {question.options.map((option, optionIndex) => (
+                                      <label key={option.id} style={{ display: "flex", alignItems: "center", gap: 9 }}>
+                                        <input
+                                          type="radio"
+                                          name={`correct-${question.id}`}
+                                          checked={question.correctOptionId === option.id}
+                                          onChange={() => updateQuizQuestion(section.id, lesson.id, question.id, { correctOptionId: option.id })}
+                                          aria-label={`Mark option ${String.fromCharCode(65 + optionIndex)} correct`}
+                                          style={{ accentColor: S.accent }}
+                                        />
+                                        <span style={{ display: "grid", width: 25, height: 25, flexShrink: 0, placeItems: "center", borderRadius: 7, background: question.correctOptionId === option.id ? S.accentLight : "#F1F5F9", color: question.correctOptionId === option.id ? S.accent : S.dim, fontSize: 11, fontWeight: 700 }}>
+                                          {String.fromCharCode(65 + optionIndex)}
+                                        </span>
+                                        <input
+                                          type="text"
+                                          value={option.text}
+                                          onChange={(event) => updateQuizQuestion(section.id, lesson.id, question.id, {
+                                            options: question.options.map((item) => item.id === option.id ? { ...item, text: event.target.value } : item),
+                                          })}
+                                          placeholder={`Answer option ${String.fromCharCode(65 + optionIndex)}`}
+                                          aria-label={`Answer option ${String.fromCharCode(65 + optionIndex)}`}
+                                          style={{ minWidth: 0, flex: 1, boxSizing: "border-box", padding: "8px 10px", border: `1px solid ${S.border}`, borderRadius: 7, color: S.full, font: "12px Inter,sans-serif" }}
+                                        />
+                                      </label>
+                                    ))}
+                                  </div>
+                                  <p style={{ margin: "9px 0 0", color: S.dim, fontSize: 10 }}>Select the radio button beside the correct answer.</p>
+                                </article>
+                              ))}
+                              <button
+                                type="button"
+                                onClick={() => updateLessonQuiz(section.id, lesson.id, { questions: [...lesson.quiz.questions, createEmptyQuestion()] })}
+                                style={{ display: "flex", minHeight: 40, alignItems: "center", justifyContent: "center", gap: 7, border: `1px dashed ${S.accent}70`, borderRadius: 9, background: "#fff", color: S.accent, font: "600 12px Inter,sans-serif", cursor: "pointer" }}
+                              >
+                                <Plus size={15} /> Add question
+                              </button>
+                            </div>
+                          </div>
+                        )}
+                      </section>
                     </div>
                   </div>
                 ))}
@@ -1268,20 +1661,25 @@ export default function CreateCourse() {
             </div>
 
             <div style={{
-              padding: 16,
-              background: S.accentLight,
-              borderRadius: 8,
-              border: `1px solid ${S.accent}30`,
+            padding: 18,
+            background: "#fff",
+            borderRadius: 12,
+            border: `1px solid ${S.border}`,
             }}>
-              <div style={{ display: "flex", alignItems: "center", gap: 12, marginBottom: 8 }}>
-                <SettingsIcon size={18} style={{ color: S.accent }} />
-                <span style={{ fontSize: 14, fontWeight: 600, color: S.accent }}>
-                  Course Settings
+            <label style={{ display: "flex", alignItems: "flex-start", gap: 12, cursor: "pointer" }}>
+              <input
+                type="checkbox"
+                checked={courseData.certificateEnabled}
+                onChange={(event) => updateCourseField("certificateEnabled", event.target.checked)}
+                style={{ width: 18, height: 18, marginTop: 2, accentColor: S.accent }}
+              />
+              <span>
+                <strong style={{ display: "block", color: S.full, fontSize: 14 }}>Award a completion certificate</strong>
+                <span style={{ display: "block", marginTop: 5, color: S.dim, fontSize: 12, lineHeight: 1.55 }}>
+                  Learners can download a verifiable certificate after completing every lesson and passing all required quizzes.
                 </span>
-              </div>
-              <p style={{ fontSize: 13, color: S.dim, margin: 0, lineHeight: 1.6 }}>
-                Additional settings like enrollment limits, completion certificates, and course access duration can be configured after publishing.
-              </p>
+              </span>
+            </label>
             </div>
           </div>
         </div>
