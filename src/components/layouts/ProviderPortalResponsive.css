@@ -3,6 +3,12 @@
   width: 100%;
 }
 
+.provider-mobile-header {
+  position: fixed;
+  inset: 0 0 auto;
+  z-index: 50;
+}
+
 .provider-portal-content {
   box-sizing: border-box;
   min-width: 0;
@@ -18,7 +24,7 @@
 @media (max-width: 1023px) {
   .provider-portal-content {
     width: 100%;
-    padding: 18px 16px 92px !important;
+    padding: 80px 16px 24px !important;
   }
 
   .provider-portal-content [style*="width: 240px"],

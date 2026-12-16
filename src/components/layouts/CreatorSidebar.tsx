@@ -17,6 +17,7 @@ import {
 import { toast } from "sonner";
 import { useNavigate } from "react-router-dom";
 import { getInitials } from "@/lib/portalEngine";
+import ProviderMobileHeader from "./ProviderMobileHeader";
 
 // ── Figma-exact Creator Portal brand tokens (Indigo theme) ────────────────────
 const S = {
@@ -37,14 +38,6 @@ const NAV = [
   { href: "/creator/students", label: "Students", icon: Users },
   { href: "/creator/analytics", label: "Analytics", icon: BarChart3 },
   { href: "/creator/revenue", label: "Revenue", icon: DollarSign },
-  { href: "/creator/messages", label: "Messages", icon: MessageSquare },
-  { href: "/creator/settings", label: "Settings", icon: Settings },
-];
-
-const MOBILE_NAV = [
-  { href: "/creator/dashboard", label: "Dashboard", icon: LayoutDashboard },
-  { href: "/creator/courses", label: "Courses", icon: BookOpen },
-  { href: "/creator/students", label: "Students", icon: Users },
   { href: "/creator/messages", label: "Messages", icon: MessageSquare },
   { href: "/creator/settings", label: "Settings", icon: Settings },
 ];
@@ -259,51 +252,14 @@ export default function CreatorSidebar() {
         </div>
       </aside>
 
-      {/* ── Mobile bottom nav ───────────────────────────────────────────────── */}
-      <div
-        className="lg:hidden fixed bottom-0 left-0 right-0 z-50"
-        style={{
-          background: S.bg,
-          borderTop: `1px solid ${S.border}`,
-          boxShadow: "0 -2px 10px rgba(0,0,0,0.05)"
-        }}
-      >
-        <div style={{
-          display: "flex",
-          alignItems: "center",
-          justifyContent: "space-around",
-          padding: "8px 12px"
-        }}>
-          {MOBILE_NAV.map(({ href, label, icon: Icon }) => {
-            const active = location.pathname.startsWith(href);
-            return (
-              <Link
-                key={href}
-                to={href}
-                style={{
-                  display: "flex",
-                  flexDirection: "column",
-                  alignItems: "center",
-                  gap: 3,
-                  padding: "6px 10px",
-                  textDecoration: "none",
-                  minWidth: 60
-                }}
-              >
-                <Icon size={22} style={{ color: active ? S.accent : S.dim }} />
-                <span style={{
-                  fontFamily: "Inter,sans-serif",
-                  fontSize: 11,
-                  color: active ? S.accent : S.dim,
-                  fontWeight: active ? 600 : 500
-                }}>
-                  {label}
-                </span>
-              </Link>
-            );
-          })}
-        </div>
-      </div>
+      <ProviderMobileHeader
+        role="creator"
+        nav={NAV}
+        homeHref="/creator/dashboard"
+        profileHref="/creator/settings"
+        accent={S.accent}
+        activeBackground={S.activeBg}
+      />
     </>
   );
 }
