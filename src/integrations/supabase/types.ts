@@ -766,6 +766,7 @@ export type Database = {
       }
       reviews: {
         Row: {
+          booking_id: string | null
           comment: string | null
           created_at: string
           id: string
@@ -776,6 +777,7 @@ export type Database = {
           updated_at: string
         }
         Insert: {
+          booking_id?: string | null
           comment?: string | null
           created_at?: string
           id?: string
@@ -786,6 +788,7 @@ export type Database = {
           updated_at?: string
         }
         Update: {
+          booking_id?: string | null
           comment?: string | null
           created_at?: string
           id?: string

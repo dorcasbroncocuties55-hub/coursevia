@@ -65,6 +65,7 @@ const NewLearnerDashboard = lazy(() => import("./pages/learner/LearnerDashboard"
 const NewLearnerCourses = lazy(() => import("./pages/learner/LearnerCourses"));
 const LearnerCoursePlayer = lazy(() => import("./pages/learner/LearnerCoursePlayer"));
 const LearnerCourseReview = lazy(() => import("./pages/learner/CourseReview"));
+const LearnerBookingReview = lazy(() => import("./pages/learner/BookingReview"));
 const LearnerCourseCertificate = lazy(() => import("./pages/learner/CourseCertificate"));
 const VerifyCertificate = lazy(() => import("./pages/public/VerifyCertificate"));
 const NewLearnerBookings = lazy(() => import("./pages/learner/LearnerBookings"));
@@ -474,6 +475,14 @@ const App = () => {
                     <Route
                       path="/learner/bookings"
                       element={<Navigate to="/dashboard/bookings" replace />}
+                    />
+                    <Route
+                      path="/learner/bookings/:bookingId/review"
+                      element={
+                        <ProtectedRoute requiredRole="learner">
+                          <LearnerBookingReview />
+                        </ProtectedRoute>
+                      }
                     />
                     <Route
                       path="/learner/courses/:courseId"

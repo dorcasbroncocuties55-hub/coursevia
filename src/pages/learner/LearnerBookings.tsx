@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import { addDays, format, isBefore, isSameDay, startOfDay } from "date-fns";
 import {
@@ -10,6 +10,7 @@ import {
   LoaderCircle,
   MapPin,
   RefreshCcw,
+  Star,
   Video,
   X,
 } from "lucide-react";
@@ -279,6 +280,97 @@ export default function LearnerBookings() {
   const [rescheduleDate, setRescheduleDate] = useState<Date>();
   const [rescheduleTime, setRescheduleTime] = useState("");
   const [actingId, setActingId] = useState<string | null>(null);
+  const [reviewPromptBooking, setReviewPromptBooking] = useState<Booking | null>(null);
+  const [reviewReminderSaving, setReviewReminderSaving] = useState(false);
+
+  useEffect(() => {
+    if (!user?.id) return;
+    const channel = supabase
+      .channel(`learner-booking-updates-${user.id}`)
+      .on("postgres_changes", {
+        event: "UPDATE",
+        schema: "public",
+        table: "bookings",
+        filter: `learner_id=eq.${user.id}`,
+      }, () => { void refetch(); })
+      .subscribe();
+    return () => { void supabase.removeChannel(channel); };
+  }, [refetch, user?.id]);
+
+  useEffect(() => {
+    let active = true;
+    const loadReviewPrompt = async () => {
+      const completed = (bookings || [])
+        .filter((booking) => booking.status === "completed")
+        .sort((a, b) => new Date(b.scheduled_at).getTime() - new Date(a.scheduled_at).getTime());
+      if (!user?.id || !completed.length) {
+        setReviewPromptBooking(null);
+        return;
+      }
+
+      try {
+        const ids = completed.map((booking) => booking.id);
+        const [{ data: reviews, error: reviewError }, { data: reminders, error: reminderError }] = await Promise.all([
+          supabase
+            .from("reviews")
+            .select("booking_id")
+            .eq("reviewer_id", user.id)
+            .in("booking_id", ids),
+          supabase
+            .from("booking_review_reminders" as any)
+            .select("booking_id, snoozed_until")
+            .eq("user_id", user.id)
+            .in("booking_id", ids),
+        ]);
+        if (reviewError) throw reviewError;
+        if (reminderError) throw reminderError;
+        if (!active) return;
+
+        const reviewedIds = new Set((reviews || []).map((review: any) => review.booking_id));
+        const snoozedUntilByBooking = new Map(
+          (reminders || []).map((reminder: any) => [reminder.booking_id, new Date(reminder.snoozed_until).getTime()]),
+        );
+        const dueBooking = completed.find((booking) =>
+          !reviewedIds.has(booking.id) && (snoozedUntilByBooking.get(booking.id) || 0) <= Date.now(),
+        );
+        setReviewPromptBooking(dueBooking || null);
+      } catch (loadError) {
+        console.error("Could not check booking review reminders:", loadError);
+        if (active) {
+          setReviewPromptBooking(null);
+          toast.error(loadError instanceof Error ? loadError.message : "Could not load booking review reminders.");
+        }
+      }
+    };
+
+    void loadReviewPrompt();
+    return () => { active = false; };
+  }, [bookings, user?.id]);
+
+  const snoozeBookingReview = async () => {
+    if (!user?.id || !reviewPromptBooking || reviewReminderSaving) return;
+    setReviewReminderSaving(true);
+    try {
+      const { error: reminderError } = await supabase
+        .from("booking_review_reminders" as any)
+        .upsert(
+          {
+            user_id: user.id,
+            booking_id: reviewPromptBooking.id,
+            snoozed_until: new Date(Date.now() + 7 * 24 * 60 * 60 * 1000).toISOString(),
+            updated_at: new Date().toISOString(),
+          },
+          { onConflict: "user_id,booking_id" },
+        );
+      if (reminderError) throw reminderError;
+      setReviewPromptBooking(null);
+    } catch (snoozeError) {
+      console.error("Could not snooze booking review reminder:", snoozeError);
+      toast.error(snoozeError instanceof Error ? snoozeError.message : "Could not snooze this reminder.");
+    } finally {
+      setReviewReminderSaving(false);
+    }
+  };
 
   const upcomingBookings = useMemo(() => {
     const now = Date.now();
@@ -620,6 +712,48 @@ export default function LearnerBookings() {
           </aside>
         </div>
       </div>
+
+      {reviewPromptBooking && (
+        <div className="learner-booking-review-backdrop" role="presentation">
+          <section
+            className="learner-booking-review-card"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="booking-review-title"
+          >
+            <button
+              type="button"
+              className="learner-booking-review-close"
+              onClick={() => void snoozeBookingReview()}
+              disabled={reviewReminderSaving}
+              aria-label="Remind me in seven days"
+            >
+              <X size={18} />
+            </button>
+            <div className="learner-booking-review-icon"><Star size={23} fill="currentColor" /></div>
+            <p className="learner-booking-review-eyebrow">Session completed</p>
+            <h2 id="booking-review-title">How was your session with {reviewPromptBooking.coach_name}?</h2>
+            <p className="learner-booking-review-copy">
+              Share your experience to help others find the right coach.
+            </p>
+            <Link
+              className="learner-booking-review-primary"
+              to={`/learner/bookings/${reviewPromptBooking.id}/review`}
+            >
+              Rate this session
+            </Link>
+            <button
+              type="button"
+              className="learner-booking-review-secondary"
+              onClick={() => void snoozeBookingReview()}
+              disabled={reviewReminderSaving}
+            >
+              {reviewReminderSaving ? "Saving…" : "No thanks"}
+            </button>
+            <span className="learner-booking-review-footnote">We’ll remind you in 7 days while this session remains unrated.</span>
+          </section>
+        </div>
+      )}
 
       <Dialog
         open={Boolean(reschedulingBooking || cancelTarget)}

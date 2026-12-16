@@ -3,11 +3,6 @@ import { Link } from "react-router-dom";
 import { supabase } from "@/integrations/supabase/client";
 import { BookOpen, Star, ChevronLeft, ChevronRight, PlayCircle } from "lucide-react";
 
-const HARDCODED_CATEGORIES = [
-  "Development", "Business", "Design", "Marketing",
-  "Finance", "Health & Wellness", "Technology", "Personal Development",
-];
-
 const CourseCard = ({ course }: { course: any }) => (
   <Link
     to={`/courses/${course.slug}`}
@@ -92,24 +87,13 @@ const CategoryRow = ({ category, courses }: { category: string; courses: any[] }
 
 const CoursesSection = () => {
   const [courses, setCourses] = useState<any[]>([]);
-  const [categories, setCategories] = useState<string[]>([]);
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
     const load = async () => {
-      // Load categories from DB, fallback to hardcoded
-      const { data: catData } = await supabase.from("categories").select("name").order("name");
-      const catNames = catData && catData.length > 0
-        ? catData.map((c: any) => c.name).filter((n: string) =>
-            !["Therapy","Counseling","Mental Health","Coaching","Life Coaching","Sports Coaching"].includes(n)
-          )
-        : HARDCODED_CATEGORIES;
-      setCategories(catNames);
-
-      // Load courses
       const { data } = await supabase
         .from("courses")
-        .select("*, categories(name)")
+        .select("*")
         .eq("status", "published")
         .order("created_at", { ascending: false })
         .limit(40);
@@ -119,17 +103,6 @@ const CoursesSection = () => {
     load();
   }, []);
 
-  // Group courses by category
-  const coursesByCategory = categories.reduce((acc, cat) => {
-    const catCourses = courses.filter(c => {
-      const hay = `${c.title} ${c.description || ""} ${c.category || ""} ${c.categories?.name || ""}`.toLowerCase();
-      return hay.includes(cat.toLowerCase());
-    });
-    if (catCourses.length > 0) acc[cat] = catCourses;
-    return acc;
-  }, {} as Record<string, any[]>);
-
-  // All courses for "All" row
   const featuredCourses = courses.slice(0, 8);
 
   return (
@@ -167,15 +140,7 @@ const CoursesSection = () => {
             <p>No courses yet. Check back soon!</p>
           </div>
         ) : (
-          <>
-            {/* Featured row */}
-            <CategoryRow category="Featured Courses" courses={featuredCourses} />
-
-            {/* Per-category rows */}
-            {Object.entries(coursesByCategory).map(([cat, catCourses]) => (
-              <CategoryRow key={cat} category={cat} courses={catCourses} />
-            ))}
-          </>
+          <CategoryRow category="Featured Courses" courses={featuredCourses} />
         )}
 
         {/* Browse all */}
