@@ -24,6 +24,20 @@ CREATE POLICY "Creators create their own course categories" ON public.categories
   );
 GRANT INSERT ON public.categories TO authenticated;
 
+DROP POLICY IF EXISTS "Creators delete their own course categories" ON public.categories;
+CREATE POLICY "Creators delete their own course categories" ON public.categories
+  FOR DELETE TO authenticated
+  USING (
+    creator_id = auth.uid()
+    AND EXISTS (
+      SELECT 1
+      FROM public.user_roles
+      WHERE user_roles.user_id = auth.uid()
+        AND user_roles.role = 'creator'
+    )
+  );
+GRANT DELETE ON public.categories TO authenticated;
+
 ALTER TABLE public.courses
   ADD COLUMN IF NOT EXISTS category_id UUID REFERENCES public.categories(id),
   ADD COLUMN IF NOT EXISTS published_at TIMESTAMPTZ;

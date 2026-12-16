@@ -65,6 +65,7 @@ interface Section {
 interface CourseCategory {
   id: string;
   name: string;
+  creator_id?: string | null;
 }
 
 const formatDurationInput = (seconds: number) => {
@@ -95,6 +96,7 @@ export default function CreateCourse() {
   const [categoryDraft, setCategoryDraft] = useState("");
   const [categoryFormOpen, setCategoryFormOpen] = useState(false);
   const [categorySaving, setCategorySaving] = useState(false);
+  const [categoryDeletingId, setCategoryDeletingId] = useState("");
   const [saving, setSaving] = useState(false);
   const [courseLoading, setCourseLoading] = useState(Boolean(editingCourseId));
   const [existingThumbnailUrl, setExistingThumbnailUrl] = useState("");
@@ -184,11 +186,11 @@ export default function CreateCourse() {
         const [{ data: categoryRows, error: categoryLoadError }, { data: courseCategory, error: courseCategoryError }] = await Promise.all([
           supabase
             .from("categories")
-            .select("id, name")
+            .select("id, name, creator_id")
             .or(`creator_id.is.null,creator_id.eq.${user.id}`)
             .order("name"),
           course.category_id
-            ? supabase.from("categories").select("id, name").eq("id", course.category_id).maybeSingle()
+            ? supabase.from("categories").select("id, name, creator_id").eq("id", course.category_id).maybeSingle()
             : Promise.resolve({ data: null, error: null }),
         ]);
         if (categoryLoadError) throw categoryLoadError;
@@ -261,7 +263,7 @@ export default function CreateCourse() {
       }
       const { data, error } = await supabase
         .from("categories")
-        .select("id, name")
+        .select("id, name, creator_id")
         .or(`creator_id.is.null,creator_id.eq.${user.id}`)
         .order("name");
       if (!active) return;
@@ -315,7 +317,7 @@ export default function CreateCourse() {
           slug: `${slugBase}-${crypto.randomUUID().slice(0, 8)}`,
           creator_id: user.id,
         })
-        .select("id, name")
+        .select("id, name, creator_id")
         .single();
       if (error) throw error;
       if (!data) throw new Error("The new category was not returned by the database.");
@@ -331,6 +333,38 @@ export default function CreateCourse() {
       toast.error(message);
     } finally {
       setCategorySaving(false);
+    }
+  };
+
+  const deleteCreatorCategory = async (category: CourseCategory) => {
+    if (!user?.id || category.creator_id !== user.id || categoryDeletingId) return;
+    if (!window.confirm(`Delete "${category.name}"? A category assigned to a course cannot be deleted.`)) return;
+
+    setCategoryDeletingId(category.id);
+    try {
+      const { data, error } = await supabase
+        .from("categories")
+        .delete()
+        .eq("id", category.id)
+        .eq("creator_id", user.id)
+        .select("id")
+        .maybeSingle();
+      if (error) {
+        if (error.code === "23503") {
+          throw new Error("This category is assigned to a course. Change that course’s category and save it before deleting.");
+        }
+        throw error;
+      }
+      if (!data) throw new Error("This category could not be deleted. Refresh the page and try again.");
+
+      setCategories((current) => current.filter((item) => item.id !== category.id));
+      setCourseData((current) => current.categoryId === category.id ? { ...current, categoryId: "" } : current);
+      toast.success("Category deleted.");
+    } catch (error) {
+      const message = error instanceof Error ? error.message : "Could not delete this category.";
+      toast.error(message);
+    } finally {
+      setCategoryDeletingId("");
     }
   };
 
@@ -1110,6 +1144,56 @@ export default function CreateCourse() {
                     </div>
                   )}
                   {categoryError && <p role="alert" style={{ color: "#B42318", fontSize: 12, margin: "6px 0 0" }}>Could not load categories: {categoryError}</p>}
+                  {categories.some((category) => category.creator_id === user?.id) && (
+                    <div style={{ marginTop: 12 }}>
+                      <p style={{ color: S.dim, fontSize: 12, fontWeight: 600, margin: "0 0 7px" }}>Your categories</p>
+                      <div style={{ display: "flex", flexWrap: "wrap", gap: 8 }}>
+                        {categories
+                          .filter((category) => category.creator_id === user?.id)
+                          .map((category) => (
+                            <span
+                              key={category.id}
+                              style={{
+                                display: "inline-flex",
+                                alignItems: "center",
+                                gap: 8,
+                                padding: "5px 8px 5px 10px",
+                                border: `1px solid ${S.border}`,
+                                borderRadius: 999,
+                                color: S.full,
+                                fontSize: 12,
+                              }}
+                            >
+                              {category.name}
+                              <button
+                                type="button"
+                                onClick={() => void deleteCreatorCategory(category)}
+                                disabled={Boolean(categoryDeletingId)}
+                                aria-label={`Delete ${category.name} category`}
+                                title="Delete category"
+                                style={{
+                                  display: "inline-flex",
+                                  alignItems: "center",
+                                  justifyContent: "center",
+                                  width: 22,
+                                  height: 22,
+                                  padding: 0,
+                                  border: 0,
+                                  borderRadius: "50%",
+                                  background: "transparent",
+                                  color: categoryDeletingId === category.id ? S.dim : "#B42318",
+                                  cursor: categoryDeletingId ? "wait" : "pointer",
+                                }}
+                              >
+                                {categoryDeletingId === category.id
+                                  ? <LoaderCircle size={13} className="animate-spin" />
+                                  : <Trash2 size={13} />}
+                              </button>
+                            </span>
+                          ))}
+                      </div>
+                    </div>
+                  )}
                 </div>
                 <div>
                   <label style={{ 

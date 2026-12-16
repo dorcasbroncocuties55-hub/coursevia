@@ -394,15 +394,16 @@ export async function updateSection(
   updates: Partial<CourseSectionInsert>
 ): Promise<{ data: CourseSection | null; error: Error | null }> {
   try {
-    const { data, error } = await supabase
+    const { error } = await supabase
       .from('course_sections')
       .update(updates)
-      .eq('id', sectionId)
-      .select()
-      .single();
+      .eq('id', sectionId);
 
     if (error) throw error;
-    return { data, error: null };
+    return {
+      data: { id: sectionId, ...updates } as CourseSection,
+      error: null,
+    };
   } catch (error) {
     return { data: null, error: error as Error };
   }
