@@ -492,6 +492,17 @@
     padding: 28px 18px 42px;
   }
 
+  .learner-courses-grid {
+    display: grid !important;
+    grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+    grid-auto-flow: row;
+  }
+
+  .learner-courses-grid > .learner-course-card {
+    width: 100%;
+    min-width: 0;
+  }
+
   .learner-courses-header {
     flex-direction: column;
   }
@@ -517,7 +528,7 @@
   }
 
   .learner-courses-grid {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
+    grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
     gap: 10px;
   }
 
