@@ -57,7 +57,7 @@ const specialties = [
 const steps = [
   { title: "Your details", description: "How Coursevia can reach you" },
   { title: "Experience", description: "What you bring to the panel" },
-  { title: "Review", description: "Confirm your commitments" },
+  { title: "Review & confirm", description: "Check your details and commitments" },
 ];
 
 export default function JudgeSignup() {
@@ -322,13 +322,37 @@ export default function JudgeSignup() {
                       ].filter(Boolean).join(" · ")}</p>
                       <p className="mt-3 whitespace-pre-wrap text-sm leading-5 text-slate-600">{form.background}</p>
                     </div>
-                    <label className="flex cursor-pointer items-start gap-3 rounded-xl border border-slate-200 p-4 transition hover:border-teal-300">
-                      <input type="checkbox" checked={form.confidentiality} onChange={(event) => update("confidentiality", event.target.checked)} className="mt-0.5 h-4 w-4 shrink-0 rounded border-slate-300 text-teal-700 focus:ring-teal-600" />
-                      <span className="text-sm leading-5 text-slate-700">I understand that case records and participant information are confidential and agree to protect them.</span>
+                    <label className={`flex cursor-pointer items-start gap-3 rounded-xl border p-4 transition ${form.confidentiality ? "border-teal-300 bg-teal-50/60" : "border-slate-300 bg-white hover:border-teal-300"}`}>
+                      <input
+                        type="checkbox"
+                        checked={form.confidentiality}
+                        onChange={(event) => update("confidentiality", event.target.checked)}
+                        className="peer sr-only"
+                        aria-required="true"
+                      />
+                      <span aria-hidden="true" className="mt-0.5 grid h-6 w-6 shrink-0 place-items-center rounded-md border-2 border-slate-400 bg-white text-white transition peer-focus-visible:ring-2 peer-focus-visible:ring-teal-700 peer-focus-visible:ring-offset-2 peer-checked:border-teal-800 peer-checked:bg-teal-800">
+                        {form.confidentiality && <Check className="h-4 w-4" />}
+                      </span>
+                      <span className="text-sm leading-5 text-slate-800">
+                        <span className="block font-semibold text-slate-900">Confidentiality</span>
+                        I understand that case records and participant information are confidential and agree to protect them.
+                      </span>
                     </label>
-                    <label className="flex cursor-pointer items-start gap-3 rounded-xl border border-slate-200 p-4 transition hover:border-teal-300">
-                      <input type="checkbox" checked={form.impartiality} onChange={(event) => update("impartiality", event.target.checked)} className="mt-0.5 h-4 w-4 shrink-0 rounded border-slate-300 text-teal-700 focus:ring-teal-600" />
-                      <span className="text-sm leading-5 text-slate-700">I agree to assess each case impartially, disclose conflicts of interest, and base decisions on the available record.</span>
+                    <label className={`flex cursor-pointer items-start gap-3 rounded-xl border p-4 transition ${form.impartiality ? "border-teal-300 bg-teal-50/60" : "border-slate-300 bg-white hover:border-teal-300"}`}>
+                      <input
+                        type="checkbox"
+                        checked={form.impartiality}
+                        onChange={(event) => update("impartiality", event.target.checked)}
+                        className="peer sr-only"
+                        aria-required="true"
+                      />
+                      <span aria-hidden="true" className="mt-0.5 grid h-6 w-6 shrink-0 place-items-center rounded-md border-2 border-slate-400 bg-white text-white transition peer-focus-visible:ring-2 peer-focus-visible:ring-teal-700 peer-focus-visible:ring-offset-2 peer-checked:border-teal-800 peer-checked:bg-teal-800">
+                        {form.impartiality && <Check className="h-4 w-4" />}
+                      </span>
+                      <span className="text-sm leading-5 text-slate-800">
+                        <span className="block font-semibold text-slate-900">Impartiality</span>
+                        I agree to assess each case impartially, disclose conflicts of interest, and base decisions on the available record.
+                      </span>
                     </label>
                     <p className="text-xs leading-5 text-slate-500">Submitting is an application only. It does not create an account or grant access to the Court Room.</p>
                   </div>
