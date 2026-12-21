@@ -6,7 +6,8 @@ import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Alert, AlertDescription } from "@/components/ui/alert";
-import { Gavel, Search, CheckCircle, XCircle, Clock, Mail, Phone, User, MapPin } from 'lucide-react';
+import DashboardLayout from "@/components/layouts/DashboardLayout";
+import { Gavel, Search, CheckCircle, XCircle, Clock, Phone, MapPin } from 'lucide-react';
 import { supabase } from '@/integrations/supabase/client';
 import { toast } from "sonner";
 
@@ -14,16 +15,17 @@ interface Judge {
   id: string;
   email: string;
   full_name: string;
-  phone_number?: string;
+  phone?: string;
   country?: string;
   state?: string;
-  specialization?: string;
-  bar_number?: string;
+  timezone?: string;
+  specialization?: string[];
   years_experience?: number;
+  professional_background?: string;
   rank: string;
   status: 'pending' | 'active' | 'suspended' | 'rejected';
-  cases_handled: number;
-  success_rate: number;
+  cases_handled?: number;
+  success_rate?: number;
   created_at: string;
 }
 
@@ -33,7 +35,6 @@ const AdminJudges = () => {
   const [isLoading, setIsLoading] = useState(true);
   const [searchTerm, setSearchTerm] = useState('');
   const [statusFilter, setStatusFilter] = useState<string>('all');
-  const [selectedJudge, setSelectedJudge] = useState<Judge | null>(null);
   const [isUpdating, setIsUpdating] = useState(false);
 
   useEffect(() => {
@@ -68,8 +69,7 @@ const AdminJudges = () => {
     if (searchTerm) {
       filtered = filtered.filter(judge =>
         judge.full_name.toLowerCase().includes(searchTerm.toLowerCase()) ||
-        judge.email.toLowerCase().includes(searchTerm.toLowerCase()) ||
-        (judge.bar_number && judge.bar_number.toLowerCase().includes(searchTerm.toLowerCase()))
+        judge.email.toLowerCase().includes(searchTerm.toLowerCase())
       );
     }
 
@@ -84,6 +84,25 @@ const AdminJudges = () => {
   const updateJudgeStatus = async (judgeId: string, newStatus: string) => {
     setIsUpdating(true);
     try {
+      const judge = judges.find((item) => item.id === judgeId);
+      if (newStatus === 'active' && judge?.status === 'pending') {
+        const { data: { session } } = await supabase.auth.getSession();
+        if (!session?.access_token) throw new Error('Your administrator session has expired. Please sign in again.');
+
+        const response = await fetch(`/api/admin/judges/${judgeId}/approve`, {
+          method: 'POST',
+          headers: { Authorization: `Bearer ${session.access_token}` },
+        });
+        const result = await response.json();
+        if (!response.ok) throw new Error(result.message || 'Could not approve this judge application.');
+
+        setJudges((current) => current.map((item) => item.id === judgeId
+          ? { ...item, id: result.judgeId || item.id, status: 'active' }
+          : item));
+        toast.success(result.message || 'Judge approved and invitation sent.');
+        return;
+      }
+
       const { error } = await supabase
         .from('judges')
         .update({ 
@@ -141,16 +160,19 @@ const AdminJudges = () => {
 
   if (isLoading) {
     return (
-      <div className="flex items-center justify-center min-h-screen">
+      <DashboardLayout role="admin">
+      <div className="flex min-h-[calc(100vh-4rem)] items-center justify-center">
         <div className="text-center">
           <Gavel className="h-12 w-12 text-purple-600 mx-auto mb-4 animate-bounce" />
           <p className="text-gray-600">Loading judges...</p>
         </div>
       </div>
+      </DashboardLayout>
     );
   }
 
   return (
+    <DashboardLayout role="admin">
     <div className="container mx-auto py-6 px-4 space-y-6">
       <div className="flex items-center justify-between">
         <div>
@@ -220,7 +242,7 @@ const AdminJudges = () => {
               <div className="relative">
                 <Search className="absolute left-3 top-3 h-4 w-4 text-gray-400" />
                 <Input
-                  placeholder="Search judges by name, email, or bar number..."
+                  placeholder="Search judges by name or email..."
                   value={searchTerm}
                   onChange={(e) => setSearchTerm(e.target.value)}
                   className="pl-10"
@@ -261,17 +283,17 @@ const AdminJudges = () => {
                       <div>
                         <div className="font-medium">{judge.full_name}</div>
                         <div className="text-sm text-gray-600">{judge.email}</div>
-                        {judge.bar_number && (
-                          <div className="text-xs text-gray-500">Bar: {judge.bar_number}</div>
+                        {judge.professional_background && (
+                          <div className="mt-1 max-w-xs line-clamp-2 text-xs text-gray-500">{judge.professional_background}</div>
                         )}
                       </div>
                     </TableCell>
                     <TableCell>
                       <div className="space-y-1">
-                        {judge.phone_number && (
+                        {judge.phone && (
                           <div className="flex items-center gap-1 text-sm">
                             <Phone className="h-3 w-3" />
-                            {judge.phone_number}
+                            {judge.phone}
                           </div>
                         )}
                         {(judge.country || judge.state) && (
@@ -287,8 +309,8 @@ const AdminJudges = () => {
                         {judge.years_experience && (
                           <div className="text-sm">{judge.years_experience} years</div>
                         )}
-                        {judge.specialization && (
-                          <div className="text-xs text-gray-600 capitalize">{judge.specialization}</div>
+                        {judge.specialization?.length ? (
+                          <div className="text-xs text-gray-600">{judge.specialization.join(', ')}</div>
                         )}
                       </div>
                     </TableCell>
@@ -302,9 +324,9 @@ const AdminJudges = () => {
                     </TableCell>
                     <TableCell>
                       <div>
-                        <div className="text-sm font-medium">{judge.cases_handled} cases</div>
+                        <div className="text-sm font-medium">{judge.cases_handled || 0} cases</div>
                         <div className="text-xs text-gray-600">
-                          {judge.success_rate}% success rate
+                          {judge.success_rate || 0}% success rate
                         </div>
                       </div>
                     </TableCell>
@@ -374,6 +396,7 @@ const AdminJudges = () => {
         </Alert>
       )}
     </div>
+    </DashboardLayout>
   );
 };
 

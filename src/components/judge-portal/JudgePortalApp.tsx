@@ -3,6 +3,7 @@ import { useEffect, useState } from 'react';
 import { supabase } from '@/integrations/supabase/client';
 import JudgeLogin from './JudgeLogin';
 import JudgeSignup from './JudgeSignup';
+import JudgeAccountActivation from './JudgeAccountActivation';
 import JudgeDashboard from './JudgeDashboard';
 import JudgeRankings from './JudgeRankings';
 import JudgeProfile from './JudgeProfile';
@@ -55,8 +56,23 @@ const JudgePortalApp = () => {
         .eq('status', 'active')
         .single();
 
+      if (!judgeData || error) {
+        setIsAuthenticated(true);
+        setIsJudge(false);
+        return;
+      }
+
+      const { data: assurance, error: assuranceError } =
+        await supabase.auth.mfa.getAuthenticatorAssuranceLevel();
+      if (assuranceError) {
+        console.error('Could not verify judge authentication level:', assuranceError);
+        setIsAuthenticated(true);
+        setIsJudge(false);
+        return;
+      }
+
       setIsAuthenticated(true);
-      setIsJudge(!!judgeData && !error);
+      setIsJudge(assurance.currentLevel === 'aal2');
     } catch (error) {
       setIsAuthenticated(true);
       setIsJudge(false);
@@ -81,6 +97,7 @@ const JudgePortalApp = () => {
       <Routes>
         <Route path="/login" element={<JudgeLogin />} />
         <Route path="/signup" element={<JudgeSignup />} />
+        <Route path="/activate" element={<JudgeAccountActivation />} />
         <Route path="*" element={<Navigate to="/judge-portal/login" replace />} />
       </Routes>
     );

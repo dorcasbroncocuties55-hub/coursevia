@@ -157,6 +157,7 @@ const AdminCategories = lazy(() => import("./pages/admin/AdminCategories"));
 const AdminRefunds = lazy(() => import("./pages/admin/AdminRefunds"));
 const AdminInviteCodes = lazy(() => import("./pages/admin/AdminInviteCodes"));
 const AdminSettings = lazy(() => import("./pages/admin/AdminSettings"));
+const AdminJudges = lazy(() => import("./pages/admin/AdminJudges"));
 
 // Support agent portal
 const SupportAgentLogin = lazy(() => import("./pages/support/SupportAgentLogin"));
@@ -1100,6 +1101,14 @@ const App = () => {
                       element={
                         <ProtectedRoute requiredRole="admin">
                           <AdminRefunds />
+                        </ProtectedRoute>
+                      }
+                    />
+                    <Route
+                      path="/admin/judges"
+                      element={
+                        <ProtectedRoute requiredRole="admin">
+                          <AdminJudges />
                         </ProtectedRoute>
                       }
                     />

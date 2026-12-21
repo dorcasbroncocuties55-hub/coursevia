@@ -109,6 +109,7 @@ const adminNav: NavItem[] = [
   { label: "Transfers",    href: "/admin/withdrawals",   icon: Send },
   { label: "Transactions", href: "/admin/transactions",  icon: FileText },
   { label: "Refunds",      href: "/admin/refunds",       icon: ArrowDownCircle },
+  { label: "Judges",       href: "/admin/judges",        icon: Scale },
   { label: "Reports",      href: "/admin/reports",       icon: Flag },
   { label: "Content",      href: "/admin/content",       icon: BookOpen },
   { label: "Categories",   href: "/admin/categories",    icon: BarChart3 },

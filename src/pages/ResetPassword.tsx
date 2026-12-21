@@ -1,5 +1,5 @@
 import { useState, useEffect } from "react";
-import { useNavigate } from "react-router-dom";
+import { useNavigate, useSearchParams } from "react-router-dom";
 import { supabase } from "@/integrations/supabase/client";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -8,6 +8,7 @@ import { toast } from "sonner";
 
 const ResetPassword = () => {
   const navigate = useNavigate();
+  const [searchParams] = useSearchParams();
   const [password, setPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
   const [loading, setLoading] = useState(false);
@@ -65,7 +66,8 @@ const ResetPassword = () => {
     } else {
       toast.success("Password updated successfully!");
       await supabase.auth.signOut();
-      navigate("/login");
+      const nextPath = searchParams.get("next");
+      navigate(nextPath?.startsWith("/") && !nextPath.startsWith("//") ? nextPath : "/login");
     }
   };
 

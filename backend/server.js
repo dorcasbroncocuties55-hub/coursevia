@@ -2183,6 +2183,77 @@ app.post("/api/reports/submit", async (req, res) => {
 
 // ── Admin ─────────────────────────────────────────────────────────────────────
 
+app.post("/api/admin/judges/:judgeId/approve", async (req, res) => {
+  try {
+    if (!supabaseAdmin) return res.status(503).json({ message: "Judge invitation service is unavailable." });
+
+    const user = await getAuthenticatedUser(req);
+    if (!user) return res.status(401).json({ message: "Please sign in as an administrator." });
+
+    const { data: adminRole, error: roleError } = await supabaseAdmin
+      .from("user_roles")
+      .select("user_id")
+      .eq("user_id", user.id)
+      .eq("role", "admin")
+      .maybeSingle();
+    if (roleError) throw roleError;
+    if (!adminRole) return res.status(403).json({ message: "Administrator access is required." });
+
+    const { data: judge, error: judgeError } = await supabaseAdmin
+      .from("judges")
+      .select("id, email, full_name, status")
+      .eq("id", req.params.judgeId)
+      .single();
+    if (judgeError || !judge) return res.status(404).json({ message: "Judge application not found." });
+    if (judge.status !== "pending") return res.status(409).json({ message: "This application is no longer pending." });
+
+    const { data: inviteData, error: inviteError } = await supabaseAdmin.auth.admin.inviteUserByEmail(judge.email, {
+      redirectTo: `${APP_URL}/judge-portal/activate`,
+      data: { full_name: judge.full_name, requested_role: "judge", role: "judge" },
+    });
+
+    if (inviteError) {
+      const alreadyRegistered = /already registered|already been registered|user exists/i.test(inviteError.message);
+      if (!alreadyRegistered) {
+        throw inviteError;
+      }
+
+      const { error: resetError } = await supabaseAdmin.auth.resetPasswordForEmail(judge.email, {
+        redirectTo: `${APP_URL}/reset-password?next=%2Fjudge-portal%2Flogin`,
+      });
+      if (resetError) throw resetError;
+    }
+
+    const { data: updatedJudge, error: updateError } = await supabaseAdmin
+      .from("judges")
+      .update({
+        ...(inviteData?.user?.id ? { id: inviteData.user.id } : {}),
+        status: "active",
+        updated_at: new Date().toISOString(),
+      })
+      .eq("id", judge.id)
+      .eq("status", "pending")
+      .select("id")
+      .maybeSingle();
+    if (updateError) {
+      console.error("[admin/judges/approve] could not activate the invited judge profile:", updateError);
+      throw new Error("Could not activate the judge profile.");
+    }
+    if (!updatedJudge) return res.status(409).json({ message: "This application is no longer pending." });
+
+    return res.json({
+      success: true,
+      judgeId: updatedJudge.id,
+      message: inviteError
+        ? "Judge approved. A secure password setup link was sent to the existing account."
+        : "Judge approved. An invitation to activate the account was sent.",
+    });
+  } catch (error) {
+    console.error("[admin/judges/approve] error:", error);
+    return res.status(500).json({ message: "Could not approve this judge application. Please try again." });
+  }
+});
+
 app.post("/api/admin/create-account", async (req, res) => {
   try {
     const { email, password, full_name } = req.body || {};
