@@ -19,6 +19,8 @@ ALTER TABLE public.judges
   ADD CONSTRAINT judges_status_check
   CHECK (status IN ('pending', 'active', 'suspended', 'inactive', 'rejected'));
 
+ALTER TABLE public.judges ENABLE ROW LEVEL SECURITY;
+
 DROP POLICY IF EXISTS "Allow public judge signup" ON public.judges;
 CREATE POLICY "Allow public judge applications" ON public.judges
   FOR INSERT TO anon, authenticated
@@ -28,3 +30,7 @@ CREATE POLICY "Allow public judge applications" ON public.judges
     AND confidentiality_accepted = true
     AND impartiality_accepted = true
   );
+
+GRANT INSERT ON public.judges TO anon, authenticated;
+
+NOTIFY pgrst, 'reload schema';

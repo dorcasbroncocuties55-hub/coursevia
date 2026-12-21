@@ -111,8 +111,24 @@ export default function JudgeSignup() {
     setIsSubmitting(false);
 
     if (insertError) {
-      console.error("Could not submit judge application:", insertError);
-      setError("We couldn’t submit your application right now. Please try again or contact Coursevia support.");
+      console.error("Could not submit judge application:", {
+        code: insertError.code,
+        message: insertError.message,
+        details: insertError.details,
+        hint: insertError.hint,
+      });
+
+      if (insertError.code === "23505") {
+        setError("An application with this email address already exists. Contact Coursevia support if you need to update it.");
+      } else if (insertError.code === "PGRST204" || insertError.code === "42703") {
+        setError("The judge application database is not up to date. Please contact Coursevia support so they can apply the judge applications database migration.");
+      } else if (insertError.code === "42501") {
+        setError("The application form is not enabled on the server yet. Please contact Coursevia support.");
+      } else if (insertError.code === "23514") {
+        setError("The application could not be accepted because the server's judge application rules are not up to date. Please contact Coursevia support.");
+      } else {
+        setError("We couldn’t submit your application right now. Please try again or contact Coursevia support.");
+      }
       return;
     }
 

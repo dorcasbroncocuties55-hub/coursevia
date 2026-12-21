@@ -5,9 +5,9 @@ import JudgeLogin from './JudgeLogin';
 import JudgeSignup from './JudgeSignup';
 import JudgeAccountActivation from './JudgeAccountActivation';
 import JudgeDashboard from './JudgeDashboard';
-import JudgeRankings from './JudgeRankings';
 import JudgeProfile from './JudgeProfile';
 import JudgeCases from './JudgeCases';
+import JudgeGuidelines from './JudgeGuidelines';
 import { Gavel } from 'lucide-react';
 
 const JudgePortalApp = () => {
@@ -109,9 +109,10 @@ const JudgePortalApp = () => {
       <Route path="/" element={<Navigate to="/judge-portal/dashboard" replace />} />
       <Route path="/login" element={<Navigate to="/judge-portal/dashboard" replace />} />
       <Route path="/dashboard" element={<JudgeDashboard />} />
-      <Route path="/rankings" element={<JudgeRankings />} />
+      <Route path="/rankings" element={<Navigate to="/judge-portal/guidelines" replace />} />
       <Route path="/profile" element={<JudgeProfile />} />
       <Route path="/cases" element={<JudgeCases />} />
+      <Route path="/guidelines" element={<JudgeGuidelines />} />
       <Route path="*" element={<Navigate to="/judge-portal/dashboard" replace />} />
     </Routes>
   );

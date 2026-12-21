@@ -1,428 +1,251 @@
 import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
-import { Button } from "@/components/ui/button";
-import { Badge } from "@/components/ui/badge";
-import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
-import {
-  Gavel,
-  TrendingUp,
-  Clock,
-  Users,
-  Award,
-  LogOut,
-  FileText,
-  BarChart3,
-  Crown
-} from "lucide-react";
+import { AlertCircle, ArrowRight, Clock3, FileText, Gavel, RefreshCw } from 'lucide-react';
 import { supabase } from '@/integrations/supabase/client';
-import { toast } from "sonner";
+import { Badge } from '@/components/ui/badge';
+import { Button } from '@/components/ui/button';
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
+import JudgePortalLayout from './JudgePortalLayout';
+import { toast } from 'sonner';
 
 interface JudgeProfile {
   id: string;
   full_name: string;
-  email: string;
-  rank: string;
-  hire_date: string;
-  specialization: string[];
-  avatar_url?: string;
 }
 
-interface PerformanceMetrics {
-  total_cases: number;
-  resolved_cases: number;
-  success_rate: number;
-  performance_score: number;
-  recommended_rank: string;
-  avg_resolution_days: number;
+interface AssignedCase {
+  id: string;
+  case_number: string;
+  dispute_type: string;
+  priority_level: string;
+  status: string;
+  disputed_amount: number;
+  opened_at: string;
+  updated_at: string;
 }
+
+const activeStatuses = ['open', 'investigating', 'pending_evidence', 'under_review', 'escalated'];
+
+const statusLabels: Record<string, string> = {
+  open: 'New',
+  investigating: 'Evidence gathering',
+  pending_evidence: 'Waiting for evidence',
+  under_review: 'Ready for review',
+  escalated: 'Needs attention',
+  resolved: 'Resolved',
+  closed: 'Closed',
+};
 
 const JudgeDashboard = () => {
   const [judge, setJudge] = useState<JudgeProfile | null>(null);
-  const [metrics, setMetrics] = useState<PerformanceMetrics | null>(null);
-  const [recentCases, setRecentCases] = useState<any[]>([]);
+  const [cases, setCases] = useState<AssignedCase[]>([]);
   const [isLoading, setIsLoading] = useState(true);
+  const [loadError, setLoadError] = useState(false);
   const navigate = useNavigate();
 
-  useEffect(() => {
-    loadJudgeData();
-  }, []);
-
   const loadJudgeData = async () => {
+    setIsLoading(true);
+    setLoadError(false);
     try {
-      // Get current user
-      const { data: { user } } = await supabase.auth.getUser();
-      if (!user) {
+      const { data: { user }, error: userError } = await supabase.auth.getUser();
+      if (userError) throw userError;
+      if (!user?.email) {
         navigate('/judge-portal/login');
         return;
       }
 
-      // Get judge profile
       const { data: judgeData, error: judgeError } = await supabase
         .from('judges')
-        .select('*')
+        .select('id, full_name')
         .eq('email', user.email)
         .eq('status', 'active')
         .single();
+      if (judgeError) throw judgeError;
+      if (!judgeData) throw new Error('Your active judge profile could not be found.');
 
-      if (judgeError || !judgeData) {
-        throw new Error('Judge profile not found');
-      }
-
-      // Get user profile for avatar
-      const { data: profileData } = await supabase
-        .from('profiles')
-        .select('avatar_url')
-        .eq('user_id', user.id)
-        .single();
-
-      // Merge profile data with judge data
-      const judgeWithAvatar = {
-        ...judgeData,
-        avatar_url: profileData?.avatar_url
-      };
-
-      setJudge(judgeWithAvatar);
-
-      // Get performance metrics
-      const { data: metricsData, error: metricsError } = await supabase
-        .rpc('calculate_judge_performance', { judge_id_param: judgeData.id });
-
-      if (!metricsError && metricsData && metricsData.length > 0) {
-        setMetrics(metricsData[0]);
-      }
-
-      // Get recent cases
-      const { data: casesData } = await supabase
-        .from('court_cases')
+      const { data: assignmentData, error: assignmentError } = await supabase
+        .from('judge_case_assignments')
         .select(`
-          *,
-          judge_case_assignments!inner(assigned_at)
+          assigned_at,
+          court_cases!inner (
+            id,
+            case_number,
+            dispute_type,
+            priority_level,
+            status,
+            disputed_amount,
+            opened_at,
+            updated_at
+          )
         `)
-        .eq('judge_case_assignments.judge_id', judgeData.id)
-        .order('created_at', { ascending: false })
-        .limit(5);
+        .eq('judge_id', judgeData.id)
+        .order('assigned_at', { ascending: false });
+      if (assignmentError) throw assignmentError;
 
-      setRecentCases(casesData || []);
+      const assignedCases = (assignmentData || [])
+        .map((assignment) => assignment.court_cases)
+        .filter((caseItem): caseItem is AssignedCase => Boolean(caseItem))
+        .sort((a, b) => {
+          const priorityOrder: Record<string, number> = { urgent: 0, high: 1, medium: 2, low: 3 };
+          const priorityDifference = (priorityOrder[a.priority_level] ?? 4) - (priorityOrder[b.priority_level] ?? 4);
+          if (priorityDifference !== 0) return priorityDifference;
+          return new Date(a.opened_at).getTime() - new Date(b.opened_at).getTime();
+        });
 
-    } catch (error: any) {
-      toast.error(error.message || 'Failed to load judge data');
-      navigate('/judge-portal/login');
+      setJudge(judgeData);
+      setCases(assignedCases);
+    } catch (error) {
+      console.error('Failed to load judge dashboard:', error);
+      setLoadError(true);
+      toast.error(error instanceof Error ? error.message : 'Failed to load your case queue.');
     } finally {
       setIsLoading(false);
     }
   };
 
-  const handleSignOut = async () => {
-    await supabase.auth.signOut();
-    navigate('/judge-portal/login');
-    toast.success('Signed out successfully');
-  };
+  useEffect(() => {
+    void loadJudgeData();
+  }, []);
 
-  const getRankIcon = (rank: string) => {
-    switch (rank) {
-      case 'chief':
-        return <Crown className="h-5 w-5 text-yellow-600" />;
-      case 'senior':
-        return <Award className="h-5 w-5 text-blue-600" />;
-      default:
-        return <Gavel className="h-5 w-5 text-gray-600" />;
-    }
-  };
-
-  const getRankBadge = (rank: string) => {
-    const variants = {
-      chief: "bg-yellow-100 text-yellow-800 border-yellow-300",
-      senior: "bg-blue-100 text-blue-800 border-blue-300",
-      judge: "bg-gray-100 text-gray-800 border-gray-300"
-    };
-
-    const labels = {
-      chief: "👑 Chief Judge",
-      senior: "⭐ Senior Judge",
-      judge: "🎯 Judge"
-    };
-
-    return (
-      <Badge className={variants[rank as keyof typeof variants] || variants.judge}>
-        {labels[rank as keyof typeof labels] || "Judge"}
-      </Badge>
-    );
-  };
+  const openCases = cases.filter((caseItem) => activeStatuses.includes(caseItem.status));
+  const readyCases = cases.filter((caseItem) => caseItem.status === 'under_review' || caseItem.status === 'escalated');
+  const waitingCases = cases.filter((caseItem) => caseItem.status === 'pending_evidence');
 
   if (isLoading) {
     return (
-      <div className="min-h-screen bg-gray-50 flex items-center justify-center">
-        <div className="text-center">
-          <Gavel className="h-12 w-12 text-purple-600 mx-auto mb-4 animate-bounce" />
-          <p className="text-gray-600">Loading Judge Portal...</p>
+      <JudgePortalLayout>
+        <div className="flex min-h-[50vh] items-center justify-center">
+          <div className="text-center">
+            <Gavel className="mx-auto mb-4 h-10 w-10 animate-pulse text-teal-800" />
+            <p className="text-sm text-slate-600">Loading your case queue…</p>
+          </div>
         </div>
-      </div>
+      </JudgePortalLayout>
     );
   }
 
-  if (!judge) {
-    return null;
+  if (loadError || !judge) {
+    return (
+      <JudgePortalLayout>
+        <Card className="mx-auto mt-10 max-w-xl rounded-2xl border-slate-200">
+          <CardContent className="flex flex-col items-center py-10 text-center">
+            <AlertCircle className="mb-4 h-10 w-10 text-rose-600" />
+            <h1 className="text-lg font-semibold text-slate-900">Your dashboard could not be loaded</h1>
+            <p className="mt-2 text-sm text-slate-600">Your assignments may still be available. Try loading the dashboard again.</p>
+            <Button className="mt-5 bg-teal-800 hover:bg-teal-900" onClick={() => void loadJudgeData()}>
+              <RefreshCw className="mr-2 h-4 w-4" /> Try again
+            </Button>
+          </CardContent>
+        </Card>
+      </JudgePortalLayout>
+    );
   }
 
   return (
-    <div className="min-h-screen bg-gray-50">
-      {/* Header */}
-      <header className="bg-white shadow-sm border-b">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-          <div className="flex justify-between items-center py-4">
-            <div className="flex items-center space-x-3">
-              <div className="bg-purple-100 p-2 rounded-lg">
-                <Gavel className="h-6 w-6 text-purple-600" />
-              </div>
-              <div>
-                <h1 className="text-xl font-bold text-gray-900">Judge Portal</h1>
-                <p className="text-sm text-gray-500">CourseVia Judicial System</p>
-              </div>
+    <JudgePortalLayout>
+      <main className="mx-auto max-w-7xl px-4 py-8 sm:px-6 lg:px-8">
+        <section className="mb-8">
+          <p className="text-sm font-semibold text-teal-800">COURSEVIA CASE REVIEW</p>
+          <div className="mt-2 flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
+            <div>
+              <h1 className="text-2xl font-bold tracking-tight text-slate-950 sm:text-3xl">
+                Welcome, {judge.full_name}
+              </h1>
+              <p className="mt-2 max-w-2xl text-sm text-slate-600">
+                Review each case fairly, using the information shared by both people and the Coursevia record.
+              </p>
             </div>
-
-            <div className="flex items-center space-x-4">
-              <div className="text-right">
-                <p className="font-medium text-gray-900">{judge.full_name}</p>
-                <div className="flex items-center space-x-2">
-                  {getRankIcon(judge.rank)}
-                  {getRankBadge(judge.rank)}
-                </div>
-              </div>
-              <Avatar>
-                <AvatarImage src={judge.avatar_url} alt={judge.full_name} />
-                <AvatarFallback className="bg-purple-100 text-purple-600">
-                  {judge.full_name.split(' ').map(n => n[0]).join('')}
-                </AvatarFallback>
-              </Avatar>
-              <Button
-                variant="outline"
-                onClick={handleSignOut}
-                className="text-gray-600 hover:text-gray-900"
-              >
-                <LogOut className="h-4 w-4 mr-2" />
-                Sign Out
-              </Button>
-            </div>
+            <Button onClick={() => navigate('/judge-portal/cases')} className="bg-teal-800 hover:bg-teal-900">
+              Open case queue <ArrowRight className="ml-2 h-4 w-4" />
+            </Button>
           </div>
-        </div>
-      </header>
+        </section>
 
-      {/* Dashboard Content */}
-      <main className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
-        {/* Welcome Section */}
-        <div className="mb-8">
-          <h2 className="text-2xl font-bold text-gray-900 mb-2">
-            Welcome back, {judge.full_name}
-          </h2>
-          <p className="text-gray-600">
-            Here's your judicial performance overview and recent activity.
-          </p>
-        </div>
-
-        {/* Performance Metrics Grid */}
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6 mb-8">
-          <Card>
-            <CardContent className="pt-6">
-              <div className="flex items-center">
-                <div className="p-2 bg-blue-100 rounded-lg">
-                  <FileText className="h-6 w-6 text-blue-600" />
-                </div>
-                <div className="ml-4">
-                  <p className="text-sm font-medium text-gray-600">Total Cases</p>
-                  <p className="text-2xl font-bold text-gray-900">
-                    {metrics?.total_cases || 0}
-                  </p>
-                </div>
-              </div>
+        <section aria-label="Case workload" className="mb-8 grid gap-4 sm:grid-cols-3">
+          <Card className="rounded-2xl border-slate-200 shadow-sm">
+            <CardContent className="flex items-center gap-4 p-5">
+              <div className="rounded-xl bg-teal-50 p-3 text-teal-800"><FileText className="h-5 w-5" /></div>
+              <div><p className="text-sm text-slate-600">Assigned and active</p><p className="text-2xl font-semibold text-slate-950">{openCases.length}</p></div>
             </CardContent>
           </Card>
-
-          <Card>
-            <CardContent className="pt-6">
-              <div className="flex items-center">
-                <div className="p-2 bg-green-100 rounded-lg">
-                  <TrendingUp className="h-6 w-6 text-green-600" />
-                </div>
-                <div className="ml-4">
-                  <p className="text-sm font-medium text-gray-600">Success Rate</p>
-                  <p className="text-2xl font-bold text-gray-900">
-                    {metrics?.success_rate ? `${metrics.success_rate.toFixed(1)}%` : '0%'}
-                  </p>
-                </div>
-              </div>
+          <Card className="rounded-2xl border-slate-200 shadow-sm">
+            <CardContent className="flex items-center gap-4 p-5">
+              <div className="rounded-xl bg-amber-50 p-3 text-amber-800"><AlertCircle className="h-5 w-5" /></div>
+              <div><p className="text-sm text-slate-600">Ready for your review</p><p className="text-2xl font-semibold text-slate-950">{readyCases.length}</p></div>
             </CardContent>
           </Card>
-
-          <Card>
-            <CardContent className="pt-6">
-              <div className="flex items-center">
-                <div className="p-2 bg-purple-100 rounded-lg">
-                  <BarChart3 className="h-6 w-6 text-purple-600" />
-                </div>
-                <div className="ml-4">
-                  <p className="text-sm font-medium text-gray-600">Performance</p>
-                  <p className="text-2xl font-bold text-gray-900">
-                    {metrics?.performance_score ? `${metrics.performance_score.toFixed(0)}%` : '0%'}
-                  </p>
-                </div>
-              </div>
+          <Card className="rounded-2xl border-slate-200 shadow-sm">
+            <CardContent className="flex items-center gap-4 p-5">
+              <div className="rounded-xl bg-sky-50 p-3 text-sky-800"><Clock3 className="h-5 w-5" /></div>
+              <div><p className="text-sm text-slate-600">Waiting for evidence</p><p className="text-2xl font-semibold text-slate-950">{waitingCases.length}</p></div>
             </CardContent>
           </Card>
+        </section>
 
-          <Card>
-            <CardContent className="pt-6">
-              <div className="flex items-center">
-                <div className="p-2 bg-orange-100 rounded-lg">
-                  <Clock className="h-6 w-6 text-orange-600" />
-                </div>
-                <div className="ml-4">
-                  <p className="text-sm font-medium text-gray-600">Avg Resolution</p>
-                  <p className="text-2xl font-bold text-gray-900">
-                    {metrics?.avg_resolution_days ? `${metrics.avg_resolution_days.toFixed(1)}d` : 'N/A'}
-                  </p>
-                </div>
-              </div>
-            </CardContent>
-          </Card>
-        </div>
-
-        <div className="grid grid-cols-1 lg:grid-cols-2 gap-8">
-          {/* Promotion Status */}
-          <Card>
-            <CardHeader>
-              <CardTitle className="flex items-center">
-                <Award className="h-5 w-5 mr-2" />
-                Promotion Status
-              </CardTitle>
-              <CardDescription>
-                Your current rank and advancement progress
-              </CardDescription>
-            </CardHeader>
-            <CardContent>
-              <div className="space-y-4">
-                <div>
-                  <div className="flex items-center justify-between mb-2">
-                    <span className="text-sm font-medium">Current Rank</span>
-                    {getRankBadge(judge.rank)}
-                  </div>
-
-                  {metrics && (
-                    <div className="mt-4">
-                      <div className="flex items-center justify-between mb-2">
-                        <span className="text-sm font-medium">Recommended Rank</span>
-                        {getRankBadge(metrics.recommended_rank)}
-                      </div>
-
-                      {judge.rank !== metrics.recommended_rank && (
-                        <div className="mt-3 p-3 bg-green-50 border border-green-200 rounded-lg">
-                          <p className="text-sm text-green-800 font-medium">
-                            🎉 Eligible for Promotion!
-                          </p>
-                          <p className="text-sm text-green-600 mt-1">
-                            Your performance qualifies you for {metrics.recommended_rank} rank.
-                          </p>
-                        </div>
-                      )}
-
-                      {judge.rank === 'chief' && (
-                        <div className="mt-3 p-3 bg-yellow-50 border border-yellow-200 rounded-lg">
-                          <p className="text-sm text-yellow-800 font-medium">
-                            👑 Chief Judge - Highest Rank
-                          </p>
-                          <p className="text-sm text-yellow-600 mt-1">
-                            You have achieved the highest judicial rank in our system.
-                          </p>
-                        </div>
-                      )}
-                    </div>
-                  )}
-                </div>
-              </div>
-            </CardContent>
-          </Card>
-
-          {/* Recent Cases */}
-          <Card>
-            <CardHeader>
-              <CardTitle className="flex items-center">
-                <Users className="h-5 w-5 mr-2" />
-                Recent Cases
-              </CardTitle>
-              <CardDescription>
-                Your recently assigned court cases
-              </CardDescription>
-            </CardHeader>
-            <CardContent>
-              <div className="space-y-3">
-                {recentCases.length > 0 ? (
-                  recentCases.map((case_item) => (
-                    <button
-                      key={case_item.id}
-                      type="button"
-                      onClick={() => navigate(`/court-room/${case_item.id}`)}
-                      className="flex w-full items-center justify-between rounded-lg border p-3 text-left transition hover:border-purple-300 hover:bg-purple-50"
-                    >
-                      <div>
-                        <p className="font-medium text-sm">{case_item.case_number}</p>
-                        <p className="text-xs text-gray-500">{case_item.dispute_type}</p>
-                      </div>
-                      <Badge variant={case_item.status === 'resolved' ? 'default' : 'secondary'}>
-                        {case_item.status}
-                      </Badge>
-                    </button>
-                  ))
-                ) : (
-                  <p className="text-sm text-gray-500 text-center py-4">
-                    No recent cases assigned
-                  </p>
-                )}
-              </div>
-            </CardContent>
-          </Card>
-        </div>
-
-        {/* Quick Actions */}
-        <Card className="mt-8">
-          <CardHeader>
-            <CardTitle>Quick Actions</CardTitle>
-            <CardDescription>
-              Access your judicial tools and case management
-            </CardDescription>
-          </CardHeader>
-          <CardContent>
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-              <Button
-                variant="outline"
-                className="h-24 flex-col"
-                onClick={() => navigate('/judge-portal/cases')}
-              >
-                <FileText className="h-6 w-6 mb-2" />
-                View All Cases
-              </Button>
-
-              <Button
-                variant="outline"
-                className="h-24 flex-col"
-                onClick={() => navigate('/judge-portal/rankings')}
-              >
-                <BarChart3 className="h-6 w-6 mb-2" />
-                Judge Rankings
-              </Button>
-
-              <Button
-                variant="outline"
-                className="h-24 flex-col"
-                onClick={() => navigate('/judge-portal/profile')}
-              >
-                <Users className="h-6 w-6 mb-2" />
-                My Profile
-              </Button>
+        <Card className="overflow-hidden rounded-2xl border-slate-200 shadow-sm">
+          <CardHeader className="flex flex-col gap-3 border-b border-slate-100 sm:flex-row sm:items-center sm:justify-between">
+            <div>
+              <CardTitle className="text-lg text-slate-950">Your case queue</CardTitle>
+              <CardDescription className="mt-1">Active assignments appear first. Open a case to review discussion and evidence.</CardDescription>
             </div>
+            <Button variant="outline" onClick={() => navigate('/judge-portal/cases')}>View all assignments</Button>
+          </CardHeader>
+          <CardContent className="p-0">
+            {openCases.length ? (
+              <ul className="divide-y divide-slate-100">
+                {openCases.slice(0, 6).map((caseItem) => (
+                  <li key={caseItem.id}>
+                    <button
+                      type="button"
+                      onClick={() => navigate(`/court-room/${caseItem.id}`)}
+                      className="flex w-full flex-col gap-3 p-5 text-left transition hover:bg-slate-50 sm:flex-row sm:items-center sm:justify-between"
+                    >
+                      <div className="min-w-0">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <span className="font-mono text-sm font-semibold text-slate-950">{caseItem.case_number}</span>
+                          <Badge variant="outline" className="border-slate-200 text-slate-700">
+                            {statusLabels[caseItem.status] || caseItem.status.replace(/_/g, ' ')}
+                          </Badge>
+                          {caseItem.priority_level === 'urgent' || caseItem.priority_level === 'high' ? (
+                            <Badge className="bg-rose-50 text-rose-800 hover:bg-rose-50">{caseItem.priority_level} priority</Badge>
+                          ) : null}
+                        </div>
+                        <p className="mt-1 text-sm capitalize text-slate-600">{caseItem.dispute_type.replace(/_/g, ' ')}</p>
+                      </div>
+                      <div className="flex items-center justify-between gap-5 sm:justify-end">
+                        <span className="text-sm font-medium text-slate-700">
+                          ${Number(caseItem.disputed_amount).toLocaleString('en-US', { minimumFractionDigits: 2 })}
+                        </span>
+                        <span className="text-xs text-slate-500">Opened {new Date(caseItem.opened_at).toLocaleDateString()}</span>
+                        <ArrowRight className="h-4 w-4 text-teal-800" />
+                      </div>
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            ) : (
+              <div className="px-6 py-12 text-center">
+                <FileText className="mx-auto h-9 w-9 text-slate-400" />
+                <p className="mt-3 font-medium text-slate-900">No active cases assigned</p>
+                <p className="mt-1 text-sm text-slate-600">New assignments will appear here when they are ready for review.</p>
+              </div>
+            )}
+          </CardContent>
+        </Card>
+
+        <Card className="mt-6 rounded-2xl border-teal-100 bg-teal-50/60 shadow-none">
+          <CardContent className="flex flex-col gap-4 p-5 sm:flex-row sm:items-center sm:justify-between">
+            <div>
+              <p className="font-semibold text-slate-900">Need a reminder of the review process?</p>
+              <p className="mt-1 text-sm text-slate-600">Use the plain-language guide for impartiality, evidence, and decisions.</p>
+            </div>
+            <Button variant="outline" className="border-teal-200 bg-white" onClick={() => navigate('/judge-portal/guidelines')}>
+              Read the review guide <ArrowRight className="ml-2 h-4 w-4" />
+            </Button>
           </CardContent>
         </Card>
       </main>
-    </div>
+    </JudgePortalLayout>
   );
 };
 

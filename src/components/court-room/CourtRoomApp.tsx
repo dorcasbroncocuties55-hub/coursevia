@@ -6,6 +6,7 @@ import { useAuth } from '../../hooks/useAuth';
 import CourtRoomDiscussion from './CourtRoomDiscussion';
 import EvidenceUpload from './EvidenceUpload';
 import EvidenceGallery from './EvidenceGallery';
+import JudgeDecisionPanel from '../judge-portal/JudgeDecisionPanel';
 import { LoadingSpinner } from '../ui/LoadingSpinner';
 import ProfileAvatar from '../shared/ProfileAvatar';
 import { Alert, AlertDescription } from '../ui/alert';
@@ -304,8 +305,8 @@ export const CourtRoomApp: React.FC = () => {
                 {userRole}
               </span>
             )}
-            <Button onClick={() => navigate('/dashboard')} variant="outline" size="sm">
-              Back to dashboard
+            <Button onClick={() => navigate(userRole === 'judge' ? '/judge-portal/cases' : '/dashboard')} variant="outline" size="sm">
+              {userRole === 'judge' ? 'Back to cases' : 'Back to dashboard'}
             </Button>
           </div>
         </div>
@@ -403,7 +404,7 @@ export const CourtRoomApp: React.FC = () => {
         </div>
 
         <Tabs value={activeTab} onValueChange={setActiveTab} className="space-y-5">
-          <TabsList className="grid h-auto w-full grid-cols-3 rounded-xl bg-white p-1.5 shadow-sm ring-1 ring-slate-200">
+          <TabsList className={`grid h-auto w-full ${userRole === 'judge' ? 'grid-cols-2 sm:grid-cols-4' : 'grid-cols-3'} rounded-xl bg-white p-1.5 shadow-sm ring-1 ring-slate-200`}>
             <TabsTrigger value="chat" className="gap-2 rounded-lg py-2.5 data-[state=active]:bg-teal-50 data-[state=active]:text-teal-900">
               <MessageSquare className="h-4 w-4" />
               <span>Discussion</span>
@@ -416,6 +417,12 @@ export const CourtRoomApp: React.FC = () => {
               <Scale className="h-4 w-4" />
               <span>Case details</span>
             </TabsTrigger>
+            {userRole === 'judge' && !['resolved', 'closed'].includes(courtCase.status) && (
+              <TabsTrigger value="decision" className="gap-2 rounded-lg py-2.5 data-[state=active]:bg-teal-50 data-[state=active]:text-teal-900">
+                <Gavel className="h-4 w-4" />
+                <span>Review decision</span>
+              </TabsTrigger>
+            )}
           </TabsList>
 
           <TabsContent value="chat" className="mt-0">
@@ -540,6 +547,19 @@ export const CourtRoomApp: React.FC = () => {
               </CardContent>
             </Card>
           </TabsContent>
+
+          {userRole === 'judge' && judgeId && !['resolved', 'closed'].includes(courtCase.status) && (
+            <TabsContent value="decision" className="mt-0">
+              <JudgeDecisionPanel
+                caseId={caseId!}
+                judgeId={judgeId}
+                onDecisionMade={() => {
+                  setActiveTab('details');
+                  void loadCourtCase();
+                }}
+              />
+            </TabsContent>
+          )}
         </Tabs>
       </main>
     </div>

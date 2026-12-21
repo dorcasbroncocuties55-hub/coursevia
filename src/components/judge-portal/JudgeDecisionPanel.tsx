@@ -1,6 +1,7 @@
 import { useState, useEffect } from "react";
 import { Gavel, DollarSign, FileText, CheckCircle, XCircle, AlertTriangle, Clock, Scale, Send, Eye, EyeOff, Unlock } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
+import { toast } from "sonner";
 
 interface DecisionPanelProps {
   caseId: string;
@@ -15,7 +16,7 @@ interface CaseDetails {
   priority_level: string;
   status: string;
   disputed_amount: number;
-  refund_amount?: number;
+  refund_amount?: number | null;
   learner_id: string;
   provider_id: string;
   opened_at: string;
@@ -45,7 +46,9 @@ export default function JudgeDecisionPanel({ caseId, judgeId, onDecisionMade }: 
   const [evidence, setEvidence] = useState<Evidence[]>([]);
   const [decision, setDecision] = useState<'approve' | 'reject' | ''>('');
   const [refundAmount, setRefundAmount] = useState<string>('');
+  const [refundAmountError, setRefundAmountError] = useState('');
   const [reasoning, setReasoning] = useState('');
+  const [reviewConfirmed, setReviewConfirmed] = useState(false);
   const [showInternalNotes, setShowInternalNotes] = useState(false);
   const [internalNotes, setInternalNotes] = useState('');
   const [loading, setLoading] = useState(true);
@@ -134,7 +137,7 @@ export default function JudgeDecisionPanel({ caseId, judgeId, onDecisionMade }: 
       setShowGrantAccess(false);
 
       // Log internal note about the grant
-      await supabase.from('case_messages').insert({
+      const { error: logError } = await supabase.from('case_messages').insert({
         case_id: caseId,
         sender_id: judgeId,
         sender_type: 'judge',
@@ -143,8 +146,12 @@ export default function JudgeDecisionPanel({ caseId, judgeId, onDecisionMade }: 
         is_internal: true,
         visible_to: ['judge'],
       });
-    } catch (err: any) {
-      alert(err.message || 'Could not grant access');
+      if (logError) {
+        console.error('Provider access was granted but the internal activity note could not be saved:', logError);
+        toast.error('Access was granted, but the internal activity note could not be saved.');
+      }
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : 'Could not grant access.');
     } finally {
       setGranting(false);
     }
@@ -153,16 +160,17 @@ export default function JudgeDecisionPanel({ caseId, judgeId, onDecisionMade }: 
   const handleDecisionSubmit = async () => {
     if (!decision || !reasoning.trim() || submitting) return;
 
-    // Validation
-    if (decision === 'approve' && (!refundAmount || parseFloat(refundAmount) <= 0)) {
-      alert('Please enter a valid refund amount for approval');
+    const parsedAmount = Number(refundAmount);
+    if (decision === 'approve' && (!Number.isFinite(parsedAmount) || parsedAmount <= 0)) {
+      setRefundAmountError('Enter a refund amount greater than $0.');
       return;
     }
 
-    if (decision === 'approve' && parseFloat(refundAmount) > (caseDetails?.disputed_amount || 0)) {
-      const confirm = window.confirm('Refund amount exceeds disputed amount. Are you sure you want to proceed?');
-      if (!confirm) return;
+    if (decision === 'approve' && parsedAmount > Number(caseDetails?.disputed_amount || 0)) {
+      setRefundAmountError('The refund cannot be more than the disputed amount.');
+      return;
     }
+    if (!reviewConfirmed) return;
 
     setSubmitting(true);
     try {
@@ -184,12 +192,14 @@ export default function JudgeDecisionPanel({ caseId, judgeId, onDecisionMade }: 
       });
 
       if (!response.ok) {
-        throw new Error('Failed to submit decision');
+        const responseBody = await response.json().catch(() => null);
+        throw new Error(responseBody?.message || `Could not submit the decision (${response.status}).`);
       }
 
-      // Add internal notes if provided
+      const loggingErrors: string[] = [];
+
       if (internalNotes.trim()) {
-        await supabase
+        const { error: notesError } = await supabase
           .from('case_messages')
           .insert({
             case_id: caseId,
@@ -200,29 +210,21 @@ export default function JudgeDecisionPanel({ caseId, judgeId, onDecisionMade }: 
             is_internal: true,
             visible_to: ['judge']
           });
+        if (notesError) {
+          console.error('Decision was saved but private judge notes could not be recorded:', notesError);
+          loggingErrors.push('private notes');
+        }
       }
 
-      // Log judge activity
-      await supabase
-        .from('judge_activity_log')
-        .insert({
-          judge_id: judgeId,
-          case_id: caseId,
-          activity_type: 'decision_made',
-          description: `Judge ${decision}ed case ${caseDetails?.case_number} with ${decision === 'approve' ? `$${finalRefundAmount} refund` : 'no refund'}`,
-          metadata: {
-            decision,
-            refund_amount: finalRefundAmount,
-            reasoning: reasoning.substring(0, 200)
-          }
-        });
-
       onDecisionMade();
-      alert(`Case ${decision}ed successfully!`);
+      toast.success('Decision submitted and shared with the people involved.');
+      if (loggingErrors.length) {
+        toast.error(`The decision is saved, but ${loggingErrors.join(' and ')} could not be recorded. Contact Coursevia support.`);
+      }
 
     } catch (error) {
       console.error('Error submitting decision:', error);
-      alert('Failed to submit decision. Please try again.');
+      toast.error(error instanceof Error ? error.message : 'Failed to submit the decision. Please try again.');
     } finally {
       setSubmitting(false);
     }
@@ -230,18 +232,18 @@ export default function JudgeDecisionPanel({ caseId, judgeId, onDecisionMade }: 
 
   const getDecisionColor = (dec: string) => {
     switch (dec) {
-      case 'approve': return 'text-green-400 border-green-400 bg-green-900';
-      case 'reject': return 'text-red-400 border-red-400 bg-red-900';
-      default: return 'text-gray-400 border-gray-400 bg-gray-700';
+      case 'approve': return 'text-emerald-800 border-emerald-600 bg-emerald-50';
+      case 'reject': return 'text-rose-800 border-rose-600 bg-rose-50';
+      default: return 'text-slate-600 border-slate-300 bg-slate-50';
     }
   };
 
   if (loading) {
     return (
-      <div className="bg-gray-800 border border-gray-700 rounded-lg p-6">
+      <div className="rounded-2xl border border-slate-200 bg-white p-6">
         <div className="text-center py-8">
           <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-[#0b7e84] mx-auto mb-4"></div>
-          <p className="text-gray-300">Loading case details...</p>
+          <p className="text-slate-600">Loading case details…</p>
         </div>
       </div>
     );
@@ -249,10 +251,10 @@ export default function JudgeDecisionPanel({ caseId, judgeId, onDecisionMade }: 
 
   if (!caseDetails) {
     return (
-      <div className="bg-gray-800 border border-gray-700 rounded-lg p-6">
+      <div className="rounded-2xl border border-slate-200 bg-white p-6">
         <div className="text-center py-8">
-          <AlertTriangle className="mx-auto text-red-400 mb-4" size={32} />
-          <p className="text-red-300">Failed to load case details</p>
+          <AlertTriangle className="mx-auto mb-4 text-rose-600" size={32} />
+          <p className="text-rose-700">Failed to load case details</p>
         </div>
       </div>
     );
@@ -260,16 +262,16 @@ export default function JudgeDecisionPanel({ caseId, judgeId, onDecisionMade }: 
 
   if (caseDetails.status === 'resolved' || caseDetails.status === 'closed') {
     return (
-      <div className="bg-gray-800 border border-gray-700 rounded-lg p-6">
+      <div className="rounded-2xl border border-slate-200 bg-white p-6">
         <div className="text-center py-8">
-          <CheckCircle className="mx-auto text-green-400 mb-4" size={32} />
-          <h3 className="text-xl font-bold text-white mb-2">Case Already Resolved</h3>
-          <p className="text-gray-300">
-            This case was resolved on {caseDetails.status === 'resolved' ? 'resolution date' : 'close date'}
+          <CheckCircle className="mx-auto mb-4 text-emerald-700" size={32} />
+          <h3 className="mb-2 text-xl font-bold text-slate-950">Case already resolved</h3>
+          <p className="text-slate-600">
+            This case is already {caseDetails.status === 'resolved' ? 'resolved' : 'closed'}.
           </p>
-          {caseDetails.refund_amount !== undefined && (
-            <p className="text-green-400 mt-2 font-semibold">
-              Final refund amount: ${caseDetails.refund_amount}
+          {caseDetails.refund_amount !== undefined && caseDetails.refund_amount !== null && (
+            <p className="mt-2 font-semibold text-emerald-700">
+              Refund approved for processing: ${caseDetails.refund_amount}
             </p>
           )}
         </div>
@@ -280,32 +282,32 @@ export default function JudgeDecisionPanel({ caseId, judgeId, onDecisionMade }: 
   return (
     <div className="space-y-6">
       {/* Case Summary */}
-      <div className="bg-gray-800 border border-gray-700 rounded-lg p-6">
+      <div className="rounded-2xl border border-slate-200 bg-white p-6">
         <div className="flex items-center justify-between mb-4">
           <div className="flex items-center space-x-3">
             <Scale className="text-[#0b7e84]" size={24} />
-            <h2 className="text-xl font-bold text-white">
-              Case Decision - {caseDetails.case_number}
+            <h2 className="text-xl font-bold text-slate-950">
+              Review decision · {caseDetails.case_number}
             </h2>
           </div>
           <div className="text-right">
-            <p className="text-sm text-gray-400">Complexity Score</p>
-            <p className="text-lg font-semibold text-white">{caseDetails.complexity_score}/10</p>
+            <p className="text-sm text-slate-500">Review focus</p>
+            <p className="text-sm font-semibold text-slate-900">Evidence from both sides</p>
           </div>
         </div>
 
         <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-          <div className="bg-gray-700 rounded-lg p-4">
-            <p className="text-sm text-gray-400 mb-1">Dispute Type</p>
-            <p className="text-white font-medium capitalize">{caseDetails.dispute_type.replace('_', ' ')}</p>
+          <div className="rounded-xl bg-slate-50 p-4">
+            <p className="mb-1 text-sm text-slate-500">Dispute type</p>
+            <p className="font-medium capitalize text-slate-900">{caseDetails.dispute_type.replace(/_/g, ' ')}</p>
           </div>
-          <div className="bg-gray-700 rounded-lg p-4">
-            <p className="text-sm text-gray-400 mb-1">Disputed Amount</p>
-            <p className="text-white font-medium">${caseDetails.disputed_amount}</p>
+          <div className="rounded-xl bg-slate-50 p-4">
+            <p className="mb-1 text-sm text-slate-500">Disputed amount</p>
+            <p className="font-medium text-slate-900">${Number(caseDetails.disputed_amount).toFixed(2)}</p>
           </div>
-          <div className="bg-gray-700 rounded-lg p-4">
-            <p className="text-sm text-gray-400 mb-1">Case Age</p>
-            <p className="text-white font-medium">
+          <div className="rounded-xl bg-slate-50 p-4">
+            <p className="mb-1 text-sm text-slate-500">Case age</p>
+            <p className="font-medium text-slate-900">
               {Math.ceil((new Date().getTime() - new Date(caseDetails.opened_at).getTime()) / (1000 * 60 * 60 * 24))} days
             </p>
           </div>
@@ -313,47 +315,50 @@ export default function JudgeDecisionPanel({ caseId, judgeId, onDecisionMade }: 
       </div>
 
       {/* Evidence Summary */}
-      <div className="bg-gray-800 border border-gray-700 rounded-lg p-6">
-        <h3 className="text-lg font-semibold text-white mb-4">Evidence Summary</h3>
+      <div className="rounded-2xl border border-slate-200 bg-white p-6">
+        <h3 className="mb-4 text-lg font-semibold text-slate-950">Evidence summary</h3>
 
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4 mb-4">
           <div className="space-y-2">
-            <p className="text-sm text-gray-400">Evidence Count: {evidence.length} items</p>
+            <p className="text-sm text-slate-600">Evidence items: {evidence.length}</p>
             <div className="flex space-x-4 text-sm">
-              <span className="text-green-400">
+              <span className="text-teal-800">
                 Learner: {evidence.filter(e => e.submitter_type === 'learner').length}
               </span>
-              <span className="text-purple-400">
+              <span className="text-violet-800">
                 Provider: {evidence.filter(e => e.submitter_type === 'provider').length}
               </span>
-              <span className="text-yellow-400">
+              <span className="text-amber-800">
                 Judge: {evidence.filter(e => e.submitter_type === 'judge').length}
               </span>
             </div>
           </div>
 
           <div className="space-y-2">
-            <p className="text-sm text-gray-400">Evidence Weight Distribution</p>
+            <p className="text-sm text-slate-600">Evidence weight labels (submitted by participants)</p>
             <div className="flex space-x-4 text-sm">
-              <span className="text-red-400">
+              <span className="text-rose-800">
                 Critical: {evidence.filter(e => e.evidence_weight === 'critical').length}
               </span>
-              <span className="text-orange-400">
+              <span className="text-slate-600">
+                Minor: {evidence.filter(e => e.evidence_weight === 'minor').length}
+              </span>
+              <span className="text-orange-800">
                 Major: {evidence.filter(e => e.evidence_weight === 'major').length}
               </span>
-              <span className="text-blue-400">
+              <span className="text-blue-800">
                 Normal: {evidence.filter(e => e.evidence_weight === 'normal').length}
               </span>
             </div>
           </div>
         </div>
 
-        <div className="bg-slate-700 border border-slate-600 rounded-lg p-4">
+        <div className="rounded-xl border border-sky-200 bg-sky-50 p-4">
           <div className="flex items-center space-x-3 mb-2">
-            <AlertTriangle className="text-sky-300" size={16} />
-            <span className="font-medium text-slate-100">Evidence is for your review</span>
+            <AlertTriangle className="text-sky-700" size={16} />
+            <span className="font-medium text-slate-900">Evidence labels are not ratings</span>
           </div>
-          <p className="text-sm text-slate-300">
+          <p className="text-sm text-slate-700">
             Evidence weight is submitted by the parties and is not an automated assessment of credibility or a suggested outcome.
           </p>
         </div>
@@ -361,16 +366,19 @@ export default function JudgeDecisionPanel({ caseId, judgeId, onDecisionMade }: 
 
       {/* Precedent Cases */}
       {precedentCases.length > 0 && (
-        <div className="bg-gray-800 border border-gray-700 rounded-lg p-6">
-          <h3 className="text-lg font-semibold text-white mb-4">Similar Precedent Cases</h3>
+        <div className="rounded-2xl border border-slate-200 bg-white p-6">
+          <h3 className="mb-1 text-lg font-semibold text-slate-950">Past resolved cases</h3>
+          <p className="mb-4 text-sm text-slate-600">Reference only. Past outcomes do not determine this case.</p>
           <div className="space-y-2">
             {precedentCases.map((precedent, index) => (
-              <div key={index} className="flex justify-between items-center bg-gray-700 rounded-lg p-3 text-sm">
-                <span className="text-gray-300">{precedent.case_number}</span>
-                <span className="text-gray-400">${precedent.disputed_amount}</span>
-                <span className={`font-medium ${precedent.refund_amount > 0 ? 'text-green-400' : 'text-red-400'
+              <div key={index} className="flex items-center justify-between rounded-lg bg-slate-50 p-3 text-sm">
+                <span className="text-slate-700">{precedent.case_number}</span>
+                <span className="text-slate-600">${precedent.disputed_amount}</span>
+                <span className={`font-medium ${precedent.refund_amount > 0                 ? 'text-emerald-700' : 'text-rose-700'
                   }`}>
-                  {precedent.refund_amount > 0
+                  {precedent.refund_amount === null
+                    ? 'No refund amount recorded'
+                    : precedent.refund_amount > 0
                     ? `$${precedent.refund_amount} refunded`
                     : 'Rejected'
                   }
@@ -382,21 +390,26 @@ export default function JudgeDecisionPanel({ caseId, judgeId, onDecisionMade }: 
       )}
 
       {/* Decision Panel */}
-      <div className="bg-gray-800 border border-gray-700 rounded-lg p-6">
-        <h3 className="text-lg font-semibold text-white mb-6 flex items-center space-x-2">
-          <Gavel className="text-yellow-400" size={20} />
+      <div className="rounded-2xl border border-slate-200 bg-white p-6">
+        <h3 className="mb-6 flex items-center space-x-2 text-lg font-semibold text-slate-950">
+          <Gavel className="text-teal-800" size={20} />
           <span>Make Decision</span>
         </h3>
 
         {/* Decision Choice */}
         <div className="mb-6">
-          <p className="text-sm font-medium text-gray-400 mb-3">Decision</p>
+          <p className="mb-3 text-sm font-medium text-slate-700">Choose an outcome</p>
           <div className="grid grid-cols-2 gap-4">
             <button
-              onClick={() => setDecision('approve')}
+              onClick={() => {
+                setDecision('approve');
+                setReviewConfirmed(false);
+                setRefundAmountError('');
+              }}
+              aria-pressed={decision === 'approve'}
               className={`flex items-center justify-center space-x-2 p-4 border-2 rounded-lg transition ${decision === 'approve'
                 ? getDecisionColor('approve')
-                : 'border-gray-600 text-gray-400 hover:border-green-500 hover:text-green-400'
+                : 'border-slate-300 text-slate-700 hover:border-emerald-500 hover:text-emerald-800'
                 }`}
             >
               <CheckCircle size={20} />
@@ -404,10 +417,15 @@ export default function JudgeDecisionPanel({ caseId, judgeId, onDecisionMade }: 
             </button>
 
             <button
-              onClick={() => setDecision('reject')}
+              onClick={() => {
+                setDecision('reject');
+                setReviewConfirmed(false);
+                setRefundAmountError('');
+              }}
+              aria-pressed={decision === 'reject'}
               className={`flex items-center justify-center space-x-2 p-4 border-2 rounded-lg transition ${decision === 'reject'
                 ? getDecisionColor('reject')
-                : 'border-gray-600 text-gray-400 hover:border-red-500 hover:text-red-400'
+                : 'border-slate-300 text-slate-700 hover:border-rose-500 hover:text-rose-800'
                 }`}
             >
               <XCircle size={20} />
@@ -419,47 +437,67 @@ export default function JudgeDecisionPanel({ caseId, judgeId, onDecisionMade }: 
         {/* Refund Amount (if approving) */}
         {decision === 'approve' && (
           <div className="mb-6">
-            <label className="block text-sm font-medium text-gray-400 mb-2">
+            <label htmlFor="refund-amount" className="mb-2 block text-sm font-medium text-slate-700">
               Refund Amount
             </label>
             <div className="flex items-center space-x-4">
               <div className="relative flex-1">
-                <DollarSign className="absolute left-3 top-1/2 transform -translate-y-1/2 text-gray-400" size={16} />
+                <DollarSign className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" size={16} />
                 <input
+                  id="refund-amount"
                   type="number"
                   step="0.01"
                   min="0"
                   max={caseDetails.disputed_amount}
                   value={refundAmount}
-                  onChange={(e) => setRefundAmount(e.target.value)}
-                  className="w-full pl-10 pr-3 py-2 bg-gray-700 border border-gray-600 rounded-lg text-white focus:outline-none focus:border-[#0b7e84]"
+                  onChange={(e) => {
+                    const value = e.target.value;
+                    setRefundAmount(value);
+                    setRefundAmountError(
+                      value && Number(value) > Number(caseDetails.disputed_amount)
+                        ? 'The refund cannot be more than the disputed amount.'
+                        : value && Number(value) <= 0
+                          ? 'Enter a refund amount greater than $0.'
+                          : ''
+                    );
+                  }}
+                  aria-invalid={Boolean(refundAmountError)}
+                  aria-describedby={refundAmountError ? 'refund-amount-error' : 'refund-amount-limit'}
+                  className="w-full rounded-lg border border-slate-300 bg-white py-2 pl-10 pr-3 text-slate-900 focus:outline-none focus:ring-2 focus:ring-teal-700"
                   placeholder="0.00"
                 />
               </div>
               <button
-                onClick={() => setRefundAmount(caseDetails.disputed_amount.toString())}
-                className="px-3 py-2 bg-gray-600 hover:bg-gray-500 text-white text-sm rounded-lg transition"
+                onClick={() => {
+                  setRefundAmount(caseDetails.disputed_amount.toString());
+                  setRefundAmountError('');
+                }}
+                className="rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm text-slate-700 transition hover:bg-slate-50"
               >
                 Full Amount
               </button>
             </div>
-            <p className="text-xs text-gray-400 mt-1">Maximum: ${caseDetails.disputed_amount}</p>
+            <p id="refund-amount-limit" className="mt-1 text-xs text-slate-500">Maximum: ${Number(caseDetails.disputed_amount).toFixed(2)}</p>
+            {refundAmountError && (
+              <p id="refund-amount-error" role="alert" className="mt-2 text-sm text-rose-700">{refundAmountError}</p>
+            )}
           </div>
         )}
 
         {/* Reasoning */}
         <div className="mb-6">
-          <label className="block text-sm font-medium text-gray-400 mb-2">
-            Decision Reasoning (Required) *
+          <label htmlFor="decision-reason" className="mb-2 block text-sm font-medium text-slate-700">
+            Explain your decision (required)
           </label>
           <textarea
+            id="decision-reason"
             value={reasoning}
             onChange={(e) => setReasoning(e.target.value)}
             rows={4}
-            className="w-full px-3 py-2 bg-gray-700 border border-gray-600 rounded-lg text-white placeholder-gray-400 focus:outline-none focus:border-[#0b7e84]"
+            className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-slate-900 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-teal-700"
             placeholder="Provide detailed reasoning for your decision. This will be visible to all parties."
           />
-          <p className="text-xs text-gray-400 mt-1">
+          <p className="mt-1 text-xs text-slate-500">
             {reasoning.length}/500 characters
           </p>
         </div>
@@ -467,12 +505,12 @@ export default function JudgeDecisionPanel({ caseId, judgeId, onDecisionMade }: 
         {/* Internal Notes */}
         <div className="mb-6">
           <div className="flex items-center justify-between mb-2">
-            <label className="block text-sm font-medium text-gray-400">
-              Internal Judge Notes (Optional)
+            <label htmlFor="internal-notes" className="block text-sm font-medium text-slate-700">
+              Private judge notes (optional)
             </label>
             <button
               onClick={() => setShowInternalNotes(!showInternalNotes)}
-              className="flex items-center space-x-1 text-xs text-gray-400 hover:text-gray-300"
+              className="flex items-center space-x-1 text-xs text-slate-600 hover:text-slate-900"
             >
               {showInternalNotes ? <EyeOff size={14} /> : <Eye size={14} />}
               <span>{showInternalNotes ? 'Hide' : 'Show'} Internal Notes</span>
@@ -481,54 +519,56 @@ export default function JudgeDecisionPanel({ caseId, judgeId, onDecisionMade }: 
 
           {showInternalNotes && (
             <textarea
+              id="internal-notes"
               value={internalNotes}
               onChange={(e) => setInternalNotes(e.target.value)}
               rows={3}
-              className="w-full px-3 py-2 bg-gray-700 border border-gray-600 rounded-lg text-white placeholder-gray-400 focus:outline-none focus:border-[#0b7e84]"
+              className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-slate-900 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-teal-700"
               placeholder="Internal notes for other judges or case records. Not visible to parties."
             />
           )}
         </div>
 
         {/* ── Grant Temporary Access ── */}
-        <div className="mb-6 pt-6 border-t border-gray-600">
+        <div className="mb-6 border-t border-slate-200 pt-6">
           <div className="flex items-center justify-between mb-3">
             <div className="flex items-center space-x-2">
-              <Unlock size={18} className="text-amber-400" />
-              <h4 className="text-sm font-semibold text-white">Grant Provider Temporary Portal Access</h4>
+              <Unlock size={18} className="text-amber-700" />
+              <h4 className="text-sm font-semibold text-slate-900">Grant temporary provider access</h4>
             </div>
             <button
               onClick={() => { setShowGrantAccess(!showGrantAccess); setGrantSuccess(null); }}
-              className="text-xs text-amber-400 hover:text-amber-300 underline"
+              className="text-xs text-amber-800 underline hover:text-amber-950"
             >
               {showGrantAccess ? 'Cancel' : 'Grant Access'}
             </button>
           </div>
-          <p className="text-xs text-gray-400 mb-3">
+          <p className="mb-3 text-xs text-slate-600">
             Allow the provider to temporarily access their portal to gather evidence (screenshots, session logs, files).
             An email will be sent immediately with access details.
           </p>
 
           {grantSuccess && (
-            <div className="mb-3 flex items-center gap-2 bg-green-900/60 border border-green-700 rounded-lg px-4 py-3 text-sm text-green-300">
+            <div className="mb-3 flex items-center gap-2 rounded-lg border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-800">
               <CheckCircle size={16} className="shrink-0" />
               {grantSuccess}
             </div>
           )}
 
           {showGrantAccess && (
-            <div className="bg-gray-700 border border-amber-700/50 rounded-lg p-4 space-y-4">
+            <div className="space-y-4 rounded-lg border border-amber-200 bg-amber-50/60 p-4">
               {/* Duration */}
               <div>
-                <label className="block text-xs font-medium text-gray-300 mb-2">Access Duration</label>
+                <label className="mb-2 block text-xs font-medium text-slate-700">Access duration</label>
                 <div className="flex gap-2">
                   {([30, 60, 120] as const).map(d => (
                     <button
                       key={d}
                       onClick={() => setGrantDuration(d)}
+                      aria-pressed={grantDuration === d}
                       className={`flex-1 py-2 rounded-lg text-sm font-medium border transition ${grantDuration === d
                           ? 'bg-amber-600 border-amber-500 text-white'
-                          : 'bg-gray-600 border-gray-500 text-gray-300 hover:border-amber-500'
+                          : 'border-slate-300 bg-white text-slate-700 hover:border-amber-500'
                         }`}
                     >
                       {d} min
@@ -539,22 +579,23 @@ export default function JudgeDecisionPanel({ caseId, judgeId, onDecisionMade }: 
 
               {/* Reason */}
               <div>
-                <label className="block text-xs font-medium text-gray-300 mb-2">
-                  Reason for Granting Access *
+                <label htmlFor="grant-reason" className="mb-2 block text-xs font-medium text-slate-700">
+                  Reason for access *
                 </label>
                 <textarea
+                  id="grant-reason"
                   value={grantReason}
                   onChange={e => setGrantReason(e.target.value)}
                   rows={2}
                   placeholder="e.g. Provider needs to retrieve session logs and screenshots to support their defense"
-                  className="w-full px-3 py-2 bg-gray-600 border border-gray-500 rounded-lg text-white placeholder-gray-400 text-sm focus:outline-none focus:border-amber-500 resize-none"
+                  className="w-full resize-none rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-amber-500"
                 />
               </div>
 
               <button
                 onClick={handleGrantAccess}
                 disabled={!grantReason.trim() || granting}
-                className="w-full flex items-center justify-center gap-2 bg-amber-600 hover:bg-amber-700 disabled:bg-gray-600 text-white py-2.5 rounded-lg text-sm font-medium transition"
+                className="flex w-full items-center justify-center gap-2 rounded-lg bg-amber-700 py-2.5 text-sm font-medium text-white transition hover:bg-amber-800 disabled:bg-slate-400"
               >
                 {granting
                   ? <><div className="animate-spin h-4 w-4 border-2 border-white border-t-transparent rounded-full" /> Granting…</>
@@ -565,17 +606,30 @@ export default function JudgeDecisionPanel({ caseId, judgeId, onDecisionMade }: 
           )}
         </div>
 
+        <label className="mb-6 flex items-start gap-3 rounded-lg border border-slate-200 bg-slate-50 p-4 text-sm text-slate-700">
+          <input
+            type="checkbox"
+            checked={reviewConfirmed}
+            onChange={(event) => setReviewConfirmed(event.target.checked)}
+            className="mt-0.5 h-4 w-4 accent-[#0b7e84]"
+          />
+          <span>I reviewed the information shared by both sides and can make this decision impartially.</span>
+        </label>
+
         {/* Submit Decision */}
-        <div className="flex items-center justify-between pt-4 border-t border-gray-600">
-          <div className="text-sm text-gray-400">
-            <p>⚠️ This decision is final and will be immediately communicated to all parties.</p>
-            <p>Provider restrictions will be lifted and financial transactions will be processed.</p>
+        <div className="flex flex-col gap-4 border-t border-slate-200 pt-4 sm:flex-row sm:items-center sm:justify-between">
+          <div className="text-sm text-slate-600">
+            <p>This Coursevia decision will be shared with the people involved.</p>
+            <p>Any approved refund is limited to the disputed amount.</p>
           </div>
 
           <button
             onClick={handleDecisionSubmit}
-            disabled={!decision || !reasoning.trim() || submitting}
-            className="flex items-center space-x-2 bg-[#0b7e84] hover:bg-[#096a70] disabled:bg-gray-600 text-white px-6 py-3 rounded-lg font-medium transition"
+            disabled={!decision || !reasoning.trim() || !reviewConfirmed || submitting ||
+              (decision === 'approve' && (!Number.isFinite(Number(refundAmount)) ||
+                Number(refundAmount) <= 0 ||
+                Number(refundAmount) > Number(caseDetails.disputed_amount)))}
+            className="flex items-center space-x-2 rounded-lg bg-teal-800 px-6 py-3 font-medium text-white transition hover:bg-teal-900 disabled:bg-slate-400"
           >
             {submitting ? (
               <div className="animate-spin rounded-full h-4 w-4 border-b-2 border-white"></div>
