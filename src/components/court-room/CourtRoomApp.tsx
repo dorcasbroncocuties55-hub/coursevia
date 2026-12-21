@@ -3,11 +3,11 @@ import React, { useState, useEffect } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import { supabase } from '../../integrations/supabase/client';
 import { useAuth } from '../../hooks/useAuth';
-import CourtRoomInterface from './CourtRoomInterface';
-import ProviderRestrictionOverlay from './ProviderRestrictionOverlay';
+import CourtRoomDiscussion from './CourtRoomDiscussion';
 import EvidenceUpload from './EvidenceUpload';
 import EvidenceGallery from './EvidenceGallery';
 import { LoadingSpinner } from '../ui/LoadingSpinner';
+import ProfileAvatar from '../shared/ProfileAvatar';
 import { Alert, AlertDescription } from '../ui/alert';
 import { Button } from '../ui/button';
 import { Badge } from '../ui/badge';
@@ -22,29 +22,35 @@ import {
   CheckCircle,
   XCircle,
   User,
-  Gavel
+  Gavel,
+  ShieldCheck,
+  CalendarDays,
+  ArrowUpRight,
 } from 'lucide-react';
 
 interface CourtCase {
   id: string;
   case_number: string;
   dispute_type: string;
-  status: 'open' | 'in_progress' | 'resolved';
+  status: string;
   priority_level: 'low' | 'medium' | 'high' | 'urgent';
   disputed_amount: number;
   created_at: string;
+  opened_at: string;
+  resolved_at: string | null;
+  refund_amount: number | null;
   learner_id: string;
   provider_id: string;
-  assigned_judge_id: string;
+  assigned_judge_id: string | null;
   case_participants: Array<{
     participant_id: string;
-    participant_type: 'learner' | 'provider';
-    profiles: {
-      full_name: string;
-      avatar_url?: string;
-    };
+    participant_type: 'learner' | 'provider' | 'judge';
+    full_name?: string;
+    avatar_url?: string;
   }>;
   judges?: {
+    id: string;
+    email: string;
     full_name: string;
     specialization: string[];
   };
@@ -61,10 +67,15 @@ export const CourtRoomApp: React.FC = () => {
   const [activeTab, setActiveTab] = useState('chat');
   const [userRole, setUserRole] = useState<'learner' | 'provider' | 'judge' | null>(null);
   const [accessLevel, setAccessLevel] = useState<'full' | 'restricted' | 'mercy' | 'none'>('none');
+  const [judgeId, setJudgeId] = useState<string | null>(null);
+  const [evidenceRefreshKey, setEvidenceRefreshKey] = useState(0);
 
   // Load court case data and determine user access
   useEffect(() => {
-    if (!caseId || !user) return;
+    if (!caseId || !user) {
+      setLoading(false);
+      return;
+    }
     loadCourtCase();
   }, [caseId, user]);
 
@@ -80,13 +91,11 @@ export const CourtRoomApp: React.FC = () => {
           *,
           case_participants (
             participant_id,
-            participant_type,
-            profiles (
-              full_name,
-              avatar_url
-            )
+            participant_type
           ),
           judges (
+            id,
+            email,
             full_name,
             specialization
           )
@@ -97,10 +106,28 @@ export const CourtRoomApp: React.FC = () => {
       if (caseError) throw caseError;
       if (!caseData) throw new Error('Case not found');
 
-      setCourtCase(caseData);
+      const participantIds = caseData.case_participants
+        .filter((participant) => participant.participant_type !== 'judge')
+        .map((participant) => participant.participant_id);
+      const { data: profiles, error: profilesError } = participantIds.length
+        ? await supabase
+            .from('profiles')
+            .select('user_id, full_name, avatar_url')
+            .in('user_id', participantIds)
+        : { data: [], error: null };
+      if (profilesError) throw profilesError;
+
+      const enrichedCase = {
+        ...caseData,
+        case_participants: caseData.case_participants.map((participant) => ({
+          ...participant,
+          ...profiles?.find((profile) => profile.user_id === participant.participant_id),
+        })),
+      } as CourtCase;
+      setCourtCase(enrichedCase);
 
       // Determine user role and access level
-      await determineUserAccess(caseData);
+      await determineUserAccess(enrichedCase);
 
     } catch (err) {
       console.error('Error loading court case:', err);
@@ -111,20 +138,23 @@ export const CourtRoomApp: React.FC = () => {
   };
 
   const determineUserAccess = async (caseData: CourtCase) => {
-    // Check if user is the judge
-    if (caseData.assigned_judge_id === user?.id) {
+    if (caseData.judges?.email?.toLowerCase() === user?.email?.toLowerCase()) {
       setUserRole('judge');
+      setJudgeId(caseData.judges.id);
       setAccessLevel('full');
       return;
     }
 
     // Check if user is a participant
     const participant = caseData.case_participants.find(p => p.participant_id === user?.id);
-    if (!participant) {
+    if (!participant || participant.participant_type === 'judge') {
+      setUserRole(null);
+      setJudgeId(null);
       setAccessLevel('none');
       return;
     }
 
+    setJudgeId(null);
     setUserRole(participant.participant_type);
 
     // For providers, check restriction status
@@ -133,16 +163,19 @@ export const CourtRoomApp: React.FC = () => {
         const response = await fetch(`/api/court/provider/restrictions/${user?.id}`, {
           headers: { 'x-user-id': user?.id || '' }
         });
+        if (!response.ok) throw new Error(`Restriction check failed (${response.status})`);
         const data = await response.json();
 
         if (data.success) {
           if (!data.isRestricted) {
             setAccessLevel('full');
-          } else if (data.mercyWindow.hasAccess) {
+          } else if (data.mercyWindow?.hasAccess) {
             setAccessLevel('mercy');
           } else {
             setAccessLevel('restricted');
           }
+        } else {
+          throw new Error(data.message || 'Restriction status unavailable');
         }
       } catch (err) {
         console.error('Error checking provider restrictions:', err);
@@ -156,29 +189,33 @@ export const CourtRoomApp: React.FC = () => {
 
   const getStatusColor = (status: string) => {
     switch (status) {
-      case 'open': return 'bg-blue-100 text-blue-800';
-      case 'in_progress': return 'bg-yellow-100 text-yellow-800';
-      case 'resolved': return 'bg-green-100 text-green-800';
-      default: return 'bg-gray-100 text-gray-800';
+      case 'open': return 'bg-sky-50 text-sky-800 ring-sky-200';
+      case 'investigating':
+      case 'in_progress': return 'bg-amber-50 text-amber-800 ring-amber-200';
+      case 'pending_evidence': return 'bg-violet-50 text-violet-800 ring-violet-200';
+      case 'under_review': return 'bg-orange-50 text-orange-800 ring-orange-200';
+      case 'resolved': return 'bg-emerald-50 text-emerald-800 ring-emerald-200';
+      case 'closed': return 'bg-slate-100 text-slate-700 ring-slate-200';
+      default: return 'bg-slate-100 text-slate-700 ring-slate-200';
     }
   };
 
   const getPriorityColor = (priority: string) => {
     switch (priority) {
-      case 'urgent': return 'bg-red-100 text-red-800';
-      case 'high': return 'bg-orange-100 text-orange-800';
-      case 'medium': return 'bg-yellow-100 text-yellow-800';
-      case 'low': return 'bg-green-100 text-green-800';
-      default: return 'bg-gray-100 text-gray-800';
+      case 'urgent': return 'bg-rose-50 text-rose-800 ring-rose-200';
+      case 'high': return 'bg-orange-50 text-orange-800 ring-orange-200';
+      case 'medium': return 'bg-amber-50 text-amber-800 ring-amber-200';
+      case 'low': return 'bg-emerald-50 text-emerald-800 ring-emerald-200';
+      default: return 'bg-slate-100 text-slate-700 ring-slate-200';
     }
   };
 
   const renderAccessDenied = () => (
-    <div className="min-h-screen bg-gray-50 flex items-center justify-center">
+    <div className="min-h-screen bg-slate-50 flex items-center justify-center px-4">
       <Card className="max-w-md w-full">
         <CardContent className="pt-6">
           <div className="text-center">
-            <XCircle className="mx-auto h-12 w-12 text-red-500 mb-4" />
+            <XCircle className="mx-auto h-12 w-12 text-rose-500 mb-4" />
             <h3 className="text-lg font-semibold text-gray-900 mb-2">
               Access Denied
             </h3>
@@ -196,7 +233,7 @@ export const CourtRoomApp: React.FC = () => {
 
   if (loading) {
     return (
-      <div className="min-h-screen bg-gray-50 flex items-center justify-center">
+      <div className="min-h-screen bg-slate-50 flex items-center justify-center">
         <LoadingSpinner />
       </div>
     );
@@ -204,11 +241,21 @@ export const CourtRoomApp: React.FC = () => {
 
   if (error) {
     return (
-      <div className="min-h-screen bg-gray-50 flex items-center justify-center">
-        <Alert className="max-w-md">
-          <AlertTriangle className="h-4 w-4" />
-          <AlertDescription>{error}</AlertDescription>
-        </Alert>
+      <div className="min-h-screen bg-slate-50 flex items-center justify-center px-4">
+        <Card className="max-w-lg w-full">
+          <CardHeader>
+            <CardTitle className="flex items-center gap-2 text-slate-900">
+              <AlertTriangle className="h-5 w-5 text-rose-600" />
+              Could not load this case
+            </CardTitle>
+          </CardHeader>
+          <CardContent>
+            <Alert className="mb-4">
+              <AlertDescription>{error}</AlertDescription>
+            </Alert>
+            <Button onClick={() => void loadCourtCase()} variant="outline">Try again</Button>
+          </CardContent>
+        </Card>
       </div>
     );
   }
@@ -217,177 +264,284 @@ export const CourtRoomApp: React.FC = () => {
     return renderAccessDenied();
   }
 
+  const stages = [
+    { key: 'open', label: 'Opened' },
+    { key: 'investigating', label: 'Evidence gathering' },
+    { key: 'under_review', label: 'Judge review' },
+    { key: 'resolved', label: 'Decision' },
+  ];
+  const stageIndexByStatus: Record<string, number> = {
+    open: 0,
+    investigating: 1,
+    in_progress: 1,
+    pending_evidence: 1,
+    under_review: 2,
+    escalated: 2,
+    resolved: 3,
+    closed: 3,
+  };
+  const stageIndex = stageIndexByStatus[courtCase.status] ?? 0;
+  const statusLabel = courtCase.status.replace(/_/g, ' ');
+  const canSubmitEvidence = Boolean(userRole);
+
   return (
-    <div className="min-h-screen bg-gray-50">
-      {/* Provider Restriction Overlay */}
-      {userRole === 'provider' && accessLevel === 'restricted' && (
-        <ProviderRestrictionOverlay caseId={caseId!} />
-      )}
-
-      {/* Header */}
-      <div className="bg-white shadow-sm border-b">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-          <div className="flex items-center justify-between h-16">
-            <div className="flex items-center space-x-4">
-              <Scale className="h-8 w-8 text-blue-600" />
-              <div>
-                <h1 className="text-xl font-semibold text-gray-900">
-                  Court Room - Case {courtCase.case_number}
-                </h1>
-                <div className="flex items-center space-x-3 mt-1">
-                  <Badge className={getStatusColor(courtCase.status)}>
-                    {courtCase.status.replace('_', ' ').toUpperCase()}
-                  </Badge>
-                  <Badge className={getPriorityColor(courtCase.priority_level)}>
-                    {courtCase.priority_level.toUpperCase()}
-                  </Badge>
-                  <span className="text-sm text-gray-500">
-                    ${courtCase.disputed_amount.toLocaleString()}
-                  </span>
-                </div>
-              </div>
+    <div className="min-h-screen bg-[#f5f7fa] text-slate-900">
+      <header className="border-b border-slate-200 bg-white">
+        <div className="mx-auto flex min-h-20 max-w-7xl items-center justify-between gap-4 px-4 py-3 sm:px-6 lg:px-8">
+          <div className="flex min-w-0 items-center gap-3">
+            <div className="rounded-xl bg-teal-50 p-2.5 text-teal-800">
+              <Scale className="h-6 w-6" />
             </div>
-
-            <div className="flex items-center space-x-4">
-              {userRole && (
-                <Badge variant="outline">
-                  {userRole === 'judge' ? (
-                    <><Gavel className="h-3 w-3 mr-1" />Judge</>
-                  ) : (
-                    <><User className="h-3 w-3 mr-1" />{userRole}</>
-                  )}
-                </Badge>
-              )}
-              {accessLevel === 'mercy' && (
-                <Badge className="bg-orange-100 text-orange-800">
-                  <Clock className="h-3 w-3 mr-1" />
-                  Mercy Window Active
-                </Badge>
-              )}
-              <Button
-                onClick={() => navigate('/dashboard')}
-                variant="outline"
-                size="sm"
-              >
-                Back to Dashboard
-              </Button>
+            <div className="min-w-0">
+              <p className="text-xs font-semibold uppercase tracking-[0.16em] text-teal-800">Coursevia · Resolution center</p>
+              <h1 className="truncate text-lg font-semibold text-slate-950 sm:text-xl">Case {courtCase.case_number}</h1>
             </div>
           </div>
+          <div className="flex shrink-0 items-center gap-2 sm:gap-3">
+            {userRole && (
+              <span className="hidden items-center gap-1.5 rounded-full border border-slate-200 px-3 py-1.5 text-sm font-medium capitalize text-slate-700 sm:inline-flex">
+                {userRole === 'judge' ? <Gavel className="h-4 w-4" /> : <User className="h-4 w-4" />}
+                {userRole}
+              </span>
+            )}
+            <Button onClick={() => navigate('/dashboard')} variant="outline" size="sm">
+              Back to dashboard
+            </Button>
+          </div>
         </div>
-      </div>
+      </header>
 
-      {/* Main Content */}
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6">
-        <Tabs value={activeTab} onValueChange={setActiveTab} className="space-y-6">
-          <TabsList className="grid w-full grid-cols-3">
-            <TabsTrigger value="chat" className="flex items-center space-x-2">
+      <main className="mx-auto max-w-7xl space-y-6 px-4 py-6 sm:px-6 sm:py-8 lg:px-8">
+        {userRole === 'provider' && accessLevel === 'restricted' && (
+          <div className="flex items-start gap-3 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-amber-950">
+            <ShieldCheck className="mt-0.5 h-5 w-5 shrink-0 text-amber-700" />
+            <div>
+              <p className="font-semibold">Your provider dashboard is restricted while this case is active.</p>
+              <p className="mt-1 text-sm text-amber-900">You can still participate here, respond to the case, and submit evidence.</p>
+            </div>
+          </div>
+        )}
+
+        {accessLevel === 'mercy' && (
+          <div className="flex items-center gap-2 rounded-xl border border-sky-200 bg-sky-50 px-4 py-3 text-sm text-sky-900">
+            <Clock className="h-4 w-4 shrink-0" />
+            Temporary provider portal access is active during the mercy window.
+          </div>
+        )}
+
+        <section className="overflow-hidden rounded-2xl bg-[#102e3b] text-white shadow-sm">
+          <div className="grid gap-6 px-5 py-6 sm:px-7 lg:grid-cols-[minmax(0,1fr)_300px] lg:items-center lg:px-8">
+            <div>
+              <div className="flex flex-wrap items-center gap-2">
+                <Badge className={`ring-1 ring-inset ${getStatusColor(courtCase.status)}`}>
+                  {statusLabel}
+                </Badge>
+                <Badge className={`ring-1 ring-inset ${getPriorityColor(courtCase.priority_level)}`}>
+                  {courtCase.priority_level} priority
+                </Badge>
+                <span className="text-sm text-slate-300">{courtCase.dispute_type.replace(/_/g, ' ')}</span>
+              </div>
+              <h2 className="mt-4 max-w-2xl text-2xl font-semibold leading-tight sm:text-3xl">
+                A clear, shared space to resolve this case
+              </h2>
+              <p className="mt-2 max-w-2xl text-sm leading-6 text-slate-300">
+                Review the case record, share relevant evidence, and follow each update through to the judge’s decision.
+              </p>
+            </div>
+            <div className="rounded-xl border border-white/10 bg-white/5 p-4 sm:p-5">
+              <p className="text-xs font-semibold uppercase tracking-wider text-slate-300">Disputed amount</p>
+              <p className="mt-1 text-3xl font-semibold">${Number(courtCase.disputed_amount).toLocaleString()}</p>
+              {courtCase.refund_amount !== null && (
+                <p className="mt-2 text-sm text-emerald-200">
+                  Approved refund: ${Number(courtCase.refund_amount).toLocaleString()}
+                </p>
+              )}
+            </div>
+          </div>
+          <div className="border-t border-white/10 px-5 py-4 sm:px-7 lg:px-8">
+            <ol className="grid grid-cols-2 gap-x-3 gap-y-4 sm:grid-cols-4 sm:gap-4">
+              {stages.map((stage, index) => {
+                const complete = index < stageIndex || courtCase.status === 'resolved' || courtCase.status === 'closed';
+                const active = index === stageIndex && !complete;
+                return (
+                  <li key={stage.key} className="flex min-w-0 items-center gap-2.5 sm:gap-3">
+                    <span className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-xs font-semibold ${
+                      complete ? 'bg-teal-400 text-slate-950' : active ? 'bg-white text-slate-900' : 'border border-white/25 text-slate-300'
+                    }`}>
+                      {complete ? <CheckCircle className="h-4 w-4" /> : index + 1}
+                    </span>
+                    <span className={`min-w-0 text-xs leading-4 sm:text-sm ${active || complete ? 'font-medium text-white' : 'text-slate-400'}`}>{stage.label}</span>
+                  </li>
+                );
+              })}
+            </ol>
+          </div>
+        </section>
+
+        <div className="grid gap-4 sm:grid-cols-3">
+          <div className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
+            <p className="text-xs font-medium uppercase tracking-wide text-slate-500">Case opened</p>
+            <p className="mt-2 flex items-center gap-2 text-sm font-semibold text-slate-900">
+              <CalendarDays className="h-4 w-4 text-teal-700" />
+              {new Date(courtCase.opened_at || courtCase.created_at).toLocaleDateString()}
+            </p>
+          </div>
+          <div className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
+            <p className="text-xs font-medium uppercase tracking-wide text-slate-500">Assigned judge</p>
+            <p className="mt-2 flex min-w-0 items-center gap-2 text-sm font-semibold text-slate-900">
+              <Gavel className="h-4 w-4 text-teal-700" />
+              <span className="truncate">{courtCase.judges?.full_name || 'Awaiting assignment'}</span>
+            </p>
+          </div>
+          <div className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
+            <p className="text-xs font-medium uppercase tracking-wide text-slate-500">Your case access</p>
+            <p className="mt-2 flex items-center gap-2 text-sm font-semibold capitalize text-slate-900">
+              <ShieldCheck className="h-4 w-4 text-teal-700" />
+              {accessLevel === 'restricted' ? 'Court room available' : accessLevel}
+            </p>
+          </div>
+        </div>
+
+        <Tabs value={activeTab} onValueChange={setActiveTab} className="space-y-5">
+          <TabsList className="grid h-auto w-full grid-cols-3 rounded-xl bg-white p-1.5 shadow-sm ring-1 ring-slate-200">
+            <TabsTrigger value="chat" className="gap-2 rounded-lg py-2.5 data-[state=active]:bg-teal-50 data-[state=active]:text-teal-900">
               <MessageSquare className="h-4 w-4" />
               <span>Discussion</span>
             </TabsTrigger>
-            <TabsTrigger value="evidence" className="flex items-center space-x-2">
+            <TabsTrigger value="evidence" className="gap-2 rounded-lg py-2.5 data-[state=active]:bg-teal-50 data-[state=active]:text-teal-900">
               <FileText className="h-4 w-4" />
               <span>Evidence</span>
             </TabsTrigger>
-            <TabsTrigger value="details" className="flex items-center space-x-2">
+            <TabsTrigger value="details" className="gap-2 rounded-lg py-2.5 data-[state=active]:bg-teal-50 data-[state=active]:text-teal-900">
               <Scale className="h-4 w-4" />
-              <span>Case Details</span>
+              <span>Case details</span>
             </TabsTrigger>
           </TabsList>
 
-          <TabsContent value="chat" className="space-y-6">
-            <CourtRoomInterface
-              caseId={caseId!}
-              userRole={userRole}
-              accessLevel={accessLevel}
-            />
+          <TabsContent value="chat" className="mt-0">
+            {user && userRole && (
+              <CourtRoomDiscussion
+                caseId={caseId!}
+                userId={user.id}
+                judgeId={judgeId || undefined}
+                userRole={userRole}
+              />
+            )}
           </TabsContent>
 
-          <TabsContent value="evidence" className="space-y-6">
-            <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-              <div className="lg:col-span-2">
-                <EvidenceGallery
+          <TabsContent value="evidence" className="mt-0">
+            <div className="grid items-start gap-5 lg:grid-cols-[minmax(0,1fr)_360px]">
+              <EvidenceGallery
+                caseId={caseId!}
+                userRole={userRole!}
+                canUpload={canSubmitEvidence}
+                refreshKey={evidenceRefreshKey}
+              />
+              {canSubmitEvidence && (
+                <EvidenceUpload
                   caseId={caseId!}
-                  userRole={userRole}
-                  canUpload={accessLevel === 'full' || accessLevel === 'mercy'}
+                  userId={userRole === 'judge' ? undefined : user?.id}
+                  judgeId={userRole === 'judge' ? judgeId || undefined : undefined}
+                  userRole={userRole!}
+                  onEvidenceUploaded={() => setEvidenceRefreshKey((key) => key + 1)}
                 />
-              </div>
-              <div>
-                {(accessLevel === 'full' || accessLevel === 'mercy') && (
-                  <EvidenceUpload
-                    caseId={caseId!}
-                    userRole={userRole}
-                    onUploadSuccess={() => {
-                      // Refresh evidence gallery
-                      window.location.reload();
-                    }}
-                  />
-                )}
-              </div>
+              )}
             </div>
           </TabsContent>
 
-          <TabsContent value="details" className="space-y-6">
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-              <Card>
+          <TabsContent value="details" className="mt-0 space-y-5">
+            <div className="grid gap-5 lg:grid-cols-[minmax(0,1.3fr)_minmax(280px,0.7fr)]">
+              <Card className="rounded-2xl border-slate-200 shadow-sm">
                 <CardHeader>
-                  <CardTitle>Case Information</CardTitle>
+                  <CardTitle className="text-base">Case record</CardTitle>
                 </CardHeader>
-                <CardContent className="space-y-4">
+                <CardContent className="grid gap-x-8 gap-y-5 sm:grid-cols-2">
                   <div>
-                    <label className="text-sm font-medium text-gray-500">Case Number</label>
-                    <p className="text-lg">{courtCase.case_number}</p>
+                    <p className="text-xs font-medium uppercase tracking-wide text-slate-500">Case number</p>
+                    <p className="mt-1 font-mono text-sm font-semibold text-slate-900">{courtCase.case_number}</p>
                   </div>
                   <div>
-                    <label className="text-sm font-medium text-gray-500">Dispute Type</label>
-                    <p className="text-lg">{courtCase.dispute_type.replace('_', ' ')}</p>
+                    <p className="text-xs font-medium uppercase tracking-wide text-slate-500">Status</p>
+                    <Badge className={`mt-1 ring-1 ring-inset ${getStatusColor(courtCase.status)}`}>{statusLabel}</Badge>
                   </div>
                   <div>
-                    <label className="text-sm font-medium text-gray-500">Disputed Amount</label>
-                    <p className="text-lg font-semibold">${courtCase.disputed_amount.toLocaleString()}</p>
+                    <p className="text-xs font-medium uppercase tracking-wide text-slate-500">Dispute type</p>
+                    <p className="mt-1 text-sm font-semibold capitalize text-slate-900">{courtCase.dispute_type.replace(/_/g, ' ')}</p>
                   </div>
                   <div>
-                    <label className="text-sm font-medium text-gray-500">Created</label>
-                    <p className="text-lg">{new Date(courtCase.created_at).toLocaleDateString()}</p>
+                    <p className="text-xs font-medium uppercase tracking-wide text-slate-500">Opened</p>
+                    <p className="mt-1 text-sm font-semibold text-slate-900">{new Date(courtCase.opened_at || courtCase.created_at).toLocaleString()}</p>
                   </div>
-                </CardContent>
-              </Card>
-
-              <Card>
-                <CardHeader>
-                  <CardTitle>Participants</CardTitle>
-                </CardHeader>
-                <CardContent className="space-y-4">
-                  {courtCase.case_participants.map((participant) => (
-                    <div key={participant.participant_id} className="flex items-center space-x-3">
-                      <div className="w-8 h-8 bg-gray-200 rounded-full flex items-center justify-center">
-                        <User className="h-4 w-4 text-gray-600" />
-                      </div>
-                      <div>
-                        <p className="font-medium">{participant.profiles.full_name}</p>
-                        <p className="text-sm text-gray-500 capitalize">{participant.participant_type}</p>
-                      </div>
+                  {courtCase.resolved_at && (
+                    <div>
+                      <p className="text-xs font-medium uppercase tracking-wide text-slate-500">Decision date</p>
+                      <p className="mt-1 text-sm font-semibold text-slate-900">{new Date(courtCase.resolved_at).toLocaleString()}</p>
                     </div>
-                  ))}
-
-                  {courtCase.judges && (
-                    <div className="flex items-center space-x-3">
-                      <div className="w-8 h-8 bg-blue-100 rounded-full flex items-center justify-center">
-                        <Gavel className="h-4 w-4 text-blue-600" />
-                      </div>
-                      <div>
-                        <p className="font-medium">{courtCase.judges.full_name}</p>
-                        <p className="text-sm text-gray-500">
-                          Judge - {courtCase.judges.specialization.join(', ')}
-                        </p>
-                      </div>
+                  )}
+                  {courtCase.refund_amount !== null && (
+                    <div>
+                      <p className="text-xs font-medium uppercase tracking-wide text-slate-500">Approved refund amount</p>
+                      <p className="mt-1 text-sm font-semibold text-emerald-700">${Number(courtCase.refund_amount).toLocaleString()}</p>
                     </div>
                   )}
                 </CardContent>
               </Card>
+
+              <Card className="rounded-2xl border-slate-200 shadow-sm">
+                <CardHeader>
+                  <CardTitle className="text-base">People on this case</CardTitle>
+                </CardHeader>
+                <CardContent className="space-y-3">
+                  {courtCase.case_participants
+                    .filter((participant) => participant.participant_type !== 'judge')
+                    .map((participant) => (
+                      <div key={participant.participant_id} className="flex min-w-0 items-center gap-3 rounded-xl border border-slate-100 bg-slate-50/70 p-3">
+                        <ProfileAvatar
+                          src={participant.avatar_url}
+                          name={participant.full_name || participant.participant_type}
+                          className="h-11 w-11 border-2 border-white shadow-sm"
+                          fallbackClassName="bg-teal-100 font-semibold text-teal-900"
+                        />
+                        <div className="min-w-0">
+                          <p className="truncate text-sm font-semibold text-slate-900">{participant.full_name || (participant.participant_type === 'learner' ? 'Learner' : 'Provider')}</p>
+                          <p className="text-xs capitalize text-slate-500">{participant.participant_type}</p>
+                        </div>
+                      </div>
+                    ))}
+                  <div className="flex min-w-0 items-center gap-3 border-t border-slate-100 pt-4">
+                    <ProfileAvatar
+                      name={courtCase.judges?.full_name || 'Judge'}
+                      className="h-11 w-11 border-2 border-white bg-teal-50 shadow-sm"
+                      fallbackClassName="bg-teal-100 font-semibold text-teal-900"
+                    />
+                    <div className="min-w-0">
+                      <p className="truncate text-sm font-semibold text-slate-900">{courtCase.judges?.full_name || 'Judge not assigned'}</p>
+                      <p className="truncate text-xs text-slate-500">{courtCase.judges?.specialization?.join(', ') || 'Presiding judge'}</p>
+                    </div>
+                  </div>
+                </CardContent>
+              </Card>
             </div>
+
+            <Card className="rounded-2xl border-teal-100 bg-teal-50/60 shadow-none">
+              <CardContent className="flex flex-col gap-3 py-5 sm:flex-row sm:items-center sm:justify-between">
+                <div>
+                  <p className="font-semibold text-slate-900">Need to add something to the record?</p>
+                  <p className="mt-1 text-sm text-slate-600">Share relevant files in Evidence or post an update in Discussion.</p>
+                </div>
+                <div className="flex gap-2">
+                  <Button variant="outline" className="border-teal-200 bg-white" onClick={() => setActiveTab('evidence')}>
+                    Add evidence <ArrowUpRight className="ml-1 h-4 w-4" />
+                  </Button>
+                  <Button className="bg-teal-800 hover:bg-teal-900" onClick={() => setActiveTab('chat')}>
+                    Discussion <MessageSquare className="ml-1 h-4 w-4" />
+                  </Button>
+                </div>
+              </CardContent>
+            </Card>
           </TabsContent>
         </Tabs>
-      </div>
+      </main>
     </div>
   );
 };

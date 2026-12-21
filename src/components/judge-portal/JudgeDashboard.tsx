@@ -356,8 +356,13 @@ const JudgeDashboard = () => {
             <CardContent>
               <div className="space-y-3">
                 {recentCases.length > 0 ? (
-                  recentCases.map((case_item, index) => (
-                    <div key={case_item.id} className="flex items-center justify-between p-3 border rounded-lg">
+                  recentCases.map((case_item) => (
+                    <button
+                      key={case_item.id}
+                      type="button"
+                      onClick={() => navigate(`/court-room/${case_item.id}`)}
+                      className="flex w-full items-center justify-between rounded-lg border p-3 text-left transition hover:border-purple-300 hover:bg-purple-50"
+                    >
                       <div>
                         <p className="font-medium text-sm">{case_item.case_number}</p>
                         <p className="text-xs text-gray-500">{case_item.dispute_type}</p>
@@ -365,7 +370,7 @@ const JudgeDashboard = () => {
                       <Badge variant={case_item.status === 'resolved' ? 'default' : 'secondary'}>
                         {case_item.status}
                       </Badge>
-                    </div>
+                    </button>
                   ))
                 ) : (
                   <p className="text-sm text-gray-500 text-center py-4">

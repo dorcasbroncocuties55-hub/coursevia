@@ -542,6 +542,7 @@ export async function processApprovedRefunds() {
             status: "processed",
             stripe_refund_id: stripeRefund.id,
             refund_method: "stripe_card",
+            processed_at: new Date().toISOString(),
             updated_at: new Date().toISOString(),
           })
           .eq("id", refund.id);

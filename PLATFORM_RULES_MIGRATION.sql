@@ -301,6 +301,30 @@ ALTER TABLE public.refunds ADD COLUMN IF NOT EXISTS stripe_payment_intent_id tex
 ALTER TABLE public.refunds ADD COLUMN IF NOT EXISTS stripe_refund_id text;
 ALTER TABLE public.refunds ADD COLUMN IF NOT EXISTS updated_at timestamptz NOT NULL DEFAULT now();
 
+DO $$
+DECLARE
+  status_constraint record;
+BEGIN
+  FOR status_constraint IN
+    SELECT conname
+    FROM pg_constraint
+    WHERE conrelid = 'public.refunds'::regclass
+      AND contype = 'c'
+      AND pg_get_constraintdef(oid) ILIKE '%status%'
+      AND pg_get_constraintdef(oid) ILIKE '%pending%'
+  LOOP
+    EXECUTE format(
+      'ALTER TABLE public.refunds DROP CONSTRAINT %I',
+      status_constraint.conname
+    );
+  END LOOP;
+
+  ALTER TABLE public.refunds
+    ADD CONSTRAINT refunds_status_check
+    CHECK (status IN ('pending','approved','rejected','processed'));
+END;
+$$;
+
 ALTER TABLE public.refunds ENABLE ROW LEVEL SECURITY;
 DROP POLICY IF EXISTS "Users see own refunds" ON public.refunds;
 CREATE POLICY "Users see own refunds"

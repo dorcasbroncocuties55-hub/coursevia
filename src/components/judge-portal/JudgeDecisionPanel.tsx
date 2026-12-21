@@ -228,27 +228,6 @@ export default function JudgeDecisionPanel({ caseId, judgeId, onDecisionMade }: 
     }
   };
 
-  const calculateRecommendedRefund = () => {
-    if (!caseDetails || !evidence.length) return caseDetails?.disputed_amount || 0;
-
-    // Simple algorithm based on evidence weight and type
-    const weightScores = { critical: 1.0, major: 0.8, normal: 0.6, minor: 0.4 };
-    const evidenceScore = evidence.reduce((acc, ev) => {
-      return acc + (weightScores[ev.evidence_weight as keyof typeof weightScores] || 0.5);
-    }, 0) / evidence.length;
-
-    // Provider vs Learner evidence ratio
-    const providerEvidence = evidence.filter(e => e.submitter_type === 'provider').length;
-    const learnerEvidence = evidence.filter(e => e.submitter_type === 'learner').length;
-    const evidenceRatio = learnerEvidence / (learnerEvidence + providerEvidence || 1);
-
-    // Calculate recommended percentage
-    const basePercentage = evidenceScore * evidenceRatio;
-    const recommendedPercentage = Math.min(Math.max(basePercentage, 0.1), 1.0);
-
-    return Math.round(caseDetails.disputed_amount * recommendedPercentage * 100) / 100;
-  };
-
   const getDecisionColor = (dec: string) => {
     switch (dec) {
       case 'approve': return 'text-green-400 border-green-400 bg-green-900';
@@ -297,8 +276,6 @@ export default function JudgeDecisionPanel({ caseId, judgeId, onDecisionMade }: 
       </div>
     );
   }
-
-  const recommendedRefund = calculateRecommendedRefund();
 
   return (
     <div className="space-y-6">
@@ -371,15 +348,13 @@ export default function JudgeDecisionPanel({ caseId, judgeId, onDecisionMade }: 
           </div>
         </div>
 
-        {/* AI Recommendation */}
-        <div className="bg-blue-900 border border-blue-700 rounded-lg p-4">
+        <div className="bg-slate-700 border border-slate-600 rounded-lg p-4">
           <div className="flex items-center space-x-3 mb-2">
-            <AlertTriangle className="text-blue-400" size={16} />
-            <span className="font-medium text-blue-200">AI Recommendation</span>
+            <AlertTriangle className="text-sky-300" size={16} />
+            <span className="font-medium text-slate-100">Evidence is for your review</span>
           </div>
-          <p className="text-blue-300 text-sm">
-            Based on evidence analysis: <strong>${recommendedRefund}</strong> refund
-            ({Math.round((recommendedRefund / caseDetails.disputed_amount) * 100)}% of disputed amount)
+          <p className="text-sm text-slate-300">
+            Evidence weight is submitted by the parties and is not an automated assessment of credibility or a suggested outcome.
           </p>
         </div>
       </div>
@@ -467,16 +442,8 @@ export default function JudgeDecisionPanel({ caseId, judgeId, onDecisionMade }: 
               >
                 Full Amount
               </button>
-              <button
-                onClick={() => setRefundAmount(recommendedRefund.toString())}
-                className="px-3 py-2 bg-blue-600 hover:bg-blue-500 text-white text-sm rounded-lg transition"
-              >
-                AI Suggested
-              </button>
             </div>
-            <p className="text-xs text-gray-400 mt-1">
-              Maximum: ${caseDetails.disputed_amount} • Recommended: ${recommendedRefund}
-            </p>
+            <p className="text-xs text-gray-400 mt-1">Maximum: ${caseDetails.disputed_amount}</p>
           </div>
         )}
 

@@ -22,6 +22,7 @@ import {
   UserPlus,
   Send,
   GraduationCap,
+  Scale,
   Menu,
   X,
 } from "lucide-react";
@@ -37,6 +38,7 @@ type NavItem = {
 const learnerNav: NavItem[] = [
   { label: "Dashboard", href: "/dashboard", icon: LayoutDashboard },
   { label: "Bookings", href: "/dashboard/bookings", icon: Calendar },
+  { label: "Court Room", href: "/dashboard/court-room", icon: Scale },
   { label: "Video Courses", href: "/dashboard/videos", icon: Video },
   { label: "Payments", href: "/dashboard/payment-methods", icon: CreditCard },
   { label: "Messages", href: "/dashboard/messages", icon: MessageSquare },

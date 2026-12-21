@@ -12,7 +12,7 @@ CREATE TABLE IF NOT EXISTS refunds (
   amount          numeric(10,2) NOT NULL DEFAULT 0,
   reason          text,
   reject_reason   text,
-  status          text NOT NULL DEFAULT 'pending' CHECK (status IN ('pending','processed','rejected')),
+  status          text NOT NULL DEFAULT 'pending' CHECK (status IN ('pending','approved','processed','rejected')),
   payment_type    text,
   content_title   text,
   processed_at    timestamptz,
@@ -26,6 +26,30 @@ ALTER TABLE refunds ADD COLUMN IF NOT EXISTS reject_reason text;
 ALTER TABLE refunds ADD COLUMN IF NOT EXISTS payment_type  text;
 ALTER TABLE refunds ADD COLUMN IF NOT EXISTS content_title text;
 ALTER TABLE refunds ADD COLUMN IF NOT EXISTS updated_at    timestamptz NOT NULL DEFAULT now();
+
+DO $$
+DECLARE
+  status_constraint record;
+BEGIN
+  FOR status_constraint IN
+    SELECT conname
+    FROM pg_constraint
+    WHERE conrelid = 'public.refunds'::regclass
+      AND contype = 'c'
+      AND pg_get_constraintdef(oid) ILIKE '%status%'
+      AND pg_get_constraintdef(oid) ILIKE '%pending%'
+  LOOP
+    EXECUTE format(
+      'ALTER TABLE public.refunds DROP CONSTRAINT %I',
+      status_constraint.conname
+    );
+  END LOOP;
+
+  ALTER TABLE public.refunds
+    ADD CONSTRAINT refunds_status_check
+    CHECK (status IN ('pending','approved','processed','rejected'));
+END;
+$$;
 
 -- 3. Indexes
 CREATE INDEX IF NOT EXISTS refunds_user_id_idx    ON refunds(user_id);

@@ -64,6 +64,7 @@ const SubscriptionCallback = lazy(() => import("./pages/billing/SubscriptionCall
 
 // New Learner Portal Pages
 const NewLearnerDashboard = lazy(() => import("./pages/learner/LearnerDashboard"));
+const LearnerCourtCases = lazy(() => import("./pages/learner/LearnerCourtCases"));
 const NewLearnerCourses = lazy(() => import("./pages/learner/LearnerCourses"));
 const LearnerCoursePlayer = lazy(() => import("./pages/learner/LearnerCoursePlayer"));
 const LearnerCourseReview = lazy(() => import("./pages/learner/CourseReview"));
@@ -375,6 +376,14 @@ const App = () => {
                       element={
                         <ProtectedRoute requiredRole="learner">
                           <NewLearnerBookings />
+                        </ProtectedRoute>
+                      }
+                    />
+                    <Route
+                      path="/dashboard/court-room"
+                      element={
+                        <ProtectedRoute requiredRole="learner">
+                          <LearnerCourtCases />
                         </ProtectedRoute>
                       }
                     />

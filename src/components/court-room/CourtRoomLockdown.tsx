@@ -17,7 +17,9 @@
  */
 
 import { useEffect, useRef, useState, useCallback } from "react";
+import { Link } from "react-router-dom";
 import { supabase } from "@/integrations/supabase/client";
+import ProfileAvatar from "@/components/shared/ProfileAvatar";
 import {
   Scale, User, Gavel, Send, Upload, FileText, Image, Video,
   Music, File, X, CheckCircle, AlertTriangle, Shield, Clock,
@@ -40,7 +42,9 @@ interface CaseDetails {
   assigned_judge_id?: string;
   judges?: { full_name: string; rank: string };
   learner_name?: string;
+  learner_avatar_url?: string | null;
   provider_name?: string;
+  provider_avatar_url?: string | null;
 }
 
 interface CaseMessage {
@@ -169,22 +173,24 @@ export default function CourtRoomLockdown({ userId, role, onMercyWindow }: Props
       // Fetch learner name
       const { data: learnerProfile } = await supabase
         .from("profiles")
-        .select("full_name")
+        .select("full_name, avatar_url")
         .eq("user_id", c.learner_id)
         .maybeSingle();
 
       // Fetch provider name
       const { data: providerProfile } = await supabase
         .from("profiles")
-        .select("full_name")
+        .select("full_name, avatar_url")
         .eq("user_id", c.provider_id)
         .maybeSingle();
 
       setCaseData({
         ...c,
         judges: c.judges ?? undefined,
-        learner_name: (learnerProfile as any)?.full_name || "Learner",
-        provider_name: (providerProfile as any)?.full_name || "Provider",
+        learner_name: learnerProfile?.full_name || "Learner",
+        learner_avatar_url: learnerProfile?.avatar_url,
+        provider_name: providerProfile?.full_name || "Provider",
+        provider_avatar_url: providerProfile?.avatar_url,
       });
 
       // Load messages
@@ -522,6 +528,12 @@ export default function CourtRoomLockdown({ userId, role, onMercyWindow }: Props
               }`}>
               {caseData.status.replace(/_/g, " ").toUpperCase()}
             </span>
+            <Link
+              to={`/court-room/${caseData.id}`}
+              className="rounded-lg border border-gray-600 px-3 py-2 text-sm font-medium text-white transition hover:border-[#0b7e84] hover:bg-gray-700"
+            >
+              Open case workspace
+            </Link>
           </div>
         </div>
       </header>
@@ -704,9 +716,9 @@ export default function CourtRoomLockdown({ userId, role, onMercyWindow }: Props
               <div className="w-9 h-9 bg-yellow-700 rounded-full flex items-center justify-center shrink-0">
                 <Gavel size={16} className="text-yellow-200" />
               </div>
-              <div>
+              <div className="min-w-0">
                 <p className="text-xs text-yellow-400 font-medium uppercase tracking-wide">Presiding Judge</p>
-                <p className="text-sm font-semibold text-yellow-100">
+                <p className="truncate text-sm font-semibold text-yellow-100">
                   {caseData.judges?.full_name || "Unassigned"}
                 </p>
                 {caseData.judges?.rank && (
@@ -719,12 +731,15 @@ export default function CourtRoomLockdown({ userId, role, onMercyWindow }: Props
           {/* Learner */}
           <div className="bg-green-900/60 border border-green-700 rounded-xl p-4">
             <div className="flex items-center gap-3">
-              <div className="w-9 h-9 bg-green-700 rounded-full flex items-center justify-center shrink-0">
-                <User size={16} className="text-green-200" />
-              </div>
-              <div>
+              <ProfileAvatar
+                src={caseData.learner_avatar_url}
+                name={caseData.learner_name}
+                className="h-10 w-10 shrink-0 border border-green-600"
+                fallbackClassName="bg-green-700 font-semibold text-green-100"
+              />
+              <div className="min-w-0">
                 <p className="text-xs text-green-400 font-medium uppercase tracking-wide">Complainant</p>
-                <p className="text-sm font-semibold text-green-100">{caseData.learner_name}</p>
+                <p className="truncate text-sm font-semibold text-green-100">{caseData.learner_name}</p>
                 <p className="text-xs text-green-400">Filed refund request</p>
               </div>
             </div>
@@ -733,12 +748,15 @@ export default function CourtRoomLockdown({ userId, role, onMercyWindow }: Props
           {/* Provider (you) */}
           <div className="bg-purple-900/60 border border-purple-700 rounded-xl p-4">
             <div className="flex items-center gap-3">
-              <div className="w-9 h-9 bg-purple-700 rounded-full flex items-center justify-center shrink-0">
-                <User size={16} className="text-purple-200" />
-              </div>
-              <div>
+              <ProfileAvatar
+                src={caseData.provider_avatar_url}
+                name={caseData.provider_name}
+                className="h-10 w-10 shrink-0 border border-purple-600"
+                fallbackClassName="bg-purple-700 font-semibold text-purple-100"
+              />
+              <div className="min-w-0">
                 <p className="text-xs text-purple-400 font-medium uppercase tracking-wide">Defendant (You)</p>
-                <p className="text-sm font-semibold text-purple-100">{caseData.provider_name}</p>
+                <p className="truncate text-sm font-semibold text-purple-100">{caseData.provider_name}</p>
                 <p className="text-xs text-purple-400 capitalize">{role}</p>
               </div>
             </div>

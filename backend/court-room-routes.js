@@ -325,7 +325,7 @@ export const courtRoomRoutes = (app, supabaseAdmin) => {
         'image/jpeg', 'image/png', 'image/gif', 'image/webp',
         'application/pdf', 'application/msword', 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
         'video/mp4', 'video/avi', 'video/mov', 'video/quicktime',
-        'audio/mp3', 'audio/wav', 'audio/m4a'
+        'audio/mp3', 'audio/wav', 'audio/m4a', 'text/plain'
       ];
 
       if (fileType && !allowedTypes.includes(fileType)) {
@@ -407,7 +407,7 @@ export const courtRoomRoutes = (app, supabaseAdmin) => {
   app.post("/api/court/case/:caseId/decision", async (req, res) => {
     try {
       const { caseId } = req.params;
-      const { decision, refundAmount, reasoning, newStatus = 'resolved' } = req.body;
+      const { decision, refundAmount, reasoning } = req.body;
       const judgeId = req.headers['x-judge-id'];
 
       if (!judgeId) {
@@ -438,15 +438,24 @@ export const courtRoomRoutes = (app, supabaseAdmin) => {
         return res.status(400).json({ message: "Case already resolved" });
       }
 
-      const finalRefundAmount = decision === 'approve'
-        ? (refundAmount || courtCase.disputed_amount)
-        : 0;
+      const requestedRefundAmount = Number(refundAmount);
+      if (decision === 'approve' && (
+        !Number.isFinite(requestedRefundAmount) ||
+        requestedRefundAmount <= 0 ||
+        requestedRefundAmount > Number(courtCase.disputed_amount)
+      )) {
+        return res.status(400).json({
+          message: `Refund amount must be greater than $0 and no more than $${courtCase.disputed_amount}`
+        });
+      }
+
+      const finalRefundAmount = decision === 'approve' ? requestedRefundAmount : 0;
 
       // Update court case
       const { error: updateError } = await supabaseAdmin
         .from('court_cases')
         .update({
-          status: newStatus,
+          status: 'resolved',
           refund_amount: finalRefundAmount,
           resolved_at: new Date().toISOString(),
           updated_at: new Date().toISOString()
@@ -457,14 +466,15 @@ export const courtRoomRoutes = (app, supabaseAdmin) => {
         throw updateError;
       }
 
-      // Update refund status based on decision
-      const refundStatus = decision === 'approve' ? 'processed' : 'rejected';
+      // Approval queues the refund for Stripe processing; it is not processed yet.
+      const refundStatus = decision === 'approve' ? 'approved' : 'rejected';
       const { error: refundError } = await supabaseAdmin
         .from('refunds')
         .update({
+          ...(decision === 'approve' ? { amount: finalRefundAmount } : {}),
           status: refundStatus,
           reject_reason: decision === 'reject' ? reasoning : null,
-          processed_at: decision === 'approve' ? new Date().toISOString() : null,
+          processed_at: null,
           updated_at: new Date().toISOString()
         })
         .eq('id', courtCase.refund_id);
@@ -498,7 +508,7 @@ export const courtRoomRoutes = (app, supabaseAdmin) => {
           sender_id: judgeId,
           sender_type: 'judge',
           message_type: 'decision',
-          content: `**CASE DECISION: ${decision.toUpperCase()}**\n\n${reasoning}\n\n${decision === 'approve' ? `Refund Amount: $${finalRefundAmount}` : 'No refund authorized'}`,
+          content: `**CASE DECISION: ${decision.toUpperCase()}**\n\n${reasoning}\n\n${decision === 'approve' ? `Refund approved for processing: $${finalRefundAmount}` : 'No refund authorized'}`,
           visible_to: ['learner', 'provider', 'judge']
         });
 
@@ -520,12 +530,6 @@ export const courtRoomRoutes = (app, supabaseAdmin) => {
         { decision, refund_amount: finalRefundAmount, reasoning },
         courtCase
       );
-
-      // If approved, process the actual refund (integrate with existing refund system)
-      if (decision === 'approve' && finalRefundAmount > 0) {
-        // This would integrate with the existing Stripe refund logic
-        // For now, just mark as processed - actual refund processing would happen via existing system
-      }
 
       res.json({
         success: true,

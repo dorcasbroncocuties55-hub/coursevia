@@ -6,6 +6,7 @@ import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
 import {
   Gavel,
+  ArrowUpRight,
   ArrowLeft,
   Search,
   FileText,
@@ -267,6 +268,13 @@ const JudgeCases = () => {
                           Resolved: {new Date(case_item.resolved_at).toLocaleDateString()}
                         </div>
                       )}
+                      <Button
+                        className="mt-3"
+                        size="sm"
+                        onClick={() => navigate(`/court-room/${case_item.id}`)}
+                      >
+                        Open case <ArrowUpRight className="ml-1 h-4 w-4" />
+                      </Button>
                     </div>
                   </div>
                 </CardContent>

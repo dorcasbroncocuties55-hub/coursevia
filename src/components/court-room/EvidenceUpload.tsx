@@ -148,6 +148,7 @@ export default function EvidenceUpload({ caseId, userId, judgeId, userRole, onEv
     if (!title.trim() || files.length === 0 || !currentUserId || uploading) return;
 
     setUploading(true);
+    const completedFileIds = new Set<string>();
 
     try {
       // Upload each file and create evidence records
@@ -211,6 +212,7 @@ export default function EvidenceUpload({ caseId, userId, judgeId, userRole, onEv
           }
 
           // Mark file as completed
+          completedFileIds.add(fileUpload.id);
           setFiles(prev => prev.map(f =>
             f.id === fileUpload.id
               ? { ...f, status: 'completed', progress: 100 }
@@ -234,10 +236,11 @@ export default function EvidenceUpload({ caseId, userId, judgeId, userRole, onEv
         }
       }
 
-      // Check if all uploads completed successfully
-      const allCompleted = files.every(f => f.status === 'completed');
+      if (completedFileIds.size > 0) {
+        onEvidenceUploaded();
+      }
 
-      if (allCompleted) {
+      if (completedFileIds.size === files.length) {
         // Reset form
         setFiles([]);
         setTitle('');
@@ -245,10 +248,10 @@ export default function EvidenceUpload({ caseId, userId, judgeId, userRole, onEv
         setEvidenceWeight('normal');
         setIsPublic(true);
 
-        // Notify parent component
-        onEvidenceUploaded();
-
         alert(`Successfully uploaded ${files.length} evidence file(s)!`);
+      } else if (completedFileIds.size > 0) {
+        setFiles(current => current.filter(file => !completedFileIds.has(file.id)));
+        alert(`Uploaded ${completedFileIds.size} file(s). Please retry the remaining files.`);
       }
 
     } catch (error) {
