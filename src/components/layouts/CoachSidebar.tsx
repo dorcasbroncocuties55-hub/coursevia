@@ -12,6 +12,7 @@ import {
   CreditCard,
   Settings,
   LogOut,
+  ArrowDownCircle,
 } from "lucide-react";
 import { toast } from "sonner";
 import { useNavigate } from "react-router-dom";
@@ -39,6 +40,7 @@ const NAV = [
   { href: "/coach/messages", label: "Messages", icon: MessageSquare },
   { href: "/coach/wallet", label: "Wallet", icon: Wallet },
   { href: "/coach/withdrawals", label: "Payouts", icon: CreditCard },
+  { href: "/coach/refunds", label: "Refunds", icon: ArrowDownCircle },
   { href: "/coach/settings", label: "Settings", icon: Settings },
 ];
 

@@ -27,7 +27,9 @@ import {
 } from "@/components/ui/dialog";
 import { useAuth } from "@/contexts/AuthContext";
 import { useAsync } from "@/lib/portalEngine";
+import { buildBackendUrl } from "@/lib/backendApi";
 import { supabase } from "@/integrations/supabase/client";
+import { Textarea } from "@/components/ui/textarea";
 import "./LearnerBookings.css";
 
 type BookingTab = "upcoming" | "past" | "cancelled";
@@ -266,7 +268,7 @@ function BookingCard({
 }
 
 export default function LearnerBookings() {
-  const { user, profile } = useAuth();
+  const { user, profile, session } = useAuth();
   const { data: bookings, loading, error, refetch } = useLearnerBookings(user?.id);
   const [activeTab, setActiveTab] = useState<BookingTab>("upcoming");
   const [calendarMonth, setCalendarMonth] = useState(new Date());
@@ -280,6 +282,7 @@ export default function LearnerBookings() {
   const [rescheduleDate, setRescheduleDate] = useState<Date>();
   const [rescheduleTime, setRescheduleTime] = useState("");
   const [actingId, setActingId] = useState<string | null>(null);
+  const [refundReviewReason, setRefundReviewReason] = useState("");
   const [reviewPromptBooking, setReviewPromptBooking] = useState<Booking | null>(null);
   const [reviewReminderSaving, setReviewReminderSaving] = useState(false);
 
@@ -414,6 +417,9 @@ export default function LearnerBookings() {
       : [],
     [rescheduleDate, reschedulingBooking, availability, busyBookings],
   );
+  const cancelWithin24Hours = cancelTarget
+    ? new Date(cancelTarget.scheduled_at).getTime() - Date.now() < 24 * 60 * 60 * 1000
+    : false;
 
   const openReschedule = async (booking: Booking) => {
     setReschedulingBooking(booking);
@@ -459,27 +465,35 @@ export default function LearnerBookings() {
     if (actingId) return;
     setReschedulingBooking(null);
     setCancelTarget(null);
+    setRefundReviewReason("");
     setAvailabilityError("");
   };
 
-  const cancelBooking = async () => {
+  const cancelBooking = async (action: "cancel" | "cancel_and_refund" | "request_review") => {
     if (!cancelTarget || !user?.id) return;
+    if (action === "request_review" && !refundReviewReason.trim()) {
+      toast.error("Add a reason so the refund team can review your request.");
+      return;
+    }
     setActingId(cancelTarget.id);
     try {
-      const { data, error: updateError } = await supabase
-        .from("bookings")
-        .update({ status: "cancelled" })
-        .eq("id", cancelTarget.id)
-        .eq("learner_id", user.id)
-        .eq("status", "confirmed")
-        .select("id")
-        .maybeSingle();
+      const response = await fetch(buildBackendUrl(`/api/bookings/${cancelTarget.id}/cancel`), {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          ...(session?.access_token ? { Authorization: `Bearer ${session.access_token}` } : {}),
+        },
+        body: JSON.stringify({
+          action,
+          ...(action === "request_review" ? { reason: refundReviewReason.trim() } : {}),
+        }),
+      });
+      const result = await response.json();
+      if (!response.ok) throw new Error(result.message || "Could not cancel this booking.");
 
-      if (updateError) throw updateError;
-      if (!data) throw new Error("This booking has changed and can no longer be cancelled.");
-
-      toast.success("Booking cancelled. The coach has been notified.");
+      toast.success(result.message || "Booking cancelled.");
       setCancelTarget(null);
+      setRefundReviewReason("");
       setActiveTab("cancelled");
       setSelectedDate(undefined);
       refetch();
@@ -851,19 +865,66 @@ export default function LearnerBookings() {
           ) : cancelTarget ? (
             <>
               <DialogHeader>
-                <DialogTitle>Cancel this session?</DialogTitle>
+                <DialogTitle>
+                  {cancelWithin24Hours ? "Cancel within 24 hours?" : "Cancel this session?"}
+                </DialogTitle>
                 <DialogDescription>
-                  Your session with {cancelTarget.coach_name} on {format(new Date(cancelTarget.scheduled_at), "EEEE, MMMM d 'at' h:mm a")} will be cancelled. Both you and the coach will be notified.
+                  {cancelWithin24Hours
+                    ? `Your session with ${cancelTarget.coach_name} on ${format(new Date(cancelTarget.scheduled_at), "EEEE, MMMM d 'at' h:mm a")} will be cancelled. A refund is not automatic this close to the session. You can cancel without a refund or ask the admin team to review a refund request.`
+                    : `Your session with ${cancelTarget.coach_name} on ${format(new Date(cancelTarget.scheduled_at), "EEEE, MMMM d 'at' h:mm a")} will be cancelled. If you paid for it, a refund will be sent to your original payment method. Both you and the coach will be notified.`}
                 </DialogDescription>
               </DialogHeader>
+              {cancelWithin24Hours && (
+                <div className="space-y-2">
+                  <label htmlFor="refund-review-reason" className="text-sm font-medium">
+                    Reason for refund review
+                  </label>
+                  <Textarea
+                    id="refund-review-reason"
+                    value={refundReviewReason}
+                    onChange={(event) => setRefundReviewReason(event.target.value)}
+                    placeholder="Explain why you believe this booking should be refunded."
+                    rows={3}
+                    maxLength={1000}
+                  />
+                </div>
+              )}
               <DialogFooter>
                 <button type="button" className="learner-bookings__dialog-secondary" onClick={closeDialog} disabled={Boolean(actingId)}>
                   Keep booking
                 </button>
-                <button type="button" className="learner-bookings__dialog-danger" onClick={cancelBooking} disabled={Boolean(actingId)}>
-                  {actingId && <LoaderCircle size={15} className="animate-spin" />}
-                  Cancel session
-                </button>
+                {cancelWithin24Hours ? (
+                  <>
+                    <button
+                      type="button"
+                      className="learner-bookings__dialog-secondary"
+                      onClick={() => cancelBooking("cancel")}
+                      disabled={Boolean(actingId)}
+                    >
+                      {actingId === cancelTarget.id && <LoaderCircle size={15} className="animate-spin" />}
+                      Cancel without refund
+                    </button>
+                    <button
+                      type="button"
+                      className="learner-bookings__dialog-danger"
+                      onClick={() => cancelBooking("request_review")}
+                      disabled={Boolean(actingId) || !refundReviewReason.trim()}
+                    >
+                      {actingId === cancelTarget.id && <LoaderCircle size={15} className="animate-spin" />}
+                      Cancel and request review
+                    </button>
+                  </>
+                ) : (
+                  <button
+                    type="button"
+                    className="learner-bookings__dialog-danger"
+                    onClick={() => cancelBooking("cancel_and_refund")}
+                    disabled={Boolean(actingId)}
+                  >
+                    {actingId === cancelTarget.id && <LoaderCircle size={15} className="animate-spin" />}
+                    Cancel and refund
+                  </button>
+                )}
               </DialogFooter>
             </>
           ) : null}

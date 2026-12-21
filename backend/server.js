@@ -952,6 +952,184 @@ app.post("/api/bookings/:bookingId/cancel-pending", async (req, res) => {
   }
 });
 
+app.post("/api/bookings/:bookingId/cancel", async (req, res) => {
+  try {
+    if (!supabaseAdmin) return res.status(503).json({ message: "Booking service is unavailable." });
+    const user = await getAuthenticatedUser(req);
+    if (!user) return res.status(401).json({ message: "Please sign in to cancel this booking." });
+
+    const { action, reason } = req.body || {};
+    if (!["cancel", "cancel_and_refund", "request_review"].includes(action)) {
+      return res.status(400).json({ message: "Choose a valid cancellation option." });
+    }
+    if (action === "request_review" && (!reason || typeof reason !== "string" || !reason.trim())) {
+      return res.status(400).json({ message: "A reason is required to request a refund review." });
+    }
+
+    const { data: booking, error: bookingError } = await supabaseAdmin
+      .from("bookings")
+      .select("id, learner_id, scheduled_at, status")
+      .eq("id", req.params.bookingId)
+      .eq("learner_id", user.id)
+      .maybeSingle();
+    if (bookingError) throw bookingError;
+    if (!booking) return res.status(404).json({ message: "This booking could not be found." });
+    if (booking.status !== "confirmed") {
+      return res.status(409).json({ message: "Only confirmed bookings can be cancelled." });
+    }
+
+    const startsAt = new Date(booking.scheduled_at);
+    const hoursUntilStart = (startsAt.getTime() - Date.now()) / (60 * 60 * 1000);
+    if (!Number.isFinite(hoursUntilStart) || hoursUntilStart <= 0) {
+      return res.status(409).json({ message: "This session has already started and can no longer be cancelled." });
+    }
+    if (action === "cancel_and_refund" && hoursUntilStart < 24) {
+      return res.status(409).json({ message: "Automatic refunds are only available when cancelling at least 24 hours before the session." });
+    }
+    if (action === "request_review" && hoursUntilStart >= 24) {
+      return res.status(409).json({ message: "For cancellations at least 24 hours before the session, use the automatic refund option." });
+    }
+
+    let payment = null;
+    if (action !== "cancel") {
+      const { data: candidatePayments, error: paymentsError } = await supabaseAdmin
+        .from("payments")
+        .select("id, amount, status, stripe_payment_intent_id, admin_notes")
+        .eq("payer_id", user.id)
+        .eq("payment_type", "booking")
+        .in("status", ["success", "completed", "approved"])
+        .order("created_at", { ascending: false })
+        .limit(20);
+      if (paymentsError) throw paymentsError;
+      payment = (candidatePayments || []).find((candidate) =>
+        String(candidate.admin_notes || "").split("|").some((field) => field.trim() === `content_id:${booking.id}`),
+      ) || null;
+    }
+    if (action === "request_review" && !payment) {
+      return res.status(409).json({ message: "We couldn't find a completed payment for this booking, so a refund review cannot be opened." });
+    }
+
+    if (action === "cancel_and_refund" && payment && !stripe) {
+      return res.status(503).json({ message: "Automatic refunds are temporarily unavailable. Your booking has not been cancelled; please try again or contact support." });
+    }
+
+    if (payment && action !== "cancel") {
+      const { data: existingRefund, error: existingRefundError } = await supabaseAdmin
+        .from("refunds")
+        .select("id, status")
+        .eq("booking_id", booking.id)
+        .in("status", ["pending", "processed"])
+        .limit(1)
+        .maybeSingle();
+      if (existingRefundError) throw existingRefundError;
+      if (existingRefund) {
+        return res.status(409).json({ message: "A refund request already exists for this booking." });
+      }
+    }
+
+    let stripeRefund = null;
+    if (action === "cancel_and_refund" && payment) {
+      try {
+        let paymentIntentId = payment.stripe_payment_intent_id;
+        const checkoutSessionId = String(payment.admin_notes || "").match(/checkout_session:([^\s|]+)/)?.[1];
+        if (!paymentIntentId && checkoutSessionId) {
+          const checkoutSession = await stripe.checkout.sessions.retrieve(checkoutSessionId);
+          paymentIntentId = typeof checkoutSession.payment_intent === "string"
+            ? checkoutSession.payment_intent
+            : checkoutSession.payment_intent?.id;
+        }
+        if (!paymentIntentId) {
+          return res.status(503).json({ message: "We couldn't verify the original payment method, so the booking was not cancelled. Please contact support." });
+        }
+        stripeRefund = await stripe.refunds.create(
+          {
+            payment_intent: paymentIntentId,
+            reason: "requested_by_customer",
+            metadata: { booking_id: booking.id, learner_id: user.id },
+          },
+          { idempotencyKey: `booking-cancel-refund-${booking.id}` },
+        );
+      } catch (refundError) {
+        console.error("[Booking] Could not automatically refund cancellation:", refundError);
+        return res.status(502).json({ message: "We couldn't initiate the refund, so the booking was not cancelled. Please try again or contact support." });
+      }
+    }
+
+    let refundRecord = null;
+    if (payment && action !== "cancel") {
+      const { data, error: refundInsertError } = await supabaseAdmin
+        .from("refunds")
+        .insert({
+          user_id: user.id,
+          payment_id: payment.id,
+          booking_id: booking.id,
+          amount: safeNumber(payment.amount),
+          reason: action === "request_review" ? reason.trim() : "Cancellation at least 24 hours before session",
+          status: action === "request_review" ? "pending" : "processed",
+          payment_type: "booking",
+          content_title: null,
+          processed_at: action === "cancel_and_refund" ? new Date().toISOString() : null,
+          refund_method: action === "cancel_and_refund" ? "stripe_original" : null,
+          stripe_refund_id: stripeRefund?.id || null,
+        })
+        .select("id")
+        .single();
+      if (refundInsertError) {
+        console.error("[Booking] Stripe refund was initiated but refund history could not be saved:", refundInsertError);
+        return res.status(500).json({ message: "The refund was initiated, but we couldn't save its record. Please contact support before retrying." });
+      }
+      refundRecord = data;
+    }
+
+    const { data: cancelledBooking, error: cancelError } = await supabaseAdmin
+      .from("bookings")
+      .update({ status: "cancelled", updated_at: new Date().toISOString() })
+      .eq("id", booking.id)
+      .eq("learner_id", user.id)
+      .eq("status", "confirmed")
+      .select("id")
+      .maybeSingle();
+    if (cancelError || !cancelledBooking) {
+      if (refundRecord?.id && !stripeRefund) {
+        const { error: cleanupError } = await supabaseAdmin.from("refunds").delete().eq("id", refundRecord.id);
+        if (cleanupError) console.error("[Booking] Could not remove refund record after cancellation failed:", cleanupError);
+      }
+      if (stripeRefund) {
+        console.error("[Booking] Refund completed but booking cancellation did not complete.", {
+          bookingId: booking.id,
+          refundId: stripeRefund.id,
+          error: cancelError,
+        });
+        return res.status(500).json({ message: "Your refund was initiated, but the booking could not be updated. Please contact support before taking further action." });
+      }
+      if (cancelError) throw cancelError;
+      return res.status(409).json({ message: "This booking changed and could not be cancelled." });
+    }
+
+    if (action === "cancel_and_refund" && payment) {
+      return res.json({
+        success: true,
+        message: "Booking cancelled. Your refund has been sent to the original payment method; your bank may take 5–10 business days to post it.",
+      });
+    }
+    if (action === "request_review" && payment) {
+      return res.json({
+        success: true,
+        message: "Booking cancelled and refund review requested. The admin team will review your reason and notify you of the decision.",
+      });
+    }
+    return res.json({
+      success: true,
+      message: action === "cancel"
+        ? "Booking cancelled. No refund was requested."
+        : "Booking cancelled. No payment was found for this booking, so no refund was needed.",
+    });
+  } catch (error) {
+    console.error("[Booking] Could not cancel confirmed booking:", error);
+    return res.status(500).json({ message: error instanceof Error ? error.message : "Could not cancel this booking." });
+  }
+});
+
 app.post("/api/checkout/initialize", async (req, res) => {
   try {
     const { email, user_id: userId, type, amount, content_id: contentId, content_title: contentTitle, plan, callback_url: callbackUrl } = req.body || {};

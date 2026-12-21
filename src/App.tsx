@@ -12,6 +12,8 @@ import { isJudgePortalDomain, getJudgePortalRedirect } from "@/utils/subdomainRo
 import ProtectedRoute from "@/components/ProtectedRoute";
 import AuthDecisionGuard from "./components/AuthDecisionGuard";
 import CreatorLayout from "@/components/layouts/CreatorLayout";
+import CoachLayout from "@/components/layouts/CoachLayout";
+import TherapistLayout from "@/components/layouts/TherapistLayout";
 import WelcomeBanner from "@/components/WelcomeBanner";
 
 // Public pages
@@ -89,6 +91,9 @@ const CoachMessages = lazy(() => import("./pages/coach/CoachMessages"));
 const CoachWallet = lazy(() => import("./pages/dashboard/WalletPage").then(m => ({ default: m.CoachWallet })));
 const CoachPayout = lazy(() => import("./pages/coach/CoachPayout"));
 const CoachSettings = lazy(() => import("./pages/coach/CoachSettings"));
+const ProviderRefunds = lazy(() =>
+  import("./components/shared/ProviderRefunds").then((module) => ({ default: module.ProviderRefunds }))
+);
 
 // Legacy coach pages (old dashboard) - COMMENTED OUT - files removed
 // const CoachProfile = lazy(() => import("./pages/coach/CoachProfile"));
@@ -96,7 +101,6 @@ const CoachSettings = lazy(() => import("./pages/coach/CoachSettings"));
 // const CoachCalendar = lazy(() => import("./pages/coach/CoachCalendar"));
 // const CoachReviews = lazy(() => import("./pages/coach/CoachReviews"));
 // const CoachContent = lazy(() => import("./pages/coach/CoachContent"));
-// const CoachRefunds = lazy(() => import("./pages/coach/CoachRefunds"));
 // const CoachUploadVideo = lazy(() => import("./pages/coach/CoachUploadVideo"));
 
 // Therapist portal pages (Figma redesign)
@@ -723,16 +727,16 @@ const App = () => {
                       }
                     />
                     */}
-                    {/* COMMENTED OUT - CoachRefunds component removed
                     <Route
                       path="/coach/refunds"
                       element={
                         <ProtectedRoute requiredRole="coach">
-                          <PortalRestrictionGuard role="coach"><CoachRefunds /></PortalRestrictionGuard>
+                          <PortalRestrictionGuard role="coach">
+                            <CoachLayout><ProviderRefunds role="coach" /></CoachLayout>
+                          </PortalRestrictionGuard>
                         </ProtectedRoute>
                       }
                     />
-                    */}
 
                     <Route
                       path="/therapist/dashboard"
@@ -803,6 +807,16 @@ const App = () => {
                       element={
                         <ProtectedRoute requiredRole="therapist">
                           <PortalRestrictionGuard role="therapist"><TherapistWithdrawals /></PortalRestrictionGuard>
+                        </ProtectedRoute>
+                      }
+                    />
+                    <Route
+                      path="/therapist/refunds"
+                      element={
+                        <ProtectedRoute requiredRole="therapist">
+                          <PortalRestrictionGuard role="therapist">
+                            <TherapistLayout><ProviderRefunds role="therapist" /></TherapistLayout>
+                          </PortalRestrictionGuard>
                         </ProtectedRoute>
                       }
                     />
