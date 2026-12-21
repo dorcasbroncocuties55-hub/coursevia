@@ -22,6 +22,7 @@ ALTER TABLE public.judges
 ALTER TABLE public.judges ENABLE ROW LEVEL SECURITY;
 
 DROP POLICY IF EXISTS "Allow public judge signup" ON public.judges;
+DROP POLICY IF EXISTS "Allow public judge applications" ON public.judges;
 CREATE POLICY "Allow public judge applications" ON public.judges
   FOR INSERT TO anon, authenticated
   WITH CHECK (
