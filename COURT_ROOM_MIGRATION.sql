@@ -12,7 +12,6 @@ CREATE TABLE IF NOT EXISTS judges (
   phone           text,
   specialization  text[] DEFAULT '{}', -- ['payment_disputes', 'booking_conflicts', 'content_issues']
   status          text NOT NULL DEFAULT 'pending' CHECK (status IN ('pending','active','suspended','inactive')),
-  rank            text NOT NULL DEFAULT 'junior' CHECK (rank IN ('junior','senior','chief')),
   hire_date       timestamptz DEFAULT now(),
   last_login      timestamptz,
   created_at      timestamptz NOT NULL DEFAULT now(),
@@ -510,11 +509,11 @@ CREATE TRIGGER create_court_case_trigger
   FOR EACH ROW EXECUTE FUNCTION create_court_case_for_refund();
 
 -- 14. Insert sample judges for testing
-INSERT INTO judges (email, full_name, specialization, status, rank) VALUES
-  ('chief.judge@coursevia.com', 'Chief Justice Sarah Chen', '{"payment_disputes","booking_conflicts","content_issues"}', 'active', 'chief'),
-  ('senior.judge1@coursevia.com', 'Judge Michael Rodriguez', '{"payment_disputes","booking_conflicts"}', 'active', 'senior'),
-  ('judge1@coursevia.com', 'Judge Emily Thompson', '{"booking_conflicts"}', 'active', 'junior'),
-  ('judge2@coursevia.com', 'Judge David Kim', '{"content_issues","payment_disputes"}', 'active', 'junior')
+INSERT INTO judges (email, full_name, specialization, status) VALUES
+  ('chief.judge@coursevia.com', 'Sarah Chen', '{"payment_disputes","booking_conflicts","content_issues"}', 'active'),
+  ('senior.judge1@coursevia.com', 'Michael Rodriguez', '{"payment_disputes","booking_conflicts"}', 'active'),
+  ('judge1@coursevia.com', 'Emily Thompson', '{"booking_conflicts"}', 'active'),
+  ('judge2@coursevia.com', 'David Kim', '{"content_issues","payment_disputes"}', 'active')
 ON CONFLICT (email) DO NOTHING;
 
 -- 16. Update refunds table to link with court cases

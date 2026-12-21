@@ -114,7 +114,7 @@ export const courtRoomRoutes = (app, supabaseAdmin) => {
           case_participants(*),
           dispute_evidence(*),
           case_messages(*),
-          judges(full_name, email, rank),
+          judges(full_name, email),
           judge_case_assignments(*)
         `)
         .eq('id', caseId)

@@ -22,7 +22,6 @@ interface Judge {
   specialization?: string[];
   years_experience?: number;
   professional_background?: string;
-  rank: string;
   status: 'pending' | 'active' | 'suspended' | 'rejected';
   cases_handled?: number;
   success_rate?: number;

@@ -346,7 +346,6 @@ async function assignJudgeToCase(caseId) {
       .select(`
         id,
         specialization,
-        rank,
         case_load,
         judge_availability!inner (is_available)
       `)
@@ -374,14 +373,7 @@ async function assignJudgeToCase(caseId) {
         score += 20;
       }
 
-      const rankBonus = { senior: 30, associate: 20, junior: 10 };
-      score += rankBonus[judge.rank] || 0;
-
       score -= (judge.case_load || 0) * 5;
-
-      if (courtCase.complexity_score >= 7 && judge.rank === 'senior') {
-        score += 25;
-      }
 
       return { ...judge, score };
     });

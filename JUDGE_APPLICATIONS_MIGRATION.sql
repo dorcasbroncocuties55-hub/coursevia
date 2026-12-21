@@ -14,6 +14,9 @@ ALTER TABLE public.judges
   ADD COLUMN IF NOT EXISTS confidentiality_accepted boolean NOT NULL DEFAULT false,
   ADD COLUMN IF NOT EXISTS impartiality_accepted boolean NOT NULL DEFAULT false;
 
+ALTER TABLE public.judges DROP CONSTRAINT IF EXISTS judges_rank_check;
+ALTER TABLE public.judges DROP COLUMN IF EXISTS rank;
+
 ALTER TABLE public.judges DROP CONSTRAINT IF EXISTS judges_status_check;
 ALTER TABLE public.judges
   ADD CONSTRAINT judges_status_check
@@ -27,7 +30,6 @@ CREATE POLICY "Allow public judge applications" ON public.judges
   FOR INSERT TO anon, authenticated
   WITH CHECK (
     status = 'pending'
-    AND rank = 'junior'
     AND confidentiality_accepted = true
     AND impartiality_accepted = true
   );

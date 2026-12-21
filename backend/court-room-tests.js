@@ -43,7 +43,6 @@ const generateTestData = {
     full_name: 'Judge Test Smith',
     email: 'judge.test@coursevia.com',
     specialization: ['service_quality', 'billing_dispute'],
-    rank: 'associate',
     case_load: 3,
     ...overrides
   })
@@ -227,19 +226,16 @@ export const courtRoomTestSuite = {
       await testUtils.createTestJudge({
         email: 'judge1@test.com',
         specialization: ['service_quality'],
-        rank: 'senior',
         case_load: 2
       }),
       await testUtils.createTestJudge({
         email: 'judge2@test.com',
         specialization: ['billing_dispute'],
-        rank: 'associate',
         case_load: 1
       }),
       await testUtils.createTestJudge({
         email: 'judge3@test.com',
         specialization: ['service_quality', 'general'],
-        rank: 'associate',
         case_load: 0
       })
     ];

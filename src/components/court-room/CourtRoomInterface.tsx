@@ -58,7 +58,6 @@ interface CaseDetails {
   judges?: {
     full_name: string;
     email: string;
-    rank: string;
   };
 }
 
@@ -93,7 +92,7 @@ export default function CourtRoomInterface({ caseId, userId, judgeId, userRole }
           .from('court_cases')
           .select(`
             *,
-            judges(full_name, email, rank)
+            judges(full_name, email)
           `)
           .eq('id', caseId)
           .single();
@@ -425,9 +424,6 @@ export default function CourtRoomInterface({ caseId, userId, judgeId, userRole }
                     <div>
                       <p className="font-medium text-yellow-200">Presiding Judge</p>
                       <p className="text-sm text-yellow-300">{caseDetails.judges?.full_name || 'Unassigned'}</p>
-                      {caseDetails.judges?.rank && (
-                        <p className="text-xs text-yellow-400 capitalize">{caseDetails.judges.rank} Judge</p>
-                      )}
                     </div>
                   </div>
                 </div>

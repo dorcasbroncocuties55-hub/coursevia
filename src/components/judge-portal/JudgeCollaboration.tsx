@@ -1,5 +1,5 @@
 import { useState, useEffect, useRef } from "react";
-import { Send, MessageCircle, Scale, Users, AlertTriangle, FileText, Eye, Clock, Star } from "lucide-react";
+import { Send, MessageCircle, Scale, Users, AlertTriangle, FileText, Eye, Clock } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 
 interface CollaborationProps {
@@ -7,7 +7,6 @@ interface CollaborationProps {
   judgeData: {
     id: string;
     full_name: string;
-    rank: string;
   };
 }
 
@@ -15,7 +14,6 @@ interface JudgeMessage {
   id: string;
   sender_id: string;
   sender_name: string;
-  sender_rank: string;
   recipient_id?: string;
   recipient_name?: string;
   case_id?: string;
@@ -31,7 +29,6 @@ interface JudgeMessage {
 interface Judge {
   id: string;
   full_name: string;
-  rank: string;
   specialization: string[];
   status: string;
   last_login?: string;
@@ -86,10 +83,10 @@ export default function JudgeCollaboration({ judgeId, judgeData }: Collaboration
     try {
       const { data, error } = await supabase
         .from('judges')
-        .select('*')
+        .select('id, full_name, specialization, status, last_login')
         .eq('status', 'active')
         .neq('id', judgeId)
-        .order('rank', { ascending: false });
+        .order('full_name', { ascending: true });
 
       if (error) throw error;
       setJudges(data || []);
@@ -106,8 +103,8 @@ export default function JudgeCollaboration({ judgeId, judgeData }: Collaboration
         .from('judge_messages')
         .select(`
           *,
-          sender:judges!sender_id(full_name, rank),
-          recipient:judges!recipient_id(full_name, rank),
+          sender:judges!sender_id(full_name),
+          recipient:judges!recipient_id(full_name),
           case:court_cases(case_number)
         `)
         .or(`sender_id.eq.${judgeId},recipient_id.eq.${judgeId}`)
@@ -118,7 +115,6 @@ export default function JudgeCollaboration({ judgeId, judgeData }: Collaboration
       const formattedMessages = (data || []).map(msg => ({
         ...msg,
         sender_name: msg.sender?.full_name || 'Unknown',
-        sender_rank: msg.sender?.rank || 'junior',
         recipient_name: msg.recipient?.full_name,
         case_number: msg.case?.case_number,
         is_read: msg.recipient_id === judgeId ? msg.is_read : true
@@ -242,15 +238,6 @@ export default function JudgeCollaboration({ judgeId, judgeData }: Collaboration
     }
   };
 
-  const getRankColor = (rank: string) => {
-    switch (rank) {
-      case 'chief': return 'text-yellow-400';
-      case 'senior': return 'text-blue-400';
-      case 'junior': return 'text-green-400';
-      default: return 'text-gray-400';
-    }
-  };
-
   const getUnreadCount = () => {
     return messages.filter(msg => msg.recipient_id === judgeId && !msg.is_read).length;
   };
@@ -366,16 +353,6 @@ export default function JudgeCollaboration({ judgeId, judgeData }: Collaboration
                           {message.sender_id === judgeId ? 'To: ' : 'From: '}
                           {message.sender_id === judgeId ? message.recipient_name : message.sender_name}
                         </span>
-                        <span className={`text-xs capitalize ${getRankColor(
-                          message.sender_id === judgeId ? 
-                          judges.find(j => j.id === message.recipient_id)?.rank || 'junior' :
-                          message.sender_rank
-                        )}`}>
-                          {message.sender_id === judgeId ? 
-                            judges.find(j => j.id === message.recipient_id)?.rank || 'junior' :
-                            message.sender_rank
-                          } Judge
-                        </span>
                       </div>
                       
                       <span className={`px-2 py-1 rounded-full text-xs ${getPriorityColor(message.priority)}`}>
@@ -474,7 +451,7 @@ export default function JudgeCollaboration({ judgeId, judgeData }: Collaboration
                 <option value="">Select a judge...</option>
                 {judges.map((judge) => (
                   <option key={judge.id} value={judge.id}>
-                    {judge.full_name} ({judge.rank} Judge) - {judge.specialization.join(', ')}
+                  {judge.full_name} - {judge.specialization.join(', ')}
                   </option>
                 ))}
               </select>

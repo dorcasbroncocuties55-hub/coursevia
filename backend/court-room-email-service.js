@@ -520,7 +520,7 @@ export const courtRoomEmailService = {
 
     const { data, error } = await supabase
       .from('judges')
-      .select('email, full_name, rank')
+      .select('email, full_name')
       .eq('id', judgeId)
       .single();
 

@@ -109,7 +109,6 @@ const JudgePortalApp = () => {
       <Route path="/" element={<Navigate to="/judge-portal/dashboard" replace />} />
       <Route path="/login" element={<Navigate to="/judge-portal/dashboard" replace />} />
       <Route path="/dashboard" element={<JudgeDashboard />} />
-      <Route path="/rankings" element={<Navigate to="/judge-portal/guidelines" replace />} />
       <Route path="/profile" element={<JudgeProfile />} />
       <Route path="/cases" element={<JudgeCases />} />
       <Route path="/guidelines" element={<JudgeGuidelines />} />

@@ -2,7 +2,7 @@
  * LearnerCourtRoom
  *
  * Full-screen court room view for the learner who filed a refund.
- * Shows: judge name + rank, provider name, live chat, evidence upload.
+ * Shows: judge name, provider name, live chat, evidence upload.
  * Returns null if the learner has no active court case.
  *
  * Usage: render at the top of LearnerDashboard (and any learner page
@@ -31,7 +31,7 @@ interface CaseDetails {
   learner_id: string;
   provider_id: string;
   assigned_judge_id?: string;
-  judges?: { full_name: string; rank: string };
+  judges?: { full_name: string };
   learner_name?: string;
   learner_avatar_url?: string | null;
   provider_name?: string;
@@ -120,7 +120,7 @@ export default function LearnerCourtRoom({ userId }: Props) {
           id, case_number, dispute_type, status, priority_level,
           disputed_amount, opened_at, learner_id, provider_id,
           assigned_judge_id,
-          judges ( full_name, rank )
+          judges ( full_name )
         `)
         .eq("learner_id", userId)
         .in("status", ["open", "under_review", "in_progress"])
@@ -512,9 +512,6 @@ export default function LearnerCourtRoom({ userId }: Props) {
                 <p className="truncate text-sm font-semibold text-yellow-100">
                   {caseData.judges?.full_name || "Unassigned"}
                 </p>
-                {caseData.judges?.rank && (
-                  <p className="text-xs text-yellow-400 capitalize">{caseData.judges.rank} Judge</p>
-                )}
               </div>
             </div>
           </div>

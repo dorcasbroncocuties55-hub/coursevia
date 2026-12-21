@@ -105,7 +105,6 @@ export default function JudgeSignup() {
       professional_background: form.background.trim(),
       confidentiality_accepted: form.confidentiality,
       impartiality_accepted: form.impartiality,
-      rank: "junior",
       status: "pending",
     });
     setIsSubmitting(false);

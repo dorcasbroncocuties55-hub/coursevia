@@ -5,7 +5,7 @@
  * an active court case.  Renders the entire court-room experience inline so
  * the provider never needs to navigate away:
  *   - Case header  (case number, disputed amount, dispute type)
- *   - Participants (judge name + rank, learner name, provider name)
+ *   - Participants (judge name, learner name, provider name)
  *   - Live chat    (real-time via Supabase channel)
  *   - Evidence     (upload + gallery — both sides can submit)
  *   - Mercy banner (shown when mercy window is active with countdown)
@@ -40,7 +40,7 @@ interface CaseDetails {
   learner_id: string;
   provider_id: string;
   assigned_judge_id?: string;
-  judges?: { full_name: string; rank: string };
+  judges?: { full_name: string };
   learner_name?: string;
   learner_avatar_url?: string | null;
   provider_name?: string;
@@ -153,7 +153,7 @@ export default function CourtRoomLockdown({ userId, role, onMercyWindow }: Props
           id, case_number, dispute_type, status, priority_level,
           disputed_amount, opened_at, learner_id, provider_id,
           assigned_judge_id,
-          judges ( full_name, rank )
+          judges ( full_name )
         `)
         .eq("provider_id", userId)
         .in("status", ["open", "under_review", "in_progress"])
@@ -721,9 +721,6 @@ export default function CourtRoomLockdown({ userId, role, onMercyWindow }: Props
                 <p className="truncate text-sm font-semibold text-yellow-100">
                   {caseData.judges?.full_name || "Unassigned"}
                 </p>
-                {caseData.judges?.rank && (
-                  <p className="text-xs text-yellow-400 capitalize">{caseData.judges.rank} Judge</p>
-                )}
               </div>
             </div>
           </div>

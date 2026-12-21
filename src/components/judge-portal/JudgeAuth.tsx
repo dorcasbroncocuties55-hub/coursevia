@@ -130,8 +130,7 @@ export default function JudgeAuth({ onAuthSuccess }: JudgeAuthProps) {
           full_name: formData.fullName,
           phone: formData.phone,
           specialization: formData.specialization,
-          status: 'pending', // Requires approval
-          rank: 'junior'
+          status: 'pending'
         });
 
       if (judgeError) {
