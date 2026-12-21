@@ -309,7 +309,7 @@ const AdminJudges = () => {
                         {judge.years_experience && (
                           <div className="text-sm">{judge.years_experience} years</div>
                         )}
-                        {judge.specialization?.length ? (
+                        {judge.specialization?.length > 0 && (
                           <div className="text-xs text-gray-600">{judge.specialization.join(', ')}</div>
                         )}
                       </div>
