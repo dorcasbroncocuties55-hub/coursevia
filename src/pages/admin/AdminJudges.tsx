@@ -1,400 +1,419 @@
-import { useState, useEffect } from 'react';
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
-import { Button } from "@/components/ui/button";
-import { Badge } from "@/components/ui/badge";
-import { Input } from "@/components/ui/input";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
-import { Alert, AlertDescription } from "@/components/ui/alert";
-import DashboardLayout from "@/components/layouts/DashboardLayout";
-import { Gavel, Search, CheckCircle, XCircle, Clock, Phone, MapPin } from 'lucide-react';
+import { useEffect, useMemo, useState } from 'react';
+import { AlertCircle, ArrowUpRight, Check, CheckCircle2, Clock3, FileText, Mail, MapPin, Phone, RefreshCw, Search, ShieldCheck, UserRound, Users, X } from 'lucide-react';
+import DashboardLayout from '@/components/layouts/DashboardLayout';
+import { Alert, AlertDescription } from '@/components/ui/alert';
+import { Badge } from '@/components/ui/badge';
+import { Button } from '@/components/ui/button';
+import { Card, CardContent } from '@/components/ui/card';
+import { Input } from '@/components/ui/input';
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/ui/dialog';
 import { supabase } from '@/integrations/supabase/client';
-import { toast } from "sonner";
+import { toast } from 'sonner';
 
-interface Judge {
+type JudgeStatus = 'pending' | 'active' | 'suspended' | 'rejected' | 'inactive';
+type StatusFilter = 'all' | 'pending' | 'active' | 'suspended' | 'rejected';
+
+interface JudgeApplication {
   id: string;
   email: string;
   full_name: string;
-  phone?: string;
-  country?: string;
-  state?: string;
-  timezone?: string;
-  specialization?: string[];
-  years_experience?: number;
-  professional_background?: string;
-  status: 'pending' | 'active' | 'suspended' | 'rejected';
-  cases_handled?: number;
-  success_rate?: number;
+  phone?: string | null;
+  country?: string | null;
+  state?: string | null;
+  timezone?: string | null;
+  specialization?: string[] | null;
+  years_experience?: number | null;
+  professional_background?: string | null;
+  confidentiality_accepted?: boolean;
+  impartiality_accepted?: boolean;
+  status: JudgeStatus;
   created_at: string;
 }
 
+const statusLabels: Record<JudgeStatus, string> = {
+  pending: 'Awaiting review',
+  active: 'Active',
+  suspended: 'Suspended',
+  rejected: 'Not approved',
+  inactive: 'Inactive',
+};
+
+const statusStyles: Record<JudgeStatus, string> = {
+  pending: 'border-amber-200 bg-amber-50 text-amber-800',
+  active: 'border-emerald-200 bg-emerald-50 text-emerald-800',
+  suspended: 'border-rose-200 bg-rose-50 text-rose-800',
+  rejected: 'border-slate-200 bg-slate-100 text-slate-700',
+  inactive: 'border-slate-200 bg-slate-100 text-slate-700',
+};
+
 const AdminJudges = () => {
-  const [judges, setJudges] = useState<Judge[]>([]);
-  const [filteredJudges, setFilteredJudges] = useState<Judge[]>([]);
+  const [judges, setJudges] = useState<JudgeApplication[]>([]);
   const [isLoading, setIsLoading] = useState(true);
+  const [loadError, setLoadError] = useState('');
   const [searchTerm, setSearchTerm] = useState('');
-  const [statusFilter, setStatusFilter] = useState<string>('all');
-  const [isUpdating, setIsUpdating] = useState(false);
-
-  useEffect(() => {
-    fetchJudges();
-  }, []);
-
-  useEffect(() => {
-    filterJudges();
-  }, [judges, searchTerm, statusFilter]);
+  const [statusFilter, setStatusFilter] = useState<StatusFilter>('pending');
+  const [selectedJudge, setSelectedJudge] = useState<JudgeApplication | null>(null);
+  const [updatingJudgeId, setUpdatingJudgeId] = useState<string | null>(null);
 
   const fetchJudges = async () => {
+    setIsLoading(true);
+    setLoadError('');
     try {
       const { data, error } = await supabase
         .from('judges')
         .select('*')
         .order('created_at', { ascending: false });
-
       if (error) throw error;
-
-      setJudges(data || []);
-    } catch (error: any) {
-      toast.error('Failed to fetch judges: ' + error.message);
+      setJudges((data || []) as JudgeApplication[]);
+    } catch (error) {
+      console.error('Failed to fetch judge applications:', error);
+      setLoadError(error instanceof Error ? error.message : 'Could not load judge applications.');
     } finally {
       setIsLoading(false);
     }
   };
 
-  const filterJudges = () => {
-    let filtered = judges;
+  useEffect(() => {
+    void fetchJudges();
+  }, []);
 
-    // Filter by search term
-    if (searchTerm) {
-      filtered = filtered.filter(judge =>
-        judge.full_name.toLowerCase().includes(searchTerm.toLowerCase()) ||
-        judge.email.toLowerCase().includes(searchTerm.toLowerCase())
-      );
-    }
+  const filteredJudges = useMemo(() => {
+    const query = searchTerm.trim().toLowerCase();
+    return judges.filter((judge) => {
+      const matchesStatus = statusFilter === 'all' || judge.status === statusFilter;
+      const matchesSearch = !query ||
+        judge.full_name.toLowerCase().includes(query) ||
+        judge.email.toLowerCase().includes(query) ||
+        (judge.specialization || []).some((item) => item.replace(/_/g, ' ').toLowerCase().includes(query));
+      return matchesStatus && matchesSearch;
+    });
+  }, [judges, searchTerm, statusFilter]);
 
-    // Filter by status
-    if (statusFilter !== 'all') {
-      filtered = filtered.filter(judge => judge.status === statusFilter);
-    }
-
-    setFilteredJudges(filtered);
+  const counts = {
+    pending: judges.filter((judge) => judge.status === 'pending').length,
+    active: judges.filter((judge) => judge.status === 'active').length,
+    suspended: judges.filter((judge) => judge.status === 'suspended').length,
+    total: judges.length,
   };
 
-  const updateJudgeStatus = async (judgeId: string, newStatus: string) => {
-    setIsUpdating(true);
+  const updateJudgeStatus = async (judge: JudgeApplication, newStatus: JudgeStatus) => {
+    if (updatingJudgeId) return;
+    setUpdatingJudgeId(judge.id);
     try {
-      const judge = judges.find((item) => item.id === judgeId);
-      if (newStatus === 'active' && judge?.status === 'pending') {
-        const { data: { session } } = await supabase.auth.getSession();
-        if (!session?.access_token) throw new Error('Your administrator session has expired. Please sign in again.');
+      if (newStatus === 'active' && judge.status === 'pending') {
+        const { data: { session }, error: sessionError } = await supabase.auth.getSession();
+        if (sessionError) throw sessionError;
+        if (!session?.access_token) throw new Error('Your administrator session has expired. Sign in again.');
 
-        const response = await fetch(`/api/admin/judges/${judgeId}/approve`, {
+        const response = await fetch(`/api/admin/judges/${judge.id}/approve`, {
           method: 'POST',
           headers: { Authorization: `Bearer ${session.access_token}` },
         });
         const result = await response.json();
-        if (!response.ok) throw new Error(result.message || 'Could not approve this judge application.');
+        if (!response.ok) throw new Error(result.message || 'Could not approve this application.');
 
-        setJudges((current) => current.map((item) => item.id === judgeId
+        setJudges((current) => current.map((item) => item.id === judge.id
           ? { ...item, id: result.judgeId || item.id, status: 'active' }
           : item));
-        toast.success(result.message || 'Judge approved and invitation sent.');
+        setSelectedJudge(null);
+        toast.success(result.message || 'Application approved and invitation sent.');
         return;
       }
 
       const { error } = await supabase
         .from('judges')
-        .update({ 
-          status: newStatus,
-          updated_at: new Date().toISOString()
-        })
-        .eq('id', judgeId);
-
+        .update({ status: newStatus, updated_at: new Date().toISOString() })
+        .eq('id', judge.id);
       if (error) throw error;
 
-      // Update local state
-      setJudges(prev => prev.map(judge => 
-        judge.id === judgeId 
-          ? { ...judge, status: newStatus as any }
-          : judge
+      setJudges((current) => current.map((item) =>
+        item.id === judge.id ? { ...item, status: newStatus } : item,
       ));
-
-      toast.success(`Judge ${newStatus === 'active' ? 'approved' : newStatus} successfully`);
-      
-      // Send email notification (you can implement this later)
-      if (newStatus === 'active') {
-        toast.info('Approval email sent to judge');
-      }
-      
-    } catch (error: any) {
-      toast.error('Failed to update judge status: ' + error.message);
+      setSelectedJudge(null);
+      toast.success(`Application updated: ${statusLabels[newStatus].toLowerCase()}.`);
+    } catch (error) {
+      console.error('Failed to update judge application:', error);
+      toast.error(error instanceof Error ? error.message : 'Could not update this application.');
     } finally {
-      setIsUpdating(false);
+      setUpdatingJudgeId(null);
     }
   };
 
-  const getStatusColor = (status: string) => {
-    switch (status) {
-      case 'active': return 'bg-green-100 text-green-800';
-      case 'pending': return 'bg-yellow-100 text-yellow-800';
-      case 'suspended': return 'bg-red-100 text-red-800';
-      case 'rejected': return 'bg-gray-100 text-gray-800';
-      default: return 'bg-gray-100 text-gray-800';
-    }
-  };
-
-  const getStatusIcon = (status: string) => {
-    switch (status) {
-      case 'active': return <CheckCircle className="h-4 w-4 text-green-600" />;
-      case 'pending': return <Clock className="h-4 w-4 text-yellow-600" />;
-      case 'suspended': return <XCircle className="h-4 w-4 text-red-600" />;
-      case 'rejected': return <XCircle className="h-4 w-4 text-gray-600" />;
-      default: return <Clock className="h-4 w-4 text-gray-600" />;
-    }
-  };
-
-  const pendingCount = judges.filter(j => j.status === 'pending').length;
-  const activeCount = judges.filter(j => j.status === 'active').length;
-  const suspendedCount = judges.filter(j => j.status === 'suspended').length;
-
-  if (isLoading) {
-    return (
-      <DashboardLayout role="admin">
-      <div className="flex min-h-[calc(100vh-4rem)] items-center justify-center">
-        <div className="text-center">
-          <Gavel className="h-12 w-12 text-purple-600 mx-auto mb-4 animate-bounce" />
-          <p className="text-gray-600">Loading judges...</p>
-        </div>
-      </div>
-      </DashboardLayout>
-    );
-  }
+  const tabs: { label: string; value: StatusFilter; count: number }[] = [
+    { label: 'Needs review', value: 'pending', count: counts.pending },
+    { label: 'Active', value: 'active', count: counts.active },
+    { label: 'Suspended', value: 'suspended', count: counts.suspended },
+    { label: 'Not approved', value: 'rejected', count: judges.filter((judge) => judge.status === 'rejected').length },
+    { label: 'All applications', value: 'all', count: counts.total },
+  ];
 
   return (
     <DashboardLayout role="admin">
-    <div className="container mx-auto py-6 px-4 space-y-6">
-      <div className="flex items-center justify-between">
-        <div>
-          <h1 className="text-3xl font-bold tracking-tight">Judge Management</h1>
-          <p className="text-gray-600">Manage judge applications and portal access</p>
-        </div>
-        <div className="flex items-center gap-2">
-          <Gavel className="h-8 w-8 text-purple-600" />
-          <span className="font-semibold text-purple-600">Admin Portal</span>
-        </div>
-      </div>
+      <main className="mx-auto max-w-7xl space-y-7">
+        <header className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
+          <div>
+            <p className="text-sm font-semibold tracking-wide text-teal-800">PEOPLE & ACCESS</p>
+            <h1 className="mt-2 text-2xl font-bold tracking-tight text-slate-950 sm:text-3xl">Judge applications</h1>
+            <p className="mt-2 max-w-2xl text-sm text-slate-600">
+              Review applicants, check their experience, and send an activation invitation when approving.
+            </p>
+          </div>
+          <Button variant="outline" onClick={() => void fetchJudges()} disabled={isLoading}>
+            <RefreshCw className={`mr-2 h-4 w-4 ${isLoading ? 'animate-spin' : ''}`} />
+            Refresh
+          </Button>
+        </header>
 
-      {/* Statistics Cards */}
-      <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
-        <Card>
-          <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-            <CardTitle className="text-sm font-medium">Pending Applications</CardTitle>
-            <Clock className="h-4 w-4 text-yellow-600" />
-          </CardHeader>
-          <CardContent>
-            <div className="text-2xl font-bold text-yellow-600">{pendingCount}</div>
-          </CardContent>
-        </Card>
-        
-        <Card>
-          <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-            <CardTitle className="text-sm font-medium">Active Judges</CardTitle>
-            <CheckCircle className="h-4 w-4 text-green-600" />
-          </CardHeader>
-          <CardContent>
-            <div className="text-2xl font-bold text-green-600">{activeCount}</div>
-          </CardContent>
-        </Card>
-        
-        <Card>
-          <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-            <CardTitle className="text-sm font-medium">Suspended</CardTitle>
-            <XCircle className="h-4 w-4 text-red-600" />
-          </CardHeader>
-          <CardContent>
-            <div className="text-2xl font-bold text-red-600">{suspendedCount}</div>
-          </CardContent>
-        </Card>
-        
-        <Card>
-          <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-            <CardTitle className="text-sm font-medium">Total Judges</CardTitle>
-            <Gavel className="h-4 w-4 text-purple-600" />
-          </CardHeader>
-          <CardContent>
-            <div className="text-2xl font-bold text-purple-600">{judges.length}</div>
-          </CardContent>
-        </Card>
-      </div>
+        <section aria-label="Judge application summary" className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+          {[
+            { label: 'Awaiting review', count: counts.pending, icon: Clock3, color: 'text-amber-800', bg: 'bg-amber-50' },
+            { label: 'Active judges', count: counts.active, icon: CheckCircle2, color: 'text-emerald-800', bg: 'bg-emerald-50' },
+            { label: 'Suspended access', count: counts.suspended, icon: ShieldCheck, color: 'text-rose-800', bg: 'bg-rose-50' },
+            { label: 'Total applications', count: counts.total, icon: Users, color: 'text-teal-900', bg: 'bg-teal-50' },
+          ].map(({ label, count, icon: Icon, color, bg }) => (
+            <Card key={label} className="rounded-2xl border-slate-200 shadow-sm">
+              <CardContent className="flex items-center justify-between p-5">
+                <div>
+                  <p className="text-sm text-slate-600">{label}</p>
+                  <p className="mt-1 text-2xl font-semibold text-slate-950">{count}</p>
+                </div>
+                <span className={`rounded-xl p-3 ${bg} ${color}`}><Icon className="h-5 w-5" /></span>
+              </CardContent>
+            </Card>
+          ))}
+        </section>
 
-      {/* Filters */}
-      <Card>
-        <CardHeader>
-          <CardTitle>Judge Applications</CardTitle>
-          <CardDescription>
-            Review and manage judge portal applications
-          </CardDescription>
-        </CardHeader>
-        <CardContent>
-          <div className="flex gap-4 mb-6">
-            <div className="flex-1">
-              <div className="relative">
-                <Search className="absolute left-3 top-3 h-4 w-4 text-gray-400" />
+        <Card className="overflow-hidden rounded-2xl border-slate-200 shadow-sm">
+          <div className="border-b border-slate-100 px-5 pt-5 sm:px-6">
+            <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+              <div>
+                <h2 className="text-lg font-semibold text-slate-950">Applications</h2>
+                <p className="mt-1 text-sm text-slate-600">Open an application to review details before taking action.</p>
+              </div>
+              <div className="relative w-full sm:max-w-xs">
+                <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
                 <Input
-                  placeholder="Search judges by name or email..."
+                  aria-label="Search applications"
+                  placeholder="Search name, email, or area"
                   value={searchTerm}
-                  onChange={(e) => setSearchTerm(e.target.value)}
-                  className="pl-10"
+                  onChange={(event) => setSearchTerm(event.target.value)}
+                  className="pl-9"
                 />
               </div>
             </div>
-            <Select value={statusFilter} onValueChange={setStatusFilter}>
-              <SelectTrigger className="w-48">
-                <SelectValue placeholder="Filter by status" />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="all">All Statuses</SelectItem>
-                <SelectItem value="pending">Pending</SelectItem>
-                <SelectItem value="active">Active</SelectItem>
-                <SelectItem value="suspended">Suspended</SelectItem>
-                <SelectItem value="rejected">Rejected</SelectItem>
-              </SelectContent>
-            </Select>
+            <nav aria-label="Filter applications" className="mt-5 flex gap-1 overflow-x-auto">
+              {tabs.map((tab) => (
+                <button
+                  key={tab.value}
+                  type="button"
+                  onClick={() => setStatusFilter(tab.value)}
+                  aria-current={statusFilter === tab.value ? 'page' : undefined}
+                  className={`inline-flex shrink-0 items-center gap-2 border-b-2 px-3 py-3 text-sm font-medium transition ${
+                    statusFilter === tab.value
+                      ? 'border-teal-800 text-teal-900'
+                      : 'border-transparent text-slate-500 hover:text-slate-900'
+                  }`}
+                >
+                  {tab.label}
+                  <span className={`rounded-full px-2 py-0.5 text-xs ${statusFilter === tab.value ? 'bg-teal-50 text-teal-900' : 'bg-slate-100 text-slate-600'}`}>
+                    {tab.count}
+                  </span>
+                </button>
+              ))}
+            </nav>
           </div>
 
-          {/* Judges Table */}
-          <div className="border rounded-lg">
-            <Table>
-              <TableHeader>
-                <TableRow>
-                  <TableHead>Judge</TableHead>
-                  <TableHead>Contact</TableHead>
-                  <TableHead>Experience</TableHead>
-                  <TableHead>Status</TableHead>
-                  <TableHead>Cases</TableHead>
-                  <TableHead>Actions</TableHead>
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {filteredJudges.map((judge) => (
-                  <TableRow key={judge.id}>
-                    <TableCell>
-                      <div>
-                        <div className="font-medium">{judge.full_name}</div>
-                        <div className="text-sm text-gray-600">{judge.email}</div>
-                        {judge.professional_background && (
-                          <div className="mt-1 max-w-xs line-clamp-2 text-xs text-gray-500">{judge.professional_background}</div>
-                        )}
-                      </div>
-                    </TableCell>
-                    <TableCell>
-                      <div className="space-y-1">
-                        {judge.phone && (
-                          <div className="flex items-center gap-1 text-sm">
-                            <Phone className="h-3 w-3" />
-                            {judge.phone}
-                          </div>
-                        )}
-                        {(judge.country || judge.state) && (
-                          <div className="flex items-center gap-1 text-sm">
-                            <MapPin className="h-3 w-3" />
-                            {[judge.state, judge.country].filter(Boolean).join(', ')}
-                          </div>
-                        )}
-                      </div>
-                    </TableCell>
-                    <TableCell>
-                      <div>
-                        {judge.years_experience && (
-                          <div className="text-sm">{judge.years_experience} years</div>
-                        )}
-                        {judge.specialization?.length > 0 && (
-                          <div className="text-xs text-gray-600">{judge.specialization.join(', ')}</div>
-                        )}
-                      </div>
-                    </TableCell>
-                    <TableCell>
-                      <div className="flex items-center gap-2">
-                        {getStatusIcon(judge.status)}
-                        <Badge className={getStatusColor(judge.status)}>
-                          {judge.status}
-                        </Badge>
-                      </div>
-                    </TableCell>
-                    <TableCell>
-                      <div>
-                        <div className="text-sm font-medium">{judge.cases_handled || 0} cases</div>
-                        <div className="text-xs text-gray-600">
-                          {judge.success_rate || 0}% success rate
-                        </div>
-                      </div>
-                    </TableCell>
-                    <TableCell>
-                      <div className="flex gap-2">
-                        {judge.status === 'pending' && (
-                          <>
-                            <Button
-                              size="sm"
-                              onClick={() => updateJudgeStatus(judge.id, 'active')}
-                              disabled={isUpdating}
-                              className="bg-green-600 hover:bg-green-700"
-                            >
-                              Approve
-                            </Button>
-                            <Button
-                              size="sm"
-                              variant="destructive"
-                              onClick={() => updateJudgeStatus(judge.id, 'rejected')}
-                              disabled={isUpdating}
-                            >
-                              Reject
-                            </Button>
-                          </>
-                        )}
-                        {judge.status === 'active' && (
-                          <Button
-                            size="sm"
-                            variant="outline"
-                            onClick={() => updateJudgeStatus(judge.id, 'suspended')}
-                            disabled={isUpdating}
-                          >
-                            Suspend
-                          </Button>
-                        )}
-                        {judge.status === 'suspended' && (
-                          <Button
-                            size="sm"
-                            onClick={() => updateJudgeStatus(judge.id, 'active')}
-                            disabled={isUpdating}
-                          >
-                            Reactivate
-                          </Button>
-                        )}
-                      </div>
-                    </TableCell>
-                  </TableRow>
+          <CardContent className="p-0">
+            {loadError ? (
+              <div className="p-5">
+                <Alert variant="destructive">
+                  <AlertCircle className="h-4 w-4" />
+                  <AlertDescription className="flex flex-wrap items-center justify-between gap-3">
+                    <span>Could not load applications: {loadError}</span>
+                    <Button size="sm" variant="outline" onClick={() => void fetchJudges()}>Try again</Button>
+                  </AlertDescription>
+                </Alert>
+              </div>
+            ) : isLoading ? (
+              <div className="space-y-3 p-5">
+                {[1, 2, 3].map((item) => (
+                  <div key={item} className="h-24 animate-pulse rounded-xl bg-slate-100" />
                 ))}
-              </TableBody>
-            </Table>
-          </div>
+              </div>
+            ) : filteredJudges.length ? (
+              <ul className="divide-y divide-slate-100">
+                {filteredJudges.map((judge) => (
+                  <li key={judge.id}>
+                    <div className="flex flex-col gap-4 p-5 transition hover:bg-slate-50/80 sm:flex-row sm:items-center sm:justify-between sm:px-6">
+                      <button
+                        type="button"
+                        onClick={() => setSelectedJudge(judge)}
+                        className="flex min-w-0 flex-1 items-start gap-3 text-left"
+                      >
+                        <span className="grid h-11 w-11 shrink-0 place-items-center rounded-full bg-teal-50 text-sm font-semibold text-teal-900">
+                          {judge.full_name.split(/\s+/).slice(0, 2).map((part) => part[0]).join('').toUpperCase()}
+                        </span>
+                        <span className="min-w-0 flex-1">
+                          <span className="flex flex-wrap items-center gap-2">
+                            <span className="font-semibold text-slate-950">{judge.full_name}</span>
+                            <Badge variant="outline" className={statusStyles[judge.status] || statusStyles.inactive}>
+                              {statusLabels[judge.status] || judge.status}
+                            </Badge>
+                          </span>
+                          <span className="mt-1 block break-all text-sm text-slate-600">{judge.email}</span>
+                          <span className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-xs text-slate-500">
+                            <span>{judge.years_experience ?? 0} years’ experience</span>
+                            <span>{(judge.specialization || []).map((area) => area.replace(/_/g, ' ')).join(', ') || 'No area selected'}</span>
+                            <span>Applied {new Date(judge.created_at).toLocaleDateString()}</span>
+                          </span>
+                        </span>
+                      </button>
+                      <div className="flex shrink-0 flex-wrap items-center gap-2 pl-14 sm:pl-0">
+                        <Button variant="outline" size="sm" onClick={() => setSelectedJudge(judge)}>
+                          Review details <ArrowUpRight className="ml-1.5 h-4 w-4" />
+                        </Button>
+                        {judge.status === 'pending' && (
+                          <Button
+                            size="sm"
+                            onClick={() => void updateJudgeStatus(judge, 'active')}
+                            disabled={Boolean(updatingJudgeId)}
+                            className="bg-teal-800 hover:bg-teal-900"
+                          >
+                            {updatingJudgeId === judge.id ? 'Sending invite…' : 'Approve & invite'}
+                          </Button>
+                        )}
+                      </div>
+                    </div>
+                  </li>
+                ))}
+              </ul>
+            ) : (
+              <div className="px-5 py-14 text-center">
+                <span className="mx-auto grid h-12 w-12 place-items-center rounded-2xl bg-slate-100 text-slate-500"><FileText className="h-5 w-5" /></span>
+                <h3 className="mt-4 font-semibold text-slate-950">
+                  {statusFilter === 'pending' && !searchTerm ? 'You’re all caught up' : 'No applications found'}
+                </h3>
+                <p className="mx-auto mt-1 max-w-md text-sm text-slate-600">
+                  {statusFilter === 'pending' && !searchTerm
+                    ? 'There are no applications waiting for review right now.'
+                    : 'Try a different status filter or search term.'}
+                </p>
+              </div>
+            )}
+          </CardContent>
+        </Card>
 
-          {filteredJudges.length === 0 && (
-            <div className="text-center py-8 text-gray-500">
-              No judges found matching the current filters.
-            </div>
-          )}
-        </CardContent>
-      </Card>
+        <Dialog open={Boolean(selectedJudge)} onOpenChange={(open) => !open && setSelectedJudge(null)}>
+          <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-2xl">
+            {selectedJudge && (
+              <>
+                <DialogHeader>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <DialogTitle className="text-xl text-slate-950">{selectedJudge.full_name}</DialogTitle>
+                    <Badge variant="outline" className={statusStyles[selectedJudge.status] || statusStyles.inactive}>
+                      {statusLabels[selectedJudge.status] || selectedJudge.status}
+                    </Badge>
+                  </div>
+                  <DialogDescription>Application details submitted {new Date(selectedJudge.created_at).toLocaleString()}.</DialogDescription>
+                </DialogHeader>
 
-      {pendingCount > 0 && (
-        <Alert>
-          <Clock className="h-4 w-4" />
-          <AlertDescription>
-            You have {pendingCount} pending judge application{pendingCount !== 1 ? 's' : ''} waiting for review.
-          </AlertDescription>
-        </Alert>
-      )}
-    </div>
+                <div className="grid gap-5 py-2 sm:grid-cols-2">
+                  <section className="space-y-3 rounded-xl border border-slate-200 p-4">
+                    <h3 className="text-sm font-semibold text-slate-950">Contact details</h3>
+                    <p className="flex items-start gap-2 break-all text-sm text-slate-700"><Mail className="mt-0.5 h-4 w-4 shrink-0 text-slate-400" />{selectedJudge.email}</p>
+                    {selectedJudge.phone && <p className="flex items-start gap-2 text-sm text-slate-700"><Phone className="mt-0.5 h-4 w-4 shrink-0 text-slate-400" />{selectedJudge.phone}</p>}
+                    {(selectedJudge.country || selectedJudge.state) && (
+                      <p className="flex items-start gap-2 text-sm text-slate-700">
+                        <MapPin className="mt-0.5 h-4 w-4 shrink-0 text-slate-400" />
+                        {[selectedJudge.state, selectedJudge.country].filter(Boolean).join(', ')}
+                      </p>
+                    )}
+                    {selectedJudge.timezone && <p className="text-sm text-slate-600">Time zone: {selectedJudge.timezone}</p>}
+                  </section>
+
+                  <section className="space-y-3 rounded-xl border border-slate-200 p-4">
+                    <h3 className="text-sm font-semibold text-slate-950">Experience</h3>
+                    <p className="flex items-center gap-2 text-sm text-slate-700"><UserRound className="h-4 w-4 text-slate-400" />{selectedJudge.years_experience ?? 0} years of relevant experience</p>
+                    <div className="flex flex-wrap gap-1.5">
+                      {(selectedJudge.specialization || []).length ? selectedJudge.specialization?.map((area) => (
+                        <Badge key={area} variant="secondary" className="capitalize">{area.replace(/_/g, ' ')}</Badge>
+                      )) : <span className="text-sm text-slate-500">No experience area selected</span>}
+                    </div>
+                  </section>
+
+                  <section className="space-y-2 rounded-xl border border-slate-200 p-4 sm:col-span-2">
+                    <h3 className="text-sm font-semibold text-slate-950">Applicant’s approach</h3>
+                    <p className="whitespace-pre-wrap text-sm leading-6 text-slate-700">
+                      {selectedJudge.professional_background || 'No written background was provided.'}
+                    </p>
+                  </section>
+
+                  <section className="space-y-2 rounded-xl border border-slate-200 p-4 sm:col-span-2">
+                    <h3 className="text-sm font-semibold text-slate-950">Application commitments</h3>
+                    <p className="flex items-center gap-2 text-sm text-slate-700">
+                      {selectedJudge.confidentiality_accepted ? <Check className="h-4 w-4 text-emerald-700" /> : <X className="h-4 w-4 text-rose-700" />}
+                      Confidentiality commitment
+                    </p>
+                    <p className="flex items-center gap-2 text-sm text-slate-700">
+                      {selectedJudge.impartiality_accepted ? <Check className="h-4 w-4 text-emerald-700" /> : <X className="h-4 w-4 text-rose-700" />}
+                      Impartiality commitment
+                    </p>
+                  </section>
+                </div>
+
+                {selectedJudge.status === 'pending' && (
+                  <div className="flex flex-col-reverse gap-2 border-t border-slate-100 pt-4 sm:flex-row sm:justify-end">
+                    <Button
+                      variant="outline"
+                      onClick={() => void updateJudgeStatus(selectedJudge, 'rejected')}
+                      disabled={Boolean(updatingJudgeId)}
+                      className="text-rose-700 hover:bg-rose-50 hover:text-rose-800"
+                    >
+                      Not approved
+                    </Button>
+                    <Button
+                      onClick={() => void updateJudgeStatus(selectedJudge, 'active')}
+                      disabled={Boolean(updatingJudgeId)}
+                      className="bg-teal-800 hover:bg-teal-900"
+                    >
+                      {updatingJudgeId === selectedJudge.id ? 'Sending invite…' : 'Approve & send activation invite'}
+                    </Button>
+                  </div>
+                )}
+                {selectedJudge.status === 'active' && (
+                  <div className="flex justify-end border-t border-slate-100 pt-4">
+                    <Button
+                      variant="outline"
+                      onClick={() => void updateJudgeStatus(selectedJudge, 'suspended')}
+                      disabled={Boolean(updatingJudgeId)}
+                      className="text-rose-700 hover:bg-rose-50 hover:text-rose-800"
+                    >
+                      Suspend portal access
+                    </Button>
+                  </div>
+                )}
+                {selectedJudge.status === 'suspended' && (
+                  <div className="flex justify-end border-t border-slate-100 pt-4">
+                    <Button
+                      onClick={() => void updateJudgeStatus(selectedJudge, 'active')}
+                      disabled={Boolean(updatingJudgeId)}
+                      className="bg-teal-800 hover:bg-teal-900"
+                    >
+                      Restore portal access
+                    </Button>
+                  </div>
+                )}
+              </>
+            )}
+          </DialogContent>
+        </Dialog>
+      </main>
     </DashboardLayout>
   );
 };

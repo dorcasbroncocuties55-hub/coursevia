@@ -104,6 +104,20 @@ const getAuthenticatedUser = async (req) => {
   return data.user;
 };
 
+const findAuthUserIdByEmail = async (email) => {
+  const normalizedEmail = email.trim().toLowerCase();
+  const perPage = 1000;
+
+  for (let page = 1; ; page += 1) {
+    const { data, error } = await supabaseAdmin.auth.admin.listUsers({ page, perPage });
+    if (error) throw error;
+
+    const user = data.users.find((candidate) => candidate.email?.toLowerCase() === normalizedEmail);
+    if (user) return user.id;
+    if (data.users.length < perPage) return null;
+  }
+};
+
 const getUserEmailProfile = async (userId) => {
   const { data: profile, error } = await supabaseAdmin
     .from("profiles")
@@ -2183,6 +2197,166 @@ app.post("/api/reports/submit", async (req, res) => {
 
 // ── Admin ─────────────────────────────────────────────────────────────────────
 
+app.post("/api/judges/apply", async (req, res) => {
+  try {
+    if (!supabaseAdmin) {
+      return res.status(503).json({ message: "Judge application and invitation service is unavailable." });
+    }
+
+    const {
+      fullName,
+      email,
+      phone,
+      country,
+      state,
+      timezone,
+      specialization,
+      yearsExperience,
+      background,
+      confidentiality,
+      impartiality,
+    } = req.body || {};
+    const normalizedEmail = typeof email === "string" ? email.trim().toLowerCase() : "";
+    const normalizedName = typeof fullName === "string" ? fullName.trim() : "";
+    const validSpecializations = ["booking_conflicts", "payment_disputes", "content_issues", "technical_issues", "general"];
+    const years = Number(yearsExperience);
+
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(normalizedEmail) || normalizedEmail.length > 254) {
+      return res.status(400).json({ message: "Enter a valid email address." });
+    }
+    if (!normalizedName || normalizedName.length > 120) {
+      return res.status(400).json({ message: "Enter your name (up to 120 characters)." });
+    }
+    if (typeof country !== "string" || !country.trim() || country.trim().length > 100) {
+      return res.status(400).json({ message: "Enter a valid country." });
+    }
+    if (typeof specialization !== "string" || !validSpecializations.includes(specialization)) {
+      return res.status(400).json({ message: "Choose a valid case-review area." });
+    }
+    if (!Number.isInteger(years) || years < 0 || years > 80) {
+      return res.status(400).json({ message: "Years of experience must be a whole number between 0 and 80." });
+    }
+    if (typeof background !== "string" || !background.trim() || background.trim().length > 2000) {
+      return res.status(400).json({ message: "Describe your relevant experience in 1 to 2000 characters." });
+    }
+    if (confidentiality !== true || impartiality !== true) {
+      return res.status(400).json({ message: "Confirm the confidentiality and impartiality commitments." });
+    }
+    if (phone != null && (typeof phone !== "string" || phone.trim().length > 32)) {
+      return res.status(400).json({ message: "Phone number must be 32 characters or fewer." });
+    }
+    if (state != null && (typeof state !== "string" || state.trim().length > 100)) {
+      return res.status(400).json({ message: "State or region must be 100 characters or fewer." });
+    }
+    if (timezone != null && (typeof timezone !== "string" || timezone.trim().length > 80)) {
+      return res.status(400).json({ message: "Time zone must be 80 characters or fewer." });
+    }
+
+    const { data: existingJudge, error: existingError } = await supabaseAdmin
+      .from("judges")
+      .select("id, status")
+      .eq("email", normalizedEmail)
+      .maybeSingle();
+    if (existingError) throw existingError;
+    if (existingJudge && existingJudge.status !== "pending") {
+      return res.status(409).json({
+        message: existingJudge.status === "active"
+          ? "A judge account already exists for this email. Please sign in or contact Coursevia support."
+          : "An application already exists for this email. Please contact Coursevia support.",
+      });
+    }
+
+    let judgeId = existingJudge?.id;
+    if (!judgeId) {
+      const { data: judge, error: insertError } = await supabaseAdmin
+        .from("judges")
+        .insert({
+          email: normalizedEmail,
+          full_name: normalizedName,
+          phone: phone?.trim() || null,
+          country: country.trim(),
+          state: state?.trim() || null,
+          timezone: timezone?.trim() || null,
+          specialization: [specialization],
+          years_experience: years,
+          professional_background: background.trim(),
+          confidentiality_accepted: true,
+          impartiality_accepted: true,
+          status: "pending",
+        })
+        .select("id")
+        .single();
+      if (insertError) {
+        if (insertError.code === "23505") {
+          return res.status(409).json({ message: "An application with this email already exists. Contact Coursevia support." });
+        }
+        throw insertError;
+      }
+      judgeId = judge.id;
+    }
+
+    let inviteError = null;
+    const { data: inviteData, error: sendInviteError } = await supabaseAdmin.auth.admin.inviteUserByEmail(normalizedEmail, {
+      redirectTo: `${APP_URL}/judge-portal/activate`,
+      data: { full_name: normalizedName, requested_role: "judge", role: "judge" },
+    });
+    inviteError = sendInviteError;
+
+    if (inviteError) {
+      const alreadyRegistered = /already registered|already been registered|user exists/i.test(inviteError.message);
+      if (!alreadyRegistered) {
+        console.error("[judges/apply] invitation could not be sent:", inviteError);
+        return res.status(502).json({
+          message: "Your application was saved, but we could not send the activation email. Please try submitting again shortly or contact Coursevia support.",
+        });
+      }
+
+      const { error: resetError } = await supabaseAdmin.auth.resetPasswordForEmail(normalizedEmail, {
+        redirectTo: `${APP_URL}/judge-portal/activate`,
+      });
+      if (resetError) {
+        console.error("[judges/apply] password setup email could not be sent:", resetError);
+        return res.status(502).json({
+          message: "Your application was saved, but we could not send the account setup email. Please try submitting again shortly or contact Coursevia support.",
+        });
+      }
+    }
+
+    const authUserId = inviteData?.user?.id || await findAuthUserIdByEmail(normalizedEmail);
+    if (!authUserId) {
+      console.error("[judges/apply] invitation was sent but the auth user could not be located.");
+      return res.status(500).json({
+        message: "The activation email was sent, but we could not finish setting up the judge account. Please contact Coursevia support.",
+      });
+    }
+
+    const { data: activatedJudge, error: activationError } = await supabaseAdmin
+      .from("judges")
+      .update({ id: authUserId, status: "active", updated_at: new Date().toISOString() })
+      .eq("id", judgeId)
+      .eq("status", "pending")
+      .select("id")
+      .maybeSingle();
+    if (activationError) {
+      console.error("[judges/apply] invitation was sent but judge profile activation failed:", activationError);
+      return res.status(500).json({
+        message: "The activation email was sent, but we could not finish setting up the judge account. Please contact Coursevia support.",
+      });
+    }
+    if (!activatedJudge) {
+      return res.status(409).json({ message: "This application was updated while it was being submitted. Contact Coursevia support." });
+    }
+
+    return res.status(201).json({
+      success: true,
+      message: `Your judge account is ready. We sent an activation link to ${normalizedEmail}. Check your inbox and spam folder.`,
+    });
+  } catch (error) {
+    console.error("[judges/apply] error:", error);
+    return res.status(500).json({ message: "Could not complete the judge application. Please try again or contact Coursevia support." });
+  }
+});
+
 app.post("/api/admin/judges/:judgeId/approve", async (req, res) => {
   try {
     if (!supabaseAdmin) return res.status(503).json({ message: "Judge invitation service is unavailable." });
@@ -2219,15 +2393,20 @@ app.post("/api/admin/judges/:judgeId/approve", async (req, res) => {
       }
 
       const { error: resetError } = await supabaseAdmin.auth.resetPasswordForEmail(judge.email, {
-        redirectTo: `${APP_URL}/reset-password?next=%2Fjudge-portal%2Flogin`,
+        redirectTo: `${APP_URL}/judge-portal/activate`,
       });
       if (resetError) throw resetError;
+    }
+
+    const authUserId = inviteData?.user?.id || await findAuthUserIdByEmail(judge.email);
+    if (!authUserId) {
+      throw new Error("Invitation was sent, but the judge's authentication account could not be located.");
     }
 
     const { data: updatedJudge, error: updateError } = await supabaseAdmin
       .from("judges")
       .update({
-        ...(inviteData?.user?.id ? { id: inviteData.user.id } : {}),
+        id: authUserId,
         status: "active",
         updated_at: new Date().toISOString(),
       })

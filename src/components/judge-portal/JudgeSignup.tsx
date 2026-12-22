@@ -11,7 +11,6 @@ import {
   ShieldCheck,
   UserRound,
 } from "lucide-react";
-import { supabase } from "@/integrations/supabase/client";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -93,47 +92,39 @@ export default function JudgeSignup() {
     }
 
     setIsSubmitting(true);
-    const { error: insertError } = await supabase.from("judges").insert({
-      email: form.email.trim().toLowerCase(),
-      full_name: form.fullName.trim(),
-      phone: form.phone.trim() || null,
-      country: form.country.trim(),
-      state: form.state.trim() || null,
-      timezone: form.timezone.trim() || null,
-      specialization: [form.specialization],
-      years_experience: Number(form.yearsExperience),
-      professional_background: form.background.trim(),
-      confidentiality_accepted: form.confidentiality,
-      impartiality_accepted: form.impartiality,
-      status: "pending",
-    });
-    setIsSubmitting(false);
-
-    if (insertError) {
-      console.error(
-        "Could not submit judge application:",
-        `code=${insertError.code || "unknown"}`,
-        `message=${insertError.message || "No message returned"}`,
-        `details=${insertError.details || "none"}`,
-        `hint=${insertError.hint || "none"}`,
-      );
-
-      if (insertError.code === "23505") {
-        setError("An application with this email address already exists. Contact Coursevia support if you need to update it.");
-      } else if (insertError.code === "PGRST204" || insertError.code === "42703") {
-        setError(`The judge application database is missing a required field (${insertError.message || insertError.code}). Ask Coursevia support to apply the latest judge applications database migration.`);
-      } else if (insertError.code === "42501") {
-        setError("The application form is not enabled on the server yet. Please contact Coursevia support.");
-      } else if (insertError.code === "23514") {
-        setError(`The application did not meet a database rule (${insertError.message}). Please contact Coursevia support with this error.`);
-      } else {
-        setError(`We couldn’t submit your application (${insertError.code || "database error"}). Please contact Coursevia support with this error.`);
+    try {
+      const response = await fetch("/api/judges/apply", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          email: form.email.trim().toLowerCase(),
+          fullName: form.fullName.trim(),
+          phone: form.phone.trim() || null,
+          country: form.country.trim(),
+          state: form.state.trim() || null,
+          timezone: form.timezone.trim() || null,
+          specialization: form.specialization,
+          yearsExperience: Number(form.yearsExperience),
+          background: form.background.trim(),
+          confidentiality: form.confidentiality,
+          impartiality: form.impartiality,
+        }),
+      });
+      const result = await response.json();
+      if (!response.ok) {
+        throw new Error(result.message || `Could not submit application (${response.status}).`);
       }
-      return;
-    }
 
-    setSubmitted(true);
-    toast.success("Your judge application has been submitted.");
+      setSubmitted(true);
+      toast.success("Your account is approved. Check your email for the activation link.");
+    } catch (requestError) {
+      console.error("Could not submit judge application:", requestError);
+      setError(requestError instanceof Error
+        ? requestError.message
+        : "Could not submit your application. Please try again or contact Coursevia support.");
+    } finally {
+      setIsSubmitting(false);
+    }
   };
 
   return (
@@ -172,8 +163,8 @@ export default function JudgeSignup() {
           <div className="mt-9 space-y-4 border-t border-white/10 pt-6">
             {[
               ["01", "Tell us about yourself and your experience"],
-              ["02", "Coursevia reviews your application"],
-              ["03", "If approved, receive a secure activation invitation"],
+              ["02", "Your account is approved automatically"],
+              ["03", "Receive a secure link to activate your account"],
             ].map(([number, text]) => (
               <div key={number} className="flex items-start gap-3">
                 <span className="grid h-7 w-7 shrink-0 place-items-center rounded-full bg-white/10 text-xs font-semibold text-teal-100">{number}</span>
@@ -182,7 +173,7 @@ export default function JudgeSignup() {
             ))}
           </div>
           <p className="mt-8 rounded-xl border border-white/10 bg-white/5 p-4 text-xs leading-5 text-slate-300">
-            Submitting this application does not create an account or provide access to cases. Approved judges will receive an invitation to activate their account.
+            When you submit, Coursevia creates your judge account and emails an activation link to verify your email and set your password. Authenticator verification is required before accessing the judge portal.
           </p>
         </aside>
 
@@ -195,7 +186,7 @@ export default function JudgeSignup() {
               <p className="mt-6 text-sm font-semibold uppercase tracking-wider text-teal-800">Application received</p>
               <h2 className="mt-2 text-2xl font-semibold text-slate-950">Thank you, {form.fullName.split(" ")[0]}.</h2>
               <p className="mt-3 text-sm leading-6 text-slate-600">
-                Our team will review your professional details. If approved, an activation invitation will be sent to <strong className="break-all text-slate-800">{form.email}</strong>.
+                Your judge account is approved. We sent an activation link to <strong className="break-all text-slate-800">{form.email}</strong>. Check your inbox and spam folder, then use the link to set your password. You’ll set up authenticator verification before signing in.
               </p>
               <Button asChild className="mt-7 bg-teal-800 hover:bg-teal-900">
                 <Link to="/judge-portal/login">Return to judge sign in</Link>
@@ -255,7 +246,7 @@ export default function JudgeSignup() {
                       <div className="space-y-2 sm:col-span-2">
                         <Label htmlFor="judgeEmail">Email address</Label>
                         <Input id="judgeEmail" type="email" autoComplete="email" value={form.email} onChange={(event) => update("email", event.target.value)} placeholder="you@example.com" maxLength={254} required />
-                        <p className="text-xs leading-5 text-slate-500">If approved, your secure account invitation will be sent here.</p>
+                        <p className="text-xs leading-5 text-slate-500">Your activation link will be sent here after you submit your application.</p>
                       </div>
                       <div className="space-y-2">
                         <Label htmlFor="phone">Phone <span className="font-normal text-slate-400">Optional</span></Label>

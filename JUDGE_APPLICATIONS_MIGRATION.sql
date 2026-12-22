@@ -26,14 +26,16 @@ ALTER TABLE public.judges ENABLE ROW LEVEL SECURITY;
 
 DROP POLICY IF EXISTS "Allow public judge signup" ON public.judges;
 DROP POLICY IF EXISTS "Allow public judge applications" ON public.judges;
-CREATE POLICY "Allow public judge applications" ON public.judges
-  FOR INSERT TO anon, authenticated
-  WITH CHECK (
-    status = 'pending'
-    AND confidentiality_accepted = true
-    AND impartiality_accepted = true
+REVOKE INSERT ON public.judges FROM anon, authenticated;
+
+DROP POLICY IF EXISTS "Judges can view own profile" ON public.judges;
+CREATE POLICY "Judges can view own profile" ON public.judges
+  FOR SELECT TO authenticated
+  USING (
+    status = 'active'
+    AND lower(email) = lower(auth.jwt() ->> 'email')
   );
 
-GRANT INSERT ON public.judges TO anon, authenticated;
+DROP POLICY IF EXISTS "Judges can update own profile" ON public.judges;
 
 NOTIFY pgrst, 'reload schema';
