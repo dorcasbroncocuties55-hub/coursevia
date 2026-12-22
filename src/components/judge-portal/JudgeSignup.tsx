@@ -15,6 +15,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
+import { buildBackendUrl } from "@/lib/backendApi";
 import { toast } from "sonner";
 
 type ApplicationForm = {
@@ -93,7 +94,7 @@ export default function JudgeSignup() {
 
     setIsSubmitting(true);
     try {
-      const response = await fetch("/api/judges/apply", {
+      const response = await fetch(buildBackendUrl("/api/judges/apply"), {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
@@ -110,9 +111,22 @@ export default function JudgeSignup() {
           impartiality: form.impartiality,
         }),
       });
-      const result = await response.json();
+      const responseText = await response.text();
+      let parsedResult: unknown;
+      try {
+        parsedResult = JSON.parse(responseText);
+      } catch {
+        throw new Error("The judge service returned an unexpected response. Check that VITE_BACKEND_URL points to the deployed Coursevia backend.");
+      }
+      if (!parsedResult || typeof parsedResult !== "object" || Array.isArray(parsedResult)) {
+        throw new Error("The judge service returned an unexpected response. Check that VITE_BACKEND_URL points to the deployed Coursevia backend.");
+      }
+      const result = parsedResult as { success?: boolean; message?: string };
       if (!response.ok) {
         throw new Error(result.message || `Could not submit application (${response.status}).`);
+      }
+      if (result.success !== true) {
+        throw new Error(result.message || "The judge service could not confirm your application. Please try again.");
       }
 
       setSubmitted(true);
