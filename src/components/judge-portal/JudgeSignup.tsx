@@ -158,8 +158,8 @@ export default function JudgeSignup() {
         </div>
       </header>
 
-      <div className="mx-auto grid max-w-7xl gap-8 px-4 py-8 sm:px-6 sm:py-12 lg:grid-cols-[minmax(0,0.8fr)_minmax(560px,1.2fr)] lg:items-start lg:px-8">
-        <aside className="rounded-3xl bg-[#102e3b] p-6 text-white shadow-sm sm:p-8 lg:sticky lg:top-8 lg:p-10">
+      <div className="mx-auto grid max-w-7xl gap-6 px-4 py-6 sm:gap-8 sm:px-6 sm:py-10 xl:grid-cols-[minmax(0,0.8fr)_minmax(0,1.2fr)] xl:items-start xl:px-8">
+        <aside className="order-2 min-w-0 rounded-3xl bg-[#102e3b] p-5 text-white shadow-sm sm:p-8 xl:sticky xl:top-8 xl:order-1 xl:p-10">
           <div className="mb-10 inline-flex items-center gap-2 rounded-full border border-white/15 bg-white/5 px-3 py-1.5 text-xs font-medium text-teal-100">
             <ShieldCheck className="h-4 w-4" /> A confidential, impartial process
           </div>
@@ -191,7 +191,7 @@ export default function JudgeSignup() {
           </p>
         </aside>
 
-        <section className="rounded-3xl border border-slate-200 bg-white p-5 shadow-sm sm:p-8 lg:p-10">
+        <section className="order-1 min-w-0 rounded-3xl border border-slate-200 bg-white p-5 shadow-sm sm:p-8 xl:order-2 xl:p-10">
           {submitted ? (
             <div className="mx-auto max-w-lg py-10 text-center sm:py-16">
               <span className="mx-auto grid h-16 w-16 place-items-center rounded-full bg-emerald-50 text-emerald-700">
@@ -359,7 +359,7 @@ export default function JudgeSignup() {
                         I agree to assess each case impartially, disclose conflicts of interest, and base decisions on the available record.
                       </span>
                     </label>
-                    <p className="text-xs leading-5 text-slate-500">Submitting is an application only. It does not create an account or grant access to the Court Room.</p>
+                    <p className="text-xs leading-5 text-slate-500">Your account is approved automatically. We’ll email an activation link so you can verify your address and set a password.</p>
                   </div>
                 )}
 

@@ -136,7 +136,7 @@ export default function CourtRoomDiscussion({
 
   return (
     <section className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
-      <div className="flex items-start justify-between gap-4 border-b border-slate-100 px-5 py-4 sm:px-6">
+      <div className="flex items-start justify-between gap-3 border-b border-slate-100 px-4 py-4 sm:gap-4 sm:px-6">
         <div>
           <h2 className="flex items-center gap-2 text-base font-semibold text-slate-900">
             <MessageSquare className="h-4 w-4 text-teal-700" />
@@ -152,7 +152,7 @@ export default function CourtRoomDiscussion({
         </span>
       </div>
 
-      <div className="max-h-[min(58vh,620px)] min-h-64 space-y-4 overflow-y-auto bg-slate-50/70 px-4 py-5 sm:px-6">
+      <div className="max-h-[min(58vh,620px)] min-h-64 space-y-4 overflow-y-auto bg-slate-50/70 px-3 py-4 sm:px-6 sm:py-5">
         {loading ? (
           <p className="py-12 text-center text-sm text-slate-500">Loading case discussion…</p>
         ) : messages.length === 0 ? (
@@ -173,7 +173,7 @@ export default function CourtRoomDiscussion({
                 className={`flex ${systemMessage ? "justify-center" : ownMessage ? "justify-end" : "justify-start"}`}
               >
                 <div
-                  className={`max-w-[min(90%,620px)] rounded-2xl px-4 py-3 ${
+                  className={`max-w-[min(94%,620px)] rounded-2xl px-3 py-3 sm:max-w-[min(90%,620px)] sm:px-4 ${
                     systemMessage
                       ? "border border-sky-100 bg-sky-50 text-center text-sky-800"
                       : message.is_internal
@@ -221,7 +221,7 @@ export default function CourtRoomDiscussion({
             Private notes are not visible to the learner or provider.
           </p>
         )}
-        <div className="flex items-end gap-3">
+        <div className="flex items-end gap-2 sm:gap-3">
           <textarea
             value={messageText}
             onChange={(event) => setMessageText(event.target.value)}
@@ -233,13 +233,14 @@ export default function CourtRoomDiscussion({
             }}
             placeholder={privateNote ? "Write a private case note…" : "Write a case update…"}
             rows={2}
-            className="min-h-12 flex-1 resize-y rounded-xl border border-slate-200 bg-white px-4 py-3 text-sm text-slate-900 outline-none transition placeholder:text-slate-400 focus:border-teal-600 focus:ring-2 focus:ring-teal-100"
+            className="min-h-12 min-w-0 flex-1 resize-y rounded-xl border border-slate-200 bg-white px-3 py-3 text-sm text-slate-900 outline-none transition placeholder:text-slate-400 focus:border-teal-600 focus:ring-2 focus:ring-teal-100 sm:px-4"
           />
           <button
             type="button"
             onClick={() => void sendMessage()}
             disabled={!messageText.trim() || !senderId || sending}
-            className="inline-flex h-12 shrink-0 items-center gap-2 rounded-xl bg-teal-700 px-4 text-sm font-semibold text-white transition hover:bg-teal-800 disabled:cursor-not-allowed disabled:opacity-50"
+            aria-label={sending ? "Sending message" : "Send message"}
+            className="inline-flex h-12 shrink-0 items-center gap-2 rounded-xl bg-teal-700 px-3 text-sm font-semibold text-white transition hover:bg-teal-800 disabled:cursor-not-allowed disabled:opacity-50 sm:px-4"
           >
             <Send className="h-4 w-4" />
             <span className="hidden sm:inline">{sending ? "Sending…" : "Send"}</span>

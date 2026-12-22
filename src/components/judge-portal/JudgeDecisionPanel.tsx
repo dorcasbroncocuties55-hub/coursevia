@@ -282,15 +282,15 @@ export default function JudgeDecisionPanel({ caseId, judgeId, onDecisionMade }: 
   return (
     <div className="space-y-6">
       {/* Case Summary */}
-      <div className="rounded-2xl border border-slate-200 bg-white p-6">
-        <div className="flex items-center justify-between mb-4">
+      <div className="rounded-2xl border border-slate-200 bg-white p-4 sm:p-6">
+        <div className="mb-4 flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
           <div className="flex items-center space-x-3">
             <Scale className="text-[#0b7e84]" size={24} />
-            <h2 className="text-xl font-bold text-slate-950">
+            <h2 className="text-lg font-bold text-slate-950 sm:text-xl">
               Review decision · {caseDetails.case_number}
             </h2>
           </div>
-          <div className="text-right">
+          <div className="sm:text-right">
             <p className="text-sm text-slate-500">Review focus</p>
             <p className="text-sm font-semibold text-slate-900">Evidence from both sides</p>
           </div>
@@ -315,13 +315,13 @@ export default function JudgeDecisionPanel({ caseId, judgeId, onDecisionMade }: 
       </div>
 
       {/* Evidence Summary */}
-      <div className="rounded-2xl border border-slate-200 bg-white p-6">
+      <div className="rounded-2xl border border-slate-200 bg-white p-4 sm:p-6">
         <h3 className="mb-4 text-lg font-semibold text-slate-950">Evidence summary</h3>
 
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4 mb-4">
           <div className="space-y-2">
             <p className="text-sm text-slate-600">Evidence items: {evidence.length}</p>
-            <div className="flex space-x-4 text-sm">
+            <div className="flex flex-wrap gap-x-4 gap-y-1 text-sm">
               <span className="text-teal-800">
                 Learner: {evidence.filter(e => e.submitter_type === 'learner').length}
               </span>
@@ -336,7 +336,7 @@ export default function JudgeDecisionPanel({ caseId, judgeId, onDecisionMade }: 
 
           <div className="space-y-2">
             <p className="text-sm text-slate-600">Evidence weight labels (submitted by participants)</p>
-            <div className="flex space-x-4 text-sm">
+            <div className="flex flex-wrap gap-x-4 gap-y-1 text-sm">
               <span className="text-rose-800">
                 Critical: {evidence.filter(e => e.evidence_weight === 'critical').length}
               </span>
@@ -366,15 +366,15 @@ export default function JudgeDecisionPanel({ caseId, judgeId, onDecisionMade }: 
 
       {/* Precedent Cases */}
       {precedentCases.length > 0 && (
-        <div className="rounded-2xl border border-slate-200 bg-white p-6">
+        <div className="rounded-2xl border border-slate-200 bg-white p-4 sm:p-6">
           <h3 className="mb-1 text-lg font-semibold text-slate-950">Past resolved cases</h3>
           <p className="mb-4 text-sm text-slate-600">Reference only. Past outcomes do not determine this case.</p>
           <div className="space-y-2">
             {precedentCases.map((precedent, index) => (
-              <div key={index} className="flex items-center justify-between rounded-lg bg-slate-50 p-3 text-sm">
-                <span className="text-slate-700">{precedent.case_number}</span>
-                <span className="text-slate-600">${precedent.disputed_amount}</span>
-                <span className={`font-medium ${precedent.refund_amount > 0                 ? 'text-emerald-700' : 'text-rose-700'
+              <div key={index} className="grid grid-cols-2 items-start gap-2 rounded-lg bg-slate-50 p-3 text-sm sm:flex sm:items-center sm:justify-between">
+                <span className="min-w-0 break-all text-slate-700">{precedent.case_number}</span>
+                <span className="text-right text-slate-600 sm:text-left">${precedent.disputed_amount}</span>
+                <span className={`col-span-2 font-medium sm:col-span-1 ${precedent.refund_amount > 0                 ? 'text-emerald-700' : 'text-rose-700'
                   }`}>
                   {precedent.refund_amount === null
                     ? 'No refund amount recorded'
@@ -390,7 +390,7 @@ export default function JudgeDecisionPanel({ caseId, judgeId, onDecisionMade }: 
       )}
 
       {/* Decision Panel */}
-      <div className="rounded-2xl border border-slate-200 bg-white p-6">
+      <div className="rounded-2xl border border-slate-200 bg-white p-4 sm:p-6">
         <h3 className="mb-6 flex items-center space-x-2 text-lg font-semibold text-slate-950">
           <Gavel className="text-teal-800" size={20} />
           <span>Make Decision</span>
@@ -399,7 +399,7 @@ export default function JudgeDecisionPanel({ caseId, judgeId, onDecisionMade }: 
         {/* Decision Choice */}
         <div className="mb-6">
           <p className="mb-3 text-sm font-medium text-slate-700">Choose an outcome</p>
-          <div className="grid grid-cols-2 gap-4">
+          <div className="grid gap-3 sm:grid-cols-2 sm:gap-4">
             <button
               onClick={() => {
                 setDecision('approve');

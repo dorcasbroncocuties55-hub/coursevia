@@ -275,13 +275,13 @@ export default function EvidenceUpload({ caseId, userId, judgeId, userRole, onEv
   };
 
   return (
-    <div className="bg-gray-800 border border-gray-700 rounded-lg p-6">
-      <div className="flex items-center justify-between mb-6">
-        <h3 className="text-xl font-bold text-white flex items-center space-x-2">
+    <div className="min-w-0 rounded-lg border border-gray-700 bg-gray-800 p-4 sm:p-6">
+      <div className="mb-6 flex flex-col gap-2 sm:flex-row sm:items-start sm:justify-between sm:gap-4">
+        <h3 className="flex items-center gap-2 text-lg font-bold text-white sm:text-xl">
           <Upload className="text-[#0b7e84]" size={24} />
           <span>Submit Evidence</span>
         </h3>
-        <div className="text-xs text-gray-400">
+        <div className="text-xs leading-5 text-gray-400 sm:text-right">
           Max 25MB per file • Images, Videos, Documents, Audio
         </div>
       </div>
@@ -338,8 +338,8 @@ export default function EvidenceUpload({ caseId, userId, judgeId, userRole, onEv
               <label className="block text-sm font-medium text-gray-300 mb-2">
                 Visibility
               </label>
-              <div className="flex items-center space-x-4 mt-3">
-                <label className="flex items-center space-x-2">
+              <div className="mt-3 flex flex-wrap gap-x-4 gap-y-2">
+                <label className="flex items-center gap-2">
                   <input
                     type="radio"
                     name="visibility"
@@ -349,7 +349,7 @@ export default function EvidenceUpload({ caseId, userId, judgeId, userRole, onEv
                   />
                   <span className="text-sm text-gray-300">Public (all parties)</span>
                 </label>
-                <label className="flex items-center space-x-2">
+                <label className="flex items-center gap-2">
                   <input
                     type="radio"
                     name="visibility"
@@ -370,7 +370,7 @@ export default function EvidenceUpload({ caseId, userId, judgeId, userRole, onEv
         onDrop={handleDrop}
         onDragOver={handleDragOver}
         onDragLeave={handleDragLeave}
-        className={`relative border-2 border-dashed rounded-lg p-8 text-center transition ${dragActive
+        className={`relative border-2 border-dashed rounded-lg p-4 text-center transition sm:p-8 ${dragActive
           ? 'border-[#0b7e84] bg-gray-700'
           : 'border-gray-600 hover:border-gray-500'
           }`}
@@ -385,12 +385,12 @@ export default function EvidenceUpload({ caseId, userId, judgeId, userRole, onEv
         />
 
         <div className="space-y-4">
-          <Upload className="mx-auto text-gray-400" size={48} />
+          <Upload className="mx-auto text-gray-400" size={40} />
           <div>
-            <p className="text-lg text-white mb-2">
+            <p className="mb-2 text-base text-white sm:text-lg">
               Drop files here or click to browse
             </p>
-            <p className="text-sm text-gray-400">
+            <p className="text-xs leading-5 text-gray-400 sm:text-sm">
               Supported: Images (JPEG, PNG, GIF, WebP), Videos (MP4, AVI, MOV),
               Documents (PDF, DOC, DOCX), Audio (MP3, WAV, M4A)
             </p>
@@ -408,7 +408,7 @@ export default function EvidenceUpload({ caseId, userId, judgeId, userRole, onEv
 
               return (
                 <div key={fileUpload.id} className="bg-gray-700 border border-gray-600 rounded-lg p-4">
-                  <div className="flex items-center space-x-4">
+                  <div className="flex min-w-0 items-start gap-3 sm:items-center sm:gap-4">
                     {/* File Icon and Preview */}
                     <div className="flex-shrink-0">
                       {fileUpload.preview ? (
@@ -426,14 +426,15 @@ export default function EvidenceUpload({ caseId, userId, judgeId, userRole, onEv
 
                     {/* File Info */}
                     <div className="flex-1 min-w-0">
-                      <div className="flex items-center justify-between">
-                        <p className="text-sm font-medium text-white truncate">
+                      <div className="flex min-w-0 items-center justify-between gap-2">
+                        <p className="min-w-0 truncate text-sm font-medium text-white">
                           {fileUpload.file.name}
                         </p>
                         {fileUpload.status === 'pending' && (
                           <button
                             onClick={() => removeFile(fileUpload.id)}
-                            className="text-gray-400 hover:text-red-400 transition"
+                            aria-label={`Remove ${fileUpload.file.name}`}
+                            className="-mr-2 -mt-2 rounded p-2 text-gray-400 transition hover:text-red-400"
                           >
                             <X size={16} />
                           </button>
@@ -481,7 +482,7 @@ export default function EvidenceUpload({ caseId, userId, judgeId, userRole, onEv
       )}
 
       {/* Submit Button */}
-      <div className="mt-6 flex items-center justify-between">
+      <div className="mt-6 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div className="text-sm text-gray-400">
           {userRole === 'judge' && !isPublic && (
             <div className="flex items-center space-x-1 text-yellow-400">
@@ -494,7 +495,7 @@ export default function EvidenceUpload({ caseId, userId, judgeId, userRole, onEv
         <button
           onClick={uploadEvidence}
           disabled={!title.trim() || files.length === 0 || uploading}
-          className="flex items-center space-x-2 bg-[#0b7e84] hover:bg-[#096a70] disabled:bg-gray-600 text-white px-6 py-3 rounded-lg font-medium transition"
+          className="flex w-full items-center justify-center gap-2 rounded-lg bg-[#0b7e84] px-5 py-3 font-medium text-white transition hover:bg-[#096a70] disabled:bg-gray-600 sm:w-auto sm:px-6"
         >
           {uploading ? (
             <>

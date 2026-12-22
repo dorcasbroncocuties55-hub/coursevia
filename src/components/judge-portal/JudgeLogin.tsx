@@ -317,7 +317,7 @@ export default function JudgeLogin() {
 
             <div className="mt-6 flex items-start gap-3 rounded-xl border border-slate-200 bg-slate-50 p-4">
               <ShieldCheck className="mt-0.5 h-4 w-4 shrink-0 text-teal-800" />
-              <p className="text-xs leading-5 text-slate-600">Judge access is invitation-only. Applications are reviewed before an account can be activated.</p>
+              <p className="text-xs leading-5 text-slate-600">Judge accounts are approved automatically after signup. Activate your account from the secure link sent to your email.</p>
             </div>
             <p className="mt-6 text-center text-xs leading-5 text-slate-500">Need assistance with access? Contact Coursevia support.</p>
           </div>

@@ -288,13 +288,13 @@ export const CourtRoomApp: React.FC = () => {
   return (
     <div className="min-h-screen bg-[#f5f7fa] text-slate-900">
       <header className="border-b border-slate-200 bg-white">
-        <div className="mx-auto flex min-h-20 max-w-7xl items-center justify-between gap-4 px-4 py-3 sm:px-6 lg:px-8">
+        <div className="mx-auto flex min-h-20 max-w-7xl items-center justify-between gap-2 px-4 py-3 sm:gap-4 sm:px-6 lg:px-8">
           <div className="flex min-w-0 items-center gap-3">
             <div className="rounded-xl bg-teal-50 p-2.5 text-teal-800">
               <Scale className="h-6 w-6" />
             </div>
             <div className="min-w-0">
-              <p className="text-xs font-semibold uppercase tracking-[0.16em] text-teal-800">Coursevia · Resolution center</p>
+              <p className="truncate text-[10px] font-semibold uppercase tracking-[0.12em] text-teal-800 sm:text-xs sm:tracking-[0.16em]">Coursevia · Resolution center</p>
               <h1 className="truncate text-lg font-semibold text-slate-950 sm:text-xl">Case {courtCase.case_number}</h1>
             </div>
           </div>
@@ -305,8 +305,9 @@ export const CourtRoomApp: React.FC = () => {
                 {userRole}
               </span>
             )}
-            <Button onClick={() => navigate(userRole === 'judge' ? '/judge-portal/cases' : '/dashboard')} variant="outline" size="sm">
-              {userRole === 'judge' ? 'Back to cases' : 'Back to dashboard'}
+            <Button onClick={() => navigate(userRole === 'judge' ? '/judge-portal/cases' : '/dashboard')} variant="outline" size="sm" className="px-2.5 sm:px-3">
+              <span className="sm:hidden">Back</span>
+              <span className="hidden sm:inline">{userRole === 'judge' ? 'Back to cases' : 'Back to dashboard'}</span>
             </Button>
           </div>
         </div>
@@ -403,24 +404,27 @@ export const CourtRoomApp: React.FC = () => {
           </div>
         </div>
 
-        <Tabs value={activeTab} onValueChange={setActiveTab} className="space-y-5">
-          <TabsList className={`grid h-auto w-full ${userRole === 'judge' ? 'grid-cols-2 sm:grid-cols-4' : 'grid-cols-3'} rounded-xl bg-white p-1.5 shadow-sm ring-1 ring-slate-200`}>
-            <TabsTrigger value="chat" className="gap-2 rounded-lg py-2.5 data-[state=active]:bg-teal-50 data-[state=active]:text-teal-900">
-              <MessageSquare className="h-4 w-4" />
-              <span>Discussion</span>
+        <Tabs value={activeTab} onValueChange={setActiveTab} className="min-w-0 space-y-5">
+          <TabsList className={`grid h-auto w-full ${userRole === 'judge' && !['resolved', 'closed'].includes(courtCase.status) ? 'grid-cols-2 sm:grid-cols-4' : 'grid-cols-2 sm:grid-cols-3'} rounded-xl bg-white p-1.5 shadow-sm ring-1 ring-slate-200`}>
+            <TabsTrigger value="chat" className="min-w-0 gap-1 rounded-lg px-1.5 py-2.5 text-xs leading-4 data-[state=active]:bg-teal-50 data-[state=active]:text-teal-900 sm:gap-2 sm:px-3 sm:text-sm">
+              <MessageSquare className="h-4 w-4 shrink-0" />
+              <span className="sm:hidden">Chat</span>
+              <span className="hidden sm:inline">Discussion</span>
             </TabsTrigger>
-            <TabsTrigger value="evidence" className="gap-2 rounded-lg py-2.5 data-[state=active]:bg-teal-50 data-[state=active]:text-teal-900">
-              <FileText className="h-4 w-4" />
+            <TabsTrigger value="evidence" className="min-w-0 gap-1 rounded-lg px-1.5 py-2.5 text-xs leading-4 data-[state=active]:bg-teal-50 data-[state=active]:text-teal-900 sm:gap-2 sm:px-3 sm:text-sm">
+              <FileText className="h-4 w-4 shrink-0" />
               <span>Evidence</span>
             </TabsTrigger>
-            <TabsTrigger value="details" className="gap-2 rounded-lg py-2.5 data-[state=active]:bg-teal-50 data-[state=active]:text-teal-900">
-              <Scale className="h-4 w-4" />
-              <span>Case details</span>
+            <TabsTrigger value="details" className="min-w-0 gap-1 rounded-lg px-1.5 py-2.5 text-xs leading-4 data-[state=active]:bg-teal-50 data-[state=active]:text-teal-900 sm:gap-2 sm:px-3 sm:text-sm">
+              <Scale className="h-4 w-4 shrink-0" />
+              <span className="sm:hidden">Details</span>
+              <span className="hidden sm:inline">Case details</span>
             </TabsTrigger>
             {userRole === 'judge' && !['resolved', 'closed'].includes(courtCase.status) && (
-              <TabsTrigger value="decision" className="gap-2 rounded-lg py-2.5 data-[state=active]:bg-teal-50 data-[state=active]:text-teal-900">
-                <Gavel className="h-4 w-4" />
-                <span>Review decision</span>
+              <TabsTrigger value="decision" className="min-w-0 gap-1 rounded-lg px-1.5 py-2.5 text-xs leading-4 data-[state=active]:bg-teal-50 data-[state=active]:text-teal-900 sm:gap-2 sm:px-3 sm:text-sm">
+                <Gavel className="h-4 w-4 shrink-0" />
+                <span className="sm:hidden">Decide</span>
+                <span className="hidden sm:inline">Review decision</span>
               </TabsTrigger>
             )}
           </TabsList>
@@ -536,11 +540,11 @@ export const CourtRoomApp: React.FC = () => {
                   <p className="font-semibold text-slate-900">Need to add something to the record?</p>
                   <p className="mt-1 text-sm text-slate-600">Share relevant files in Evidence or post an update in Discussion.</p>
                 </div>
-                <div className="flex gap-2">
-                  <Button variant="outline" className="border-teal-200 bg-white" onClick={() => setActiveTab('evidence')}>
+                <div className="flex flex-col gap-2 sm:flex-row">
+                  <Button variant="outline" className="w-full border-teal-200 bg-white sm:w-auto" onClick={() => setActiveTab('evidence')}>
                     Add evidence <ArrowUpRight className="ml-1 h-4 w-4" />
                   </Button>
-                  <Button className="bg-teal-800 hover:bg-teal-900" onClick={() => setActiveTab('chat')}>
+                  <Button className="w-full bg-teal-800 hover:bg-teal-900 sm:w-auto" onClick={() => setActiveTab('chat')}>
                     Discussion <MessageSquare className="ml-1 h-4 w-4" />
                   </Button>
                 </div>
