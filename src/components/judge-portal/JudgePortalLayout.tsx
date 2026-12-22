@@ -4,6 +4,8 @@ import { BookOpen, FileText, Gavel, LayoutDashboard, LogOut, UserRound } from 'l
 import { Button } from '@/components/ui/button';
 import { supabase } from '@/integrations/supabase/client';
 import { toast } from 'sonner';
+import PortalTour from '@/components/onboarding/PortalTour';
+import { getPortalTourSteps } from '@/components/onboarding/portalTourSteps';
 
 interface JudgePortalLayoutProps {
   children: ReactNode;
@@ -49,7 +51,7 @@ const JudgePortalLayout = ({ children }: JudgePortalLayoutProps) => {
               <LogOut className="mr-2 h-4 w-4" /> {signingOut ? 'Signing out…' : 'Sign out'}
             </Button>
           </div>
-          <nav aria-label="Judge portal" className="grid grid-cols-4 gap-1 border-t border-slate-100 py-1 sm:mx-0 sm:border-0 sm:py-0 md:-mb-px md:flex">
+          <nav data-tour="portal-navigation" aria-label="Judge portal" className="grid grid-cols-4 gap-1 border-t border-slate-100 py-1 sm:mx-0 sm:border-0 sm:py-0 md:-mb-px md:flex">
             {navigation.map((item) => {
               const active = location.pathname === item.href ||
                 (item.href === '/judge-portal/cases' && location.pathname.startsWith('/judge-portal/cases/'));
@@ -75,7 +77,8 @@ const JudgePortalLayout = ({ children }: JudgePortalLayoutProps) => {
           </nav>
         </div>
       </header>
-      {children}
+      <div data-tour="portal-workspace">{children}</div>
+      <PortalTour tourId="portal-judge" steps={getPortalTourSteps("judge")} />
     </div>
   );
 };

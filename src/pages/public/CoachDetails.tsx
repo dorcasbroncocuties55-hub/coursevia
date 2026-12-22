@@ -12,6 +12,8 @@ import { Star, Shield, Clock, Globe, MessageSquare } from "lucide-react";
 import { toast } from "sonner";
 import { initializeCheckout, verifyCheckout } from "@/lib/paymentGateway";
 import { openSecureCheckoutWindow } from "@/lib/checkoutWindow";
+import PortalTour from "@/components/onboarding/PortalTour";
+import { coachBookingTourSteps } from "@/components/onboarding/portalTourSteps";
 
 const CoachDetails = () => {
   const { id } = useParams();
@@ -250,11 +252,11 @@ const CoachDetails = () => {
           <div className="bg-card border border-border rounded-xl max-w-md w-full p-6">
             <h2 className="text-lg font-bold text-foreground mb-4">Book: {bookingService.title}</h2>
             <div className="space-y-4">
-              <div>
+              <div data-tour="coach-booking-schedule">
                 <Label>Select Date & Time</Label>
                 <Input type="datetime-local" value={bookingDate} onChange={(e) => setBookingDate(e.target.value)} min={new Date().toISOString().slice(0, 16)} />
               </div>
-              <div>
+              <div data-tour="coach-booking-notes">
                 <Label>Notes (optional)</Label>
                 <Textarea value={bookingNotes} onChange={(e) => setBookingNotes(e.target.value)} placeholder="What would you like to discuss?" rows={3} />
               </div>
@@ -262,7 +264,7 @@ const CoachDetails = () => {
                 <div className="flex justify-between"><span className="text-muted-foreground">Duration</span><span>{bookingService.duration_minutes} min</span></div>
                 <div className="flex justify-between"><span className="text-muted-foreground">Price</span><span className="font-mono font-bold">${Number(bookingService.price).toFixed(2)}</span></div>
               </div>
-              <div className="flex gap-2">
+              <div data-tour="coach-booking-confirm" className="flex gap-2">
                 <Button className="flex-1" onClick={handleBooking} disabled={bookingLoading}>
                   {bookingLoading ? "Booking..." : "Confirm Booking"}
                 </Button>
@@ -272,6 +274,12 @@ const CoachDetails = () => {
           </div>
         </div>
       )}
+
+      <PortalTour
+        tourId="first-session-booking"
+        steps={coachBookingTourSteps}
+        enabled={Boolean(bookingService)}
+      />
 
       <Footer />
     </div>

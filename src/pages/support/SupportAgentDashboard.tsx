@@ -13,6 +13,8 @@ import {
 } from "lucide-react";
 import { format, formatDistanceToNow } from "date-fns";
 import { PageLoading } from "@/components/LoadingSpinner";
+import PortalTour from "@/components/onboarding/PortalTour";
+import { getPortalTourSteps } from "@/components/onboarding/portalTourSteps";
 
 type Conv = {
   id: string; user_id?: string; user_name?: string; user_email?: string;
@@ -334,7 +336,7 @@ const SupportAgentDashboard = () => {
     <div className="h-screen bg-background flex flex-col overflow-hidden">
 
       {/* Top bar */}
-      <header className="h-14 border-b border-border bg-card flex items-center justify-between px-4 shrink-0">
+      <header data-tour="portal-navigation" className="h-14 border-b border-border bg-card flex items-center justify-between px-4 shrink-0">
         <div className="flex items-center gap-3">
           <Headphones size={20} className="text-primary" />
           <span className="font-bold text-foreground">Coursevia Support</span>
@@ -361,7 +363,7 @@ const SupportAgentDashboard = () => {
       <div className="flex flex-1 overflow-hidden">
 
         {/* ── LEFT: Conversation list ── */}
-        <aside className="w-72 border-r border-border bg-card flex flex-col shrink-0">
+        <aside data-tour="portal-workspace" className="w-72 border-r border-border bg-card flex flex-col shrink-0">
           <div className="p-3 border-b border-border space-y-2">
             <div className="relative">
               <Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground" />
@@ -748,6 +750,7 @@ const SupportAgentDashboard = () => {
           </div>
         )}
       </div>
+      <PortalTour tourId="portal-support" steps={getPortalTourSteps("support")} />
     </div>
   );
 };

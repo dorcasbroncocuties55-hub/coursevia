@@ -94,7 +94,7 @@ export default function TherapistSidebar() {
         </div>
 
         {/* Nav items */}
-        <nav style={{ display: "flex", flexDirection: "column", gap: 4, flex: 1 }}>
+        <nav data-tour="portal-navigation" style={{ display: "flex", flexDirection: "column", gap: 4, flex: 1 }}>
           {NAV.map(({ href, label, icon: Icon }) => {
             const active = location.pathname.startsWith(href);
             return (

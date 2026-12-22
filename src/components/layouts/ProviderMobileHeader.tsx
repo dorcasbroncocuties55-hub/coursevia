@@ -50,6 +50,7 @@ export default function ProviderMobileHeader({
 
   return (
     <header
+      data-tour="portal-navigation"
       className="provider-mobile-header lg:hidden border-b border-border bg-card text-foreground"
     >
       <div className="flex h-16 items-center gap-3 px-4">

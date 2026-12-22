@@ -2,6 +2,8 @@ import { type ReactNode, useEffect, useState } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import { useAuth } from "@/contexts/AuthContext";
 import { roleToDashboardPath } from "@/lib/authRoles";
+import PortalTour from "@/components/onboarding/PortalTour";
+import { getPortalTourSteps } from "@/components/onboarding/portalTourSteps";
 import { Button } from "@/components/ui/button";
 import {
   LayoutDashboard,
@@ -181,7 +183,7 @@ const DashboardLayout = ({ children, role }: DashboardLayoutProps) => {
           )}
         </div>
 
-        <nav className={`${role === "learner" ? "px-6 py-2 space-y-1" : "p-3 space-y-0.5"} flex-1 overflow-y-auto`}>
+        <nav data-tour="portal-navigation" className={`${role === "learner" ? "px-6 py-2 space-y-1" : "p-3 space-y-0.5"} flex-1 overflow-y-auto`}>
           {nav.map((item) => {
             const isActive = location.pathname === item.href;
             return (
@@ -241,6 +243,7 @@ const DashboardLayout = ({ children, role }: DashboardLayoutProps) => {
             aria-label={mobileNavOpen ? "Collapse navigation" : "Expand navigation"}
             aria-expanded={mobileNavOpen}
             aria-controls="mobile-dashboard-navigation"
+            data-tour="portal-navigation"
             onClick={() => setMobileNavOpen((open) => !open)}
             className="shrink-0"
           >
@@ -323,6 +326,7 @@ const DashboardLayout = ({ children, role }: DashboardLayoutProps) => {
 
       {/* Main Content — scrolls independently, sidebar stays fixed */}
       <main
+        data-tour="portal-workspace"
         className={`flex-1 ${role === "learner" ? "lg:ml-[260px]" : "lg:ml-64"} overflow-y-auto`}
         style={{ WebkitOverflowScrolling: "touch" }}
       >
@@ -330,6 +334,7 @@ const DashboardLayout = ({ children, role }: DashboardLayoutProps) => {
           {children}
         </div>
       </main>
+      <PortalTour tourId={`portal-${role}`} steps={getPortalTourSteps(role)} />
     </div>
   );
 };

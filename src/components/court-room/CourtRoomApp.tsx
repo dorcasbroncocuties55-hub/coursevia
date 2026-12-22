@@ -9,6 +9,8 @@ import EvidenceGallery from './EvidenceGallery';
 import JudgeDecisionPanel from '../judge-portal/JudgeDecisionPanel';
 import { LoadingSpinner } from '../ui/LoadingSpinner';
 import ProfileAvatar from '../shared/ProfileAvatar';
+import PortalTour from '../onboarding/PortalTour';
+import { courtTourSteps } from '../onboarding/portalTourSteps';
 import { Alert, AlertDescription } from '../ui/alert';
 import { Button } from '../ui/button';
 import { Badge } from '../ui/badge';
@@ -331,7 +333,7 @@ export const CourtRoomApp: React.FC = () => {
           </div>
         )}
 
-        <section className="overflow-hidden rounded-2xl bg-[#102e3b] text-white shadow-sm">
+        <section data-tour="court-case-summary" className="overflow-hidden rounded-2xl bg-[#102e3b] text-white shadow-sm">
           <div className="grid gap-6 px-5 py-6 sm:px-7 lg:grid-cols-[minmax(0,1fr)_300px] lg:items-center lg:px-8">
             <div>
               <div className="flex flex-wrap items-center gap-2">
@@ -360,7 +362,7 @@ export const CourtRoomApp: React.FC = () => {
               )}
             </div>
           </div>
-          <div className="border-t border-white/10 px-5 py-4 sm:px-7 lg:px-8">
+          <div data-tour="court-case-progress" className="border-t border-white/10 px-5 py-4 sm:px-7 lg:px-8">
             <ol className="grid grid-cols-2 gap-x-3 gap-y-4 sm:grid-cols-4 sm:gap-4">
               {stages.map((stage, index) => {
                 const complete = index < stageIndex || courtCase.status === 'resolved' || courtCase.status === 'closed';
@@ -404,7 +406,7 @@ export const CourtRoomApp: React.FC = () => {
           </div>
         </div>
 
-        <Tabs value={activeTab} onValueChange={setActiveTab} className="min-w-0 space-y-5">
+        <Tabs data-tour="court-tabs" value={activeTab} onValueChange={setActiveTab} className="min-w-0 space-y-5">
           <TabsList className={`grid h-auto w-full ${userRole === 'judge' && !['resolved', 'closed'].includes(courtCase.status) ? 'grid-cols-2 sm:grid-cols-4' : 'grid-cols-2 sm:grid-cols-3'} rounded-xl bg-white p-1.5 shadow-sm ring-1 ring-slate-200`}>
             <TabsTrigger value="chat" className="min-w-0 gap-1 rounded-lg px-1.5 py-2.5 text-xs leading-4 data-[state=active]:bg-teal-50 data-[state=active]:text-teal-900 sm:gap-2 sm:px-3 sm:text-sm">
               <MessageSquare className="h-4 w-4 shrink-0" />
@@ -566,6 +568,12 @@ export const CourtRoomApp: React.FC = () => {
           )}
         </Tabs>
       </main>
+      {userRole && (
+        <PortalTour
+          tourId={`court-${userRole}`}
+          steps={courtTourSteps(userRole === 'judge' ? 'judge' : userRole)}
+        />
+      )}
     </div>
   );
 };

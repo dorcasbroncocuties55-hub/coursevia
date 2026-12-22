@@ -15,6 +15,8 @@ import {
 import { supabase } from "@/integrations/supabase/client";
 import { Loader2, CreditCard, Lock, CheckCircle, Calendar, Clock, Video, ArrowLeft } from "lucide-react";
 import { toast } from "sonner";
+import PortalTour from "@/components/onboarding/PortalTour";
+import { bookingTourSteps } from "@/components/onboarding/portalTourSteps";
 
 // ── Coursevia brand tokens ────────────────────────────────────────────────────
 const A = "#2D9E6B";  // Primary
@@ -289,8 +291,8 @@ export default function SessionCheckout() {
   }
 
   return (
-    <div style={{ minHeight: "100vh", background: "#FAFAFA", padding: "32px 24px" }}>
-      <div style={{ maxWidth: 1200, margin: "0 auto" }}>
+    <div className="min-h-screen bg-[#FAFAFA] px-4 py-6 sm:px-6 sm:py-8">
+      <div className="mx-auto max-w-[1200px]">
         <button 
           onClick={() => navigate(-1)}
           style={{
@@ -313,7 +315,7 @@ export default function SessionCheckout() {
           Back
         </button>
 
-        <div style={{ display: "grid", gridTemplateColumns: "1fr 380px", gap: 32 }}>
+        <div className="grid grid-cols-1 items-start gap-6 lg:grid-cols-[minmax(0,1fr)_380px] lg:gap-8">
           <div>
             <h1 style={{ fontFamily: "Inter,sans-serif", fontWeight: 700, fontSize: 28, color: D, margin: "0 0 24px" }}>
               Book Session
@@ -370,7 +372,7 @@ export default function SessionCheckout() {
 
             <form onSubmit={handleSubmit}>
               {/* Date & Time Selection */}
-              <div style={{ background: "#fff", border: `1px solid ${B}`, borderRadius: 16, padding: 24, marginBottom: 24 }}>
+              <div data-tour="booking-schedule" style={{ background: "#fff", border: `1px solid ${B}`, borderRadius: 16, padding: 24, marginBottom: 24 }}>
                 <h2 style={{ fontFamily: "Inter,sans-serif", fontWeight: 600, fontSize: 18, color: D, margin: "0 0 16px" }}>
                   Select Date & Time
                 </h2>
@@ -440,7 +442,7 @@ export default function SessionCheckout() {
               </div>
 
               {/* Notes */}
-              <div style={{ background: "#fff", border: `1px solid ${B}`, borderRadius: 16, padding: 24, marginBottom: 24 }}>
+              <div data-tour="booking-notes" style={{ background: "#fff", border: `1px solid ${B}`, borderRadius: 16, padding: 24, marginBottom: 24 }}>
                 <label style={{ fontFamily: "Inter,sans-serif", fontSize: 13, fontWeight: 600, color: D, display: "block", marginBottom: 8 }}>
                   Notes (Optional)
                 </label>
@@ -464,7 +466,7 @@ export default function SessionCheckout() {
               </div>
 
               {/* Payment Method */}
-              <div style={{ background: "#fff", border: `1px solid ${B}`, borderRadius: 16, padding: 24 }}>
+              <div data-tour="booking-payment" style={{ background: "#fff", border: `1px solid ${B}`, borderRadius: 16, padding: 24 }}>
                 <h2 style={{ fontFamily: "Inter,sans-serif", fontWeight: 600, fontSize: 18, color: D, margin: "0 0 16px" }}>
                   Payment Method
                 </h2>
@@ -593,7 +595,7 @@ export default function SessionCheckout() {
 
           {/* Summary Sidebar */}
           <div>
-            <div style={{ background: "#fff", border: `1px solid ${B}`, borderRadius: 16, padding: 24, position: "sticky", top: 24 }}>
+            <div data-tour="booking-summary" style={{ background: "#fff", border: `1px solid ${B}`, borderRadius: 16, padding: 24, position: "sticky", top: 24 }}>
               <h2 style={{ fontFamily: "Inter,sans-serif", fontWeight: 600, fontSize: 18, color: D, margin: "0 0 16px" }}>
                 Booking Summary
               </h2>
@@ -640,6 +642,7 @@ export default function SessionCheckout() {
           </div>
         </div>
       </div>
+      <PortalTour tourId="first-session-booking" steps={bookingTourSteps} />
     </div>
   );
 }
