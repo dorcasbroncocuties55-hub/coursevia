@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
-import { Eye, EyeOff, Loader2, Check, Sparkles } from "lucide-react";
+import { Eye, EyeOff, Loader2, Check, GraduationCap } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/contexts/AuthContext";
 import { toast } from "sonner";
@@ -295,7 +295,7 @@ const Signup = () => {
           {/* Main heading with typing effect */}
           <div className="mb-10">
             <div className="flex items-center gap-2 mb-4">
-              <Sparkles className="h-6 w-6 text-yellow-300" />
+              <GraduationCap className="h-6 w-6 text-yellow-300" />
               <span className="text-sm font-semibold text-white/80 uppercase tracking-wider">Your Journey Starts Here</span>
             </div>
             <h2 className="text-4xl font-bold mb-4 min-h-[96px]">

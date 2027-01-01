@@ -2,40 +2,81 @@ import type { PortalTourStep } from "./PortalTour";
 
 type PortalRole = "learner" | "coach" | "therapist" | "creator" | "admin" | "judge" | "support";
 
-const commonSteps = (workTitle: string, workDescription: string): PortalTourStep[] => [
-  {
-    title: "Welcome to your Coursevia portal",
-    description: "Here’s a quick look at where to find the tools you’ll use most. You can skip this tour or replay it later.",
-    target: "portal-workspace",
-  },
-  {
-    title: "Move around your portal",
-    description: "Use the navigation to switch between your key sections. On mobile, open the menu to see all available pages.",
-    target: "portal-navigation",
-  },
-  {
-    title: workTitle,
-    description: workDescription,
-    target: "portal-workspace",
-  },
-];
+const navStep = (title: string, description: string, section: string): PortalTourStep => ({
+  title,
+  description,
+  target: `portal-nav-${section}`,
+  fallbackTarget: "portal-navigation",
+});
 
 export const getPortalTourSteps = (role: PortalRole): PortalTourStep[] => {
   switch (role) {
     case "learner":
-      return commonSteps("Learn and manage bookings", "Your dashboard brings together your learning, upcoming sessions, messages, and account activity.");
+      return [
+        navStep("Your learning home", "Check your learning overview and jump back into your courses from here.", "dashboard"),
+        navStep("Your bookings", "Review upcoming sessions, check booking details, and keep track of your appointments here.", "bookings"),
+        navStep("Your courses", "Open your course library and continue learning at your own pace.", "videos"),
+        navStep("Messages", "Continue conversations with your coaches and other providers here.", "messages"),
+        navStep("Your account", "Update your profile and personal preferences from settings.", "settings"),
+      ];
     case "coach":
-      return commonSteps("Manage your sessions", "Use your bookings, calendar, clients, and messages to keep your coaching work organized.");
+      return [
+        navStep("Your coaching overview", "See a summary of your coaching activity and shortcuts to your work.", "dashboard"),
+        navStep("Your bookings", "Review session requests and manage your upcoming coaching appointments here.", "bookings"),
+        navStep("Your clients", "Find client details and keep track of the people you work with.", "clients"),
+        navStep("Your services", "Review the coaching services you offer and manage their details here.", "services"),
+        navStep("Messages", "Keep up with conversations from your clients in this section.", "messages"),
+      ];
     case "therapist":
-      return commonSteps("Manage your client sessions", "Your bookings, calendar, patient list, and messages help you stay on top of your practice.");
+      return [
+        navStep("Your practice overview", "See a summary of your practice and get to your main tools from here.", "dashboard"),
+        navStep("Your bookings", "Review appointment requests and keep track of upcoming sessions here.", "bookings"),
+        navStep("Your clients", "Find patient details and manage your client relationships in this section.", "clients"),
+        navStep("Your services", "Review your services and manage the details clients use when booking.", "services"),
+        navStep("Messages", "Continue conversations with your clients here.", "messages"),
+      ];
     case "creator":
-      return commonSteps("Build your learning content", "Create and manage courses, check student activity, and follow your content performance.");
+      return [
+        navStep("Your creator overview", "Get a snapshot of your content and creator activity from this page.", "dashboard"),
+        navStep("Your courses", "Create, update, and organize the learning materials you share with students.", "courses"),
+        navStep("Your students", "See who is learning from your courses and keep track of their activity.", "students"),
+        navStep("Your analytics", "Review student activity and see how your content is performing.", "analytics"),
+        navStep("Messages", "Read and respond to conversations related to your learning community.", "messages"),
+        navStep("Your account", "Update your creator profile and account preferences in settings.", "settings"),
+      ];
     case "admin":
-      return commonSteps("Keep the platform running", "Use the admin sections to manage people, payments, content, reports, and judge access.");
+      return [
+        navStep("Admin overview", "Start here for a snapshot of platform activity and key admin tools.", "dashboard"),
+        navStep("Manage users", "Find user accounts and review their platform access from this section.", "users"),
+        navStep("Payments and transfers", "Review platform payment activity and provider transfers here.", "payments"),
+        navStep("Manage content", "Review courses and other content published on the platform.", "content"),
+        navStep("Reports", "Open platform reporting tools to review activity and trends.", "reports"),
+      ];
     case "judge":
-      return commonSteps("Review cases fairly", "Your assigned case queue, evidence, and review guide are available in the judge portal.");
+      return [
+        navStep("Judge overview", "Start here to see your assigned work and recent case activity.", "judge-dashboard"),
+        navStep("Your cases", "Open your case list to review the details and evidence for each matter.", "judge-cases"),
+        navStep("Review guide", "Use the guide to understand the review process and expectations.", "judge-guidelines"),
+        navStep("Your profile", "Manage your judge profile and account details here.", "judge-profile"),
+      ];
     case "support":
-      return commonSteps("Support Coursevia users", "Find conversations, review the user context, and reply from the support workspace.");
+      return [
+        {
+          title: "Your conversation queue",
+          description: "Find incoming support requests and open a conversation to help a user.",
+          target: "support-conversations",
+        },
+        {
+          title: "Filter the queue",
+          description: "Narrow the list by status or department so you can focus on the right requests.",
+          target: "support-filters",
+        },
+        {
+          title: "Review the conversation",
+          description: "Read the conversation and reply to the user from the support workspace.",
+          target: "support-conversation-detail",
+        },
+      ];
   }
 };
 

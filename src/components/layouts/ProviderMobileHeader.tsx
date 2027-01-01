@@ -105,6 +105,7 @@ export default function ProviderMobileHeader({
                 <Link
                   key={href}
                   to={href}
+                  data-tour={`portal-nav-${href.split("/").filter(Boolean).pop() || "home"}`}
                   aria-current={isActive ? "page" : undefined}
                   onClick={() => setMenuOpen(false)}
                   className="flex items-center gap-3 rounded-lg px-4 py-3 text-sm transition-colors"

@@ -363,8 +363,8 @@ const SupportAgentDashboard = () => {
       <div className="flex flex-1 overflow-hidden">
 
         {/* ── LEFT: Conversation list ── */}
-        <aside data-tour="portal-workspace" className="w-72 border-r border-border bg-card flex flex-col shrink-0">
-          <div className="p-3 border-b border-border space-y-2">
+        <aside data-tour="support-conversations" className="w-72 border-r border-border bg-card flex flex-col shrink-0">
+          <div data-tour="support-filters" className="p-3 border-b border-border space-y-2">
             <div className="relative">
               <Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground" />
               <Input value={search} onChange={e => setSearch(e.target.value)} placeholder="Search conversations..." className="pl-8 h-8 text-xs" />
@@ -445,14 +445,14 @@ const SupportAgentDashboard = () => {
 
         {/* ── MAIN: Chat + tools ── */}
         {!activeConv ? (
-          <div className="flex-1 flex items-center justify-center text-muted-foreground">
+          <div data-tour="support-conversation-detail" className="flex-1 flex items-center justify-center text-muted-foreground">
             <div className="text-center">
               <MessageCircle size={40} className="mx-auto mb-3 opacity-30" />
               <p className="text-sm">Select a conversation to start</p>
             </div>
           </div>
         ) : (
-          <div className="flex-1 flex overflow-hidden">
+          <div data-tour="support-conversation-detail" className="flex-1 flex overflow-hidden">
 
             {/* Chat panel */}
             <div className="flex-1 flex flex-col overflow-hidden">

@@ -3,7 +3,7 @@ import Navbar from "@/components/landing/Navbar";
 import Footer from "@/components/landing/Footer";
 import { Button } from "@/components/ui/button";
 import { Link, useNavigate } from "react-router-dom";
-import { Check, Sparkles, Zap, Crown, ArrowRight, Shield, Clock, Users } from "lucide-react";
+import { Check, BookOpen, Zap, Crown, ArrowRight, Shield, Clock, Users } from "lucide-react";
 import { useAuth } from "@/contexts/AuthContext";
 import {
   getCurrentLearnerSubscription,
@@ -119,7 +119,7 @@ const Pricing = () => {
         ],
         cta: user ? "Current plan" : "Get started",
         featured: false,
-        icon: Sparkles,
+        icon: BookOpen,
       },
       ...plans.map((plan) => ({
         ...plan,
@@ -159,7 +159,7 @@ const Pricing = () => {
           <div className="mx-auto max-w-3xl text-center">
             {/* Badge */}
             <div className="mb-6 inline-flex items-center gap-2 rounded-full bg-primary/10 border border-primary/20 px-4 py-2">
-              <Sparkles size={16} className="text-primary" />
+              <Check size={16} className="text-primary" />
               <span className="text-sm font-semibold text-slate-700">Simple, transparent pricing</span>
             </div>
 
@@ -199,7 +199,7 @@ const Pricing = () => {
           {displayPlans.map((plan, index) => {
             const isFreePlan = plan.code === "free";
             const isCurrent = plan.code === activePlanCode;
-            const Icon = plan.icon || Sparkles;
+            const Icon = plan.icon || BookOpen;
 
             return (
               <div

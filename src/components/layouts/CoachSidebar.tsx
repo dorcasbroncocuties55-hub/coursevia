@@ -101,6 +101,7 @@ export default function CoachSidebar() {
               <Link
                 key={href}
                 to={href}
+                data-tour={`portal-nav-${href.split("/").filter(Boolean).pop() || "home"}`}
                 style={{
                   position: "relative", display: "flex", alignItems: "center", gap: 12,
                   padding: "0 12px", height: 44, borderRadius: 12,

@@ -7,6 +7,7 @@ export interface PortalTourStep {
   title: string;
   description: string;
   target?: string;
+  fallbackTarget?: string;
 }
 
 interface PortalTourProps {
@@ -16,7 +17,7 @@ interface PortalTourProps {
 }
 
 const storageKey = (userId: string | undefined, tourId: string) =>
-  `coursevia:tour:v1:${userId || "guest"}:${tourId}`;
+  `coursevia:tour:v2:${userId || "guest"}:${tourId}`;
 
 export default function PortalTour({ tourId, steps, enabled = true }: PortalTourProps) {
   const { user } = useAuth();
@@ -41,13 +42,17 @@ export default function PortalTour({ tourId, steps, enabled = true }: PortalTour
     }
 
     const findTarget = () => {
-      const target = steps[stepIndex]?.target;
+      const step = steps[stepIndex];
+      const target = step?.target;
       if (!target) return null;
 
-      return Array.from(document.querySelectorAll<HTMLElement>(`[data-tour="${target}"]`)).find((candidate) => {
-        const rect = candidate.getBoundingClientRect();
-        return rect.width > 0 && rect.height > 0;
-      }) ?? null;
+      const findVisible = (name: string) =>
+        Array.from(document.querySelectorAll<HTMLElement>(`[data-tour="${name}"]`)).find((candidate) => {
+          const rect = candidate.getBoundingClientRect();
+          return rect.width > 0 && rect.height > 0;
+        }) ?? null;
+
+      return findVisible(target) ?? (step.fallbackTarget ? findVisible(step.fallbackTarget) : null);
     };
 
     const updateTarget = () => {

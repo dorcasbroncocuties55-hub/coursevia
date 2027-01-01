@@ -190,6 +190,7 @@ const DashboardLayout = ({ children, role }: DashboardLayoutProps) => {
               <Link
                 key={item.href}
                 to={item.href}
+                data-tour={`portal-nav-${item.href.split("/").filter(Boolean).pop() || "home"}`}
                 className={`flex items-center gap-3 rounded-md text-sm transition-colors ${
                   isActive
                     ? role === "learner"
@@ -296,6 +297,7 @@ const DashboardLayout = ({ children, role }: DashboardLayoutProps) => {
                   <Link
                     key={item.href}
                     to={item.href}
+                    data-tour={`portal-nav-${item.href.split("/").filter(Boolean).pop() || "home"}`}
                     aria-current={isActive ? "page" : undefined}
                     onClick={() => setMobileNavOpen(false)}
                     className={`flex items-center gap-3 rounded-lg px-4 py-3 text-sm transition-colors ${

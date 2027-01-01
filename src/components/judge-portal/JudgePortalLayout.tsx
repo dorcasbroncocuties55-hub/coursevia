@@ -60,6 +60,7 @@ const JudgePortalLayout = ({ children }: JudgePortalLayoutProps) => {
                 <Link
                   key={item.href}
                   to={item.href}
+                  data-tour={`portal-nav-judge-${item.href.split("/").filter(Boolean).pop() || "home"}`}
                   aria-current={active ? 'page' : undefined}
                   aria-label={item.label}
                   className={`flex min-w-0 flex-col items-center justify-center gap-1 rounded-lg px-1 py-2 text-[11px] font-medium transition md:flex-row md:gap-2 md:rounded-none md:border-b-2 md:px-3 md:py-3 md:text-sm ${

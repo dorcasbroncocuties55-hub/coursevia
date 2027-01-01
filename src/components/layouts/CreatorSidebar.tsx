@@ -118,6 +118,7 @@ export default function CreatorSidebar() {
               <Link
                 key={href}
                 to={href}
+                data-tour={`portal-nav-${href.split("/").filter(Boolean).pop() || "home"}`}
                 style={{
                   position: "relative",
                   display: "flex",
