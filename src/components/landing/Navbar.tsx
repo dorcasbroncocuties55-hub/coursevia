@@ -166,14 +166,32 @@ const Navbar = () => {
           )}
         </div>
 
-        <button
-          type="button"
-          className="text-foreground md:hidden"
-          onClick={() => setMobileOpen((prev) => !prev)}
-          aria-label="Toggle menu"
-        >
-          {mobileOpen ? <X size={24} /> : <Menu size={24} />}
-        </button>
+        <div className="flex items-center gap-3 md:hidden">
+          {user && (
+            <Link
+              to={dashboardHref}
+              aria-label="Open dashboard"
+              title="Open dashboard"
+              className="flex shrink-0 items-center"
+              onClick={() => setMobileOpen(false)}
+            >
+              <Avatar className="h-8 w-8">
+                {profile?.avatar_url ? <AvatarImage src={profile.avatar_url} alt="" className="object-cover" /> : null}
+                <AvatarFallback aria-hidden="true">
+                  <UserRound size={16} />
+                </AvatarFallback>
+              </Avatar>
+            </Link>
+          )}
+          <button
+            type="button"
+            className="text-foreground"
+            onClick={() => setMobileOpen((prev) => !prev)}
+            aria-label="Toggle menu"
+          >
+            {mobileOpen ? <X size={24} /> : <Menu size={24} />}
+          </button>
+        </div>
       </nav>
 
       <AnimatePresence>
@@ -185,22 +203,6 @@ const Navbar = () => {
             className="overflow-hidden border-t border-border bg-background md:hidden"
           >
             <div className="container-wide flex flex-col gap-3 py-4">
-              {user ? (
-                <Link
-                  to={dashboardHref}
-                  aria-label="Open dashboard"
-                  className="mb-1 flex items-center justify-center rounded-2xl border border-border bg-card px-3 py-3"
-                  onClick={() => setMobileOpen(false)}
-                >
-                  <Avatar className="h-11 w-11">
-                    {profile?.avatar_url ? <AvatarImage src={profile.avatar_url} alt="" className="object-cover" /> : null}
-                    <AvatarFallback aria-hidden="true">
-                      <UserRound size={20} />
-                    </AvatarFallback>
-                  </Avatar>
-                </Link>
-              ) : null}
-
               {navLinks.map((link) => (
                 <Link
                   key={link.href}
