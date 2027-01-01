@@ -22,6 +22,7 @@ const storageKey = (userId: string | undefined, tourId: string) =>
 export default function PortalTour({ tourId, steps, enabled = true }: PortalTourProps) {
   const { user } = useAuth();
   const [isOpen, setIsOpen] = useState(false);
+  const [isCompleted, setIsCompleted] = useState(false);
   const [stepIndex, setStepIndex] = useState(0);
   const [targetRect, setTargetRect] = useState<DOMRect | null>(null);
 
@@ -32,7 +33,9 @@ export default function PortalTour({ tourId, steps, enabled = true }: PortalTour
     }
 
     setStepIndex(0);
-    setIsOpen(localStorage.getItem(storageKey(user?.id, tourId)) !== "complete");
+    const status = localStorage.getItem(storageKey(user?.id, tourId));
+    setIsCompleted(status === "complete");
+    setIsOpen(status !== "complete" && status !== "skipped");
   }, [enabled, steps.length, tourId, user?.id]);
 
   useEffect(() => {
@@ -83,6 +86,10 @@ export default function PortalTour({ tourId, steps, enabled = true }: PortalTour
     return null;
   }
 
+  if (!isOpen && isCompleted) {
+    return null;
+  }
+
   if (!isOpen) {
     return createPortal(
       <button
@@ -99,6 +106,11 @@ export default function PortalTour({ tourId, steps, enabled = true }: PortalTour
 
   const finish = () => {
     localStorage.setItem(storageKey(user?.id, tourId), "complete");
+    setIsCompleted(true);
+    setIsOpen(false);
+  };
+  const skip = () => {
+    localStorage.setItem(storageKey(user?.id, tourId), "skipped");
     setIsOpen(false);
   };
   const step = steps[stepIndex];
@@ -138,7 +150,7 @@ export default function PortalTour({ tourId, steps, enabled = true }: PortalTour
           </div>
           <button
             type="button"
-            onClick={finish}
+            onClick={skip}
             className="rounded-lg p-2 text-slate-500 hover:bg-slate-100 hover:text-slate-900"
             aria-label="Skip tour"
           >
@@ -149,7 +161,7 @@ export default function PortalTour({ tourId, steps, enabled = true }: PortalTour
         <div className="mt-5 flex items-center justify-between gap-3">
           <button
             type="button"
-            onClick={finish}
+            onClick={skip}
             className="text-sm font-medium text-slate-500 hover:text-slate-800"
           >
             Skip tour
