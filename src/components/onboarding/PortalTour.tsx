@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { createPortal } from "react-dom";
 import { ArrowLeft, ArrowRight, X } from "lucide-react";
 import { useAuth } from "@/contexts/AuthContext";
 
@@ -78,7 +79,7 @@ export default function PortalTour({ tourId, steps, enabled = true }: PortalTour
   }
 
   if (!isOpen) {
-    return (
+    return createPortal(
       <button
         type="button"
         onClick={() => { setStepIndex(0); setIsOpen(true); }}
@@ -86,7 +87,8 @@ export default function PortalTour({ tourId, steps, enabled = true }: PortalTour
         aria-label="Show page tour"
       >
         Show tour
-      </button>
+      </button>,
+      document.body,
     );
   }
 
@@ -96,7 +98,7 @@ export default function PortalTour({ tourId, steps, enabled = true }: PortalTour
   };
   const step = steps[stepIndex];
 
-  return (
+  return createPortal(
     <div className="fixed inset-0 z-[110]" role="presentation">
       {targetRect ? (
         <div
@@ -168,6 +170,7 @@ export default function PortalTour({ tourId, steps, enabled = true }: PortalTour
           </div>
         </div>
       </section>
-    </div>
+    </div>,
+    document.body,
   );
 }
