@@ -5,7 +5,7 @@ import { motion, AnimatePresence } from "framer-motion";
 import { useAuth } from "@/contexts/AuthContext";
 import { supabase } from "@/integrations/supabase/client";
 import { addCartItem } from "@/lib/cart";
-import { Mic, MicOff, X, Send, ChevronDown, Volume2, Loader2 } from "lucide-react";
+import { Mic, MicOff, X, Send, ChevronDown, Volume2, Loader2, MessageCircle } from "lucide-react";
 
 type VoiceState = "idle" | "listening" | "thinking" | "speaking";
 type ChatMsg = { id: string; role: "user" | "ai"; text: string; cards?: Card[] };
@@ -104,7 +104,6 @@ const Waveform = ({ active }: { active: boolean }) => (
 const Avatar = ({ state }: { state: VoiceState }) => {
   const speaking = state === "speaking";
   const listening = state === "listening";
-  const thinking = state === "thinking";
   return (
     <div className="relative" style={{ width: 80, height: 80 }}>
       <motion.div className="absolute inset-0 rounded-full"
@@ -113,29 +112,8 @@ const Avatar = ({ state }: { state: VoiceState }) => {
         transition={{ duration: 1.4, repeat: Infinity }} />
       <div className="absolute inset-[3px] rounded-full flex flex-col items-center justify-center overflow-hidden"
         style={{ background: "linear-gradient(145deg,#0d2137,#071520)" }}>
-        {/* Eyes */}
-        <div className="flex gap-3 mb-1">
-          {[0,1].map(i => (
-            <motion.div key={i} className="rounded-full" style={{ width: 9, height: 9, background: "#10b981" }}
-              animate={listening ? { scaleY: [1,0.15,1] } : { scaleY: 1 }}
-              transition={{ duration: 0.12, repeat: listening ? Infinity : 0, repeatDelay: 2.8, delay: i * 0.06 }} />
-          ))}
-        </div>
-        {/* Mouth */}
-        <div className="flex items-center justify-center" style={{ height: 20 }}>
-          {speaking ? <Waveform active /> :
-           thinking ? (
-             <div className="flex gap-1">
-               {[0,1,2].map(i => (
-                 <motion.div key={i} className="rounded-full" style={{ width: 4, height: 4, background: "#10b981" }}
-                   animate={{ y: [0,-5,0] }} transition={{ duration: 0.45, repeat: Infinity, delay: i * 0.15 }} />
-               ))}
-             </div>
-           ) : (
-             <motion.div style={{ width: 20, height: 7, borderBottom: "2.5px solid #10b981", borderLeft: "2.5px solid #10b981", borderRight: "2.5px solid #10b981", borderRadius: "0 0 12px 12px" }}
-               animate={listening ? { scaleX: [1,1.25,1] } : {}}
-               transition={{ duration: 0.7, repeat: Infinity }} />
-           )}
+        <div className="flex h-8 items-center justify-center">
+          {speaking ? <Waveform active /> : <MessageCircle size={30} className="text-emerald-400" />}
         </div>
       </div>
       {listening && (
@@ -271,7 +249,7 @@ const think = async (text: string, ctx: Ctx): Promise<Result> => {
   if (/^(hi|hello|hey|good\s*(morning|afternoon|evening)|howdy|yo)\b/.test(q)) {
     const n = ctx.name?.split(" ")[0] || "";
     return {
-      reply: `Hey${n ? ` ${n}` : ""}! I’m Coursevia AI, part guide, part coach, part therapist? I mean not a substitute for one 😄. I can find support, courses, or answers. What are we sorting today?`,
+      reply: `Hey${n ? ` ${n}` : ""}! I’m your Coursevia guide. I can help you find support, courses, or answers. What are we sorting today?`,
       cards: [
         { title: "Find a coach", sub: "Build a plan and move forward", href: "/coaches" },
         { title: "Find a therapist", sub: "Get professional support", href: "/therapists" },
@@ -902,7 +880,7 @@ const VoiceAssistant = () => {
     }));
     setOpen(true); setMinimized(false); setMsgs([]); setMicErr("");
     const n = profile?.full_name?.split(" ")[0] || "";
-    const g = `Hi${n ? ` ${n}` : ""}! I'm Coursevia AI Assistant. Let me know if you need help.`;
+    const g = `Hi${n ? ` ${n}` : ""}! I'm your Coursevia guide. Let me know if you need help.`;
     addMsg("ai", g);
     // Don't auto-speak on open — browsers block audio without user gesture
     // Voice plays when user taps mic or a quick button
@@ -919,7 +897,7 @@ const VoiceAssistant = () => {
 
   return (
     <>
-      {/* Floating AI button */}
+      {/* Floating help button */}
       {!open && (
         <motion.button
           initial={{ scale: 0, opacity: 0 }}
@@ -933,7 +911,7 @@ const VoiceAssistant = () => {
             }
             handleOpen();
           }}
-          aria-label="Open Coursevia AI Assistant"
+          aria-label="Open Coursevia Assistant"
           className="fixed z-50 flex h-12 items-center gap-2 rounded-full px-4 shadow-2xl"
           style={{ left: pos.x, bottom: pos.y, touchAction: "none", cursor: dragging.current ? "grabbing" : "grab", background: "linear-gradient(135deg,#10b981,#059669)", boxShadow: "0 8px 32px rgba(16,185,129,0.45)" }}
           whileHover={{ scale: 1.06 }}
@@ -942,7 +920,7 @@ const VoiceAssistant = () => {
           <div className="h-6 w-6 rounded-full bg-white/20 flex items-center justify-center">
             <span className="text-white font-black text-sm leading-none" style={{ fontFamily: "system-ui" }}>C</span>
           </div>
-          <span className="text-white text-sm font-semibold pr-1">AI Assistant</span>
+          <span className="text-white text-sm font-semibold pr-1">Help</span>
           <span className="absolute inset-0 rounded-full animate-ping opacity-15" style={{ background: "#10b981" }} />
         </motion.button>
       )}
@@ -965,7 +943,7 @@ const VoiceAssistant = () => {
               <div className="flex items-center gap-3">
                 <Avatar state={voiceState} />
                 <div>
-                  <p className="text-sm font-bold text-white">Coursevia AI</p>
+                  <p className="text-sm font-bold text-white">Coursevia Assistant</p>
                   <p className="text-[10px] font-medium mt-0.5" style={{ color: `${G}cc` }}>
                     {voiceState === "listening" ? "Listening..." : voiceState === "thinking" ? "Thinking..." : voiceState === "speaking" ? "Speaking..." : "Ready to help"}
                   </p>
@@ -1167,7 +1145,7 @@ const VoiceAssistant = () => {
                   </div>
 
                   <div className="pb-2 text-center">
-                    <p className="text-[9px]" style={{ color: "rgba(255,255,255,0.18)" }}>Powered by <span style={{ color: `${G}70` }}>Coursevia AI</span> {EL_KEY ? "· ElevenLabs Voice" : ""}</p>
+                    <p className="text-[9px]" style={{ color: "rgba(255,255,255,0.18)" }}>{EL_KEY ? "Voice support enabled" : "Coursevia support"}</p>
                   </div>
                 </motion.div>
               )}

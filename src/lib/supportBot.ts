@@ -22,7 +22,7 @@ export const getIntelligentReply = async (
     const name = ctx.userName?.split(" ")[0] || "";
     const greeting = ["morning", "afternoon", "evening"].find(t => lower.includes(t));
     return {
-      text: `Good ${greeting || "day"}${name ? `, ${name}` : ""}! 👋 I'm Coursevia's AI assistant.\n\nI can:\n✅ Look up your payments, bookings & account\n✅ Cancel subscriptions instantly\n✅ Submit refund requests on your behalf\n✅ Fix access issues\n✅ Answer any question about the platform\n\nWhat can I help you with today?`,
+      text: `Good ${greeting || "day"}${name ? `, ${name}` : ""}! 👋 I'm Coursevia's support assistant.\n\nI can:\n✅ Look up your payments, bookings & account\n✅ Cancel subscriptions instantly\n✅ Submit refund requests on your behalf\n✅ Fix access issues\n✅ Answer questions about the platform\n\nWhat can I help you with today?`,
     };
   }
 

@@ -206,7 +206,7 @@
     @apply bg-clip-text text-transparent bg-gradient-to-r from-primary to-accent;
   }
 
-  /* ── Coursevia AI bot scrollbar — Windows Chrome/Edge ── */
+  /* ── Coursevia assistant scrollbar — Windows Chrome/Edge ── */
   .cv-scroll {
     scrollbar-width: thin;
     scrollbar-color: rgba(16,185,129,0.35) transparent;

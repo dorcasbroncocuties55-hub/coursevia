@@ -244,7 +244,7 @@ A good therapist will tell you honestly which approach fits your situation.`,
   {
     slug: "coursevia-platform-update-q2",
     title: "What's New on Coursevia: Q2 2026 Platform Update",
-    excerpt: "New booking flows, wallet improvements, and the AI voice assistant — everything we shipped this quarter and what's coming next.",
+    excerpt: "New booking flows, wallet improvements, and voice support — everything we shipped this quarter and what's coming next.",
     category: "Platform",
     readTime: "4 min read",
     date: "Mar 28, 2026",
@@ -263,11 +263,11 @@ Providers can now see a real-time breakdown of pending, available, and total bal
 
 ## Platform upgrades
 
-We shipped significant improvements to our booking flows, wallet dashboard, and AI voice assistant this quarter.
+We shipped significant improvements to our booking flows, wallet dashboard, and voice support this quarter.
 
-## AI voice assistant
+## Voice support
 
-We quietly launched a voice assistant that lives in the bottom corner of the platform. It can answer questions about your account, help you navigate to the right page, and surface relevant courses or providers based on what you're looking for.
+We added a voice assistant that lives in the bottom corner of the platform. It can answer questions about your account, help you navigate to the right page, and surface relevant courses or providers based on what you're looking for.
 
 ## What's coming in Q3
 

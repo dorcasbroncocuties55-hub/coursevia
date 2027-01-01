@@ -11,7 +11,7 @@ import { toast } from "sonner";
 import {
   Search, BookOpen, Video, Upload, CreditCard, Shield, Wrench,
   ChevronRight, ThumbsUp, ThumbsDown, MessageCircle, X, Send,
-  Bot, User, Loader2, ArrowRight, HelpCircle, Zap,
+  User, Loader2, ArrowRight, HelpCircle, Zap,
 } from "lucide-react";
 import { getIntelligentReply, detectDepartment, DEPARTMENTS } from "@/lib/supportBot";
 import type { BotContext } from "@/lib/supportBot";
@@ -158,7 +158,7 @@ const ChatWidget = () => {
   const [open, setOpen]           = useState(false);
   const [input, setInput]         = useState("");
   const [msgs, setMsgs]           = useState<ChatMsg[]>([
-    { id: "0", role: "bot", text: "👋 Hi! I'm Coursevia's AI assistant. I can look up your account, check payments, and solve most issues instantly. What can I help you with?", ts: new Date() },
+    { id: "0", role: "bot", text: "👋 Hi! I'm Coursevia's support assistant. I can look up your account, check payments, and help solve issues. What can I help you with?", ts: new Date() },
   ]);
   const [typing, setTyping]       = useState(false);
   const [escalated, setEscalated] = useState(false);
@@ -276,7 +276,7 @@ const ChatWidget = () => {
     ensureConv("normal", `${dept} support`).then(cid => {
       if (cid) {
         saveMsg(cid, "user", text, profile?.full_name || user?.email || "Guest");
-        saveMsg(cid, "bot", result.text, "AI Assistant");
+        saveMsg(cid, "bot", result.text, "Coursevia Assistant");
       }
     });
   };
@@ -330,7 +330,7 @@ const ChatWidget = () => {
               ? (profile?.full_name || user?.email || "Guest")
               : m.role === "agent"
               ? (agentName || "Agent")
-              : "AI Assistant"
+              : "Coursevia Assistant"
           );
         }
         // System alert for agents
@@ -360,11 +360,11 @@ const ChatWidget = () => {
             {/* Header */}
             <div className="bg-primary text-primary-foreground px-4 py-3 flex items-center justify-between shrink-0">
               <div className="flex items-center gap-2">
-                <div className="h-8 w-8 rounded-full bg-white/20 flex items-center justify-center"><Bot size={16} /></div>
+                <div className="h-8 w-8 rounded-full bg-white/20 flex items-center justify-center"><MessageCircle size={16} /></div>
                 <div>
                   <p className="font-semibold text-sm">Coursevia Support</p>
                   <p className="text-xs text-primary-foreground/70">
-                    {escalated ? agentName ? `💬 ${agentName} is here` : "⏳ Connecting to agent..." : "🤖 AI Assistant • Online"}
+                    {escalated ? agentName ? `💬 ${agentName} is here` : "⏳ Connecting to agent..." : "Support assistant • Online"}
                   </p>
                 </div>
               </div>
@@ -389,7 +389,7 @@ const ChatWidget = () => {
               {msgs.map(m => (
                 <div key={m.id} className={`flex gap-2 ${m.role === "user" ? "flex-row-reverse" : ""}`}>
                   <div className={`h-7 w-7 rounded-full flex items-center justify-center shrink-0 text-xs font-bold ${m.role === "user" ? "bg-primary/10 text-primary" : m.role === "agent" ? "bg-emerald-100 text-emerald-700" : "bg-primary/10 text-primary"}`}>
-                    {m.role === "user" ? <User size={13} className="text-primary" /> : m.role === "agent" ? (agentName?.[0] || "A") : <Bot size={13} className="text-primary" />}
+                    {m.role === "user" ? <User size={13} className="text-primary" /> : m.role === "agent" ? (agentName?.[0] || "A") : <MessageCircle size={13} className="text-primary" />}
                   </div>
                   <div className={`max-w-[78%] rounded-2xl px-3 py-2 text-sm leading-relaxed whitespace-pre-line ${
                     m.role === "user" ? "bg-primary text-primary-foreground rounded-tr-sm" :
@@ -403,7 +403,7 @@ const ChatWidget = () => {
               ))}
               {typing && (
                 <div className="flex gap-2">
-                  <div className="h-7 w-7 rounded-full bg-primary/10 flex items-center justify-center"><Bot size={13} className="text-primary" /></div>
+                  <div className="h-7 w-7 rounded-full bg-primary/10 flex items-center justify-center"><MessageCircle size={13} className="text-primary" /></div>
                   <div className="bg-muted rounded-2xl rounded-tl-sm px-4 py-3 flex gap-1">
                     {[0,1,2].map(i => <span key={i} className="h-1.5 w-1.5 rounded-full bg-muted-foreground animate-bounce" style={{ animationDelay: `${i * 0.15}s` }} />)}
                   </div>
