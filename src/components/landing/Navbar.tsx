@@ -125,13 +125,6 @@ const Navbar = () => {
             <>
               <Link
                 to={dashboardHref}
-                className="rounded-md px-3 py-2 text-sm font-medium text-foreground transition-colors hover:bg-muted"
-              >
-                Dashboard
-              </Link>
-
-              <Link
-                to={dashboardHref}
                 aria-label="Open dashboard"
                 title="Open dashboard"
                 className="flex items-center rounded-full p-1.5 transition-colors hover:bg-muted"
@@ -226,11 +219,6 @@ const Navbar = () => {
 
               {user ? (
                 <div className="flex gap-3 pt-2">
-                  <Button variant="outline" size="sm" asChild className="flex-1">
-                    <Link to={dashboardHref} onClick={() => setMobileOpen(false)}>
-                      Dashboard
-                    </Link>
-                  </Button>
                   <Button size="sm" className="flex-1" onClick={handleLogout}>
                     Log out
                   </Button>
