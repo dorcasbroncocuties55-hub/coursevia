@@ -196,7 +196,7 @@ const Courses = () => {
             <div className="flex items-center justify-between mb-4">
               <h2 className="text-xl font-bold text-gray-900">Featured Courses</h2>
             </div>
-            <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-6">
+            <div className="grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
               {courses.filter((course) => course.is_featured).slice(0, 3).map(course => (
                 <CourseCard key={course.id} course={course} featured />
               ))}
@@ -211,11 +211,11 @@ const Courses = () => {
           </h2>
 
           {loading ? (
-            <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-6">
+            <div className="grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
               {[...Array(8)].map((_, i) => (
                 <div key={i} className="rounded-xl bg-gray-100 overflow-hidden animate-pulse">
                   <div className="aspect-video bg-gray-200" />
-                  <div className="p-5 space-y-3">
+                  <div className="p-4 space-y-3 sm:p-5">
                     <div className="h-5 bg-gray-200 rounded w-3/4" />
                     <div className="h-4 bg-gray-200 rounded w-5/6" />
                     <div className="h-4 bg-gray-200 rounded w-1/2" />
@@ -234,7 +234,7 @@ const Courses = () => {
               <p className="text-sm text-gray-400 mt-1">Try a different search or category</p>
             </div>
           ) : (
-            <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-6">
+            <div className="grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
               {paginatedCourses.map(course => (
                 <CourseCard key={course.id} course={course} />
               ))}
@@ -315,35 +315,35 @@ const CourseCard = ({ course, featured = false }: { course: any; featured?: bool
     </div>
 
     {/* Info */}
-    <div className="flex flex-1 flex-col p-5 sm:p-6">
+    <div className="flex flex-1 flex-col p-4 sm:p-5">
       {course.category && (
         <span className="mb-2 text-xs font-semibold uppercase tracking-wide text-primary line-clamp-1">
           {course.category}
         </span>
       )}
-      <h3 className="font-bold text-gray-900 text-lg line-clamp-2 group-hover:text-primary transition-colors leading-snug">
+      <h3 className="font-bold text-gray-900 text-base line-clamp-2 group-hover:text-primary transition-colors leading-snug">
         {course.title}
       </h3>
-      <p className="text-sm text-gray-500 mt-2 line-clamp-2 leading-relaxed">
+      <p className="text-xs text-gray-500 mt-2 line-clamp-2 leading-relaxed">
         {course.short_description || course.description}
       </p>
 
       {/* Rating */}
       {(Number(course.rating ?? course.average_rating ?? 0) > 0) && (
-        <div className="flex items-center gap-1.5 mt-4">
-          <span className="text-sm font-bold text-amber-700">{Number(course.rating ?? course.average_rating).toFixed(1)}</span>
+        <div className="flex items-center gap-1.5 mt-3">
+          <span className="text-xs font-bold text-amber-700">{Number(course.rating ?? course.average_rating).toFixed(1)}</span>
           <div className="flex">
             {[1,2,3,4,5].map(i => (
-              <Star key={i} size={14} className={i <= Math.round(Number(course.rating ?? course.average_rating)) ? "fill-amber-400 text-amber-400" : "text-gray-300"} />
+              <Star key={i} size={12} className={i <= Math.round(Number(course.rating ?? course.average_rating)) ? "fill-amber-400 text-amber-400" : "text-gray-300"} />
             ))}
           </div>
-          <span className="text-xs text-gray-500">({Number(course.total_reviews || 0)} reviews)</span>
+          <span className="text-[11px] text-gray-500">({Number(course.total_reviews || 0)} reviews)</span>
         </div>
       )}
 
       {/* Price */}
-      <div className="mt-auto flex items-center gap-2 pt-5">
-        <span className="font-bold text-gray-900 text-lg">
+      <div className="mt-auto flex items-center gap-2 pt-4">
+        <span className="font-bold text-gray-900 text-base">
           {Number(course.price || 0) === 0 ? (
             <span className="text-primary">Free</span>
           ) : (
