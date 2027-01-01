@@ -1,4 +1,5 @@
 import { type ReactNode } from "react";
+import { useLocation } from "react-router-dom";
 import CreatorSidebar from "./CreatorSidebar";
 import PortalTour from "@/components/onboarding/PortalTour";
 import { getPortalTourSteps } from "@/components/onboarding/portalTourSteps";
@@ -7,6 +8,8 @@ import "./ProviderPortalResponsive.css";
 interface Props { children: ReactNode; }
 
 export default function CreatorLayout({ children }: Props) {
+  const { pathname } = useLocation();
+
   return (
     <div className="flex min-h-screen" style={{ background: "#F8FAFC" }}>
       <CreatorSidebar />
@@ -15,7 +18,11 @@ export default function CreatorLayout({ children }: Props) {
           {children}
         </div>
       </main>
-      <PortalTour tourId="portal-creator" steps={getPortalTourSteps("creator")} />
+      <PortalTour
+        tourId="portal-creator"
+        steps={getPortalTourSteps("creator")}
+        enabled={pathname === "/creator" || pathname === "/creator/dashboard"}
+      />
     </div>
   );
 }

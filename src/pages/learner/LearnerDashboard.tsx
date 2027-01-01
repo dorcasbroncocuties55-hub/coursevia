@@ -458,7 +458,7 @@ export default function LearnerDashboard() {
 
           {!error && (
             <>
-              <section className="learner-dashboard__welcome" aria-label="Welcome">
+              <section data-tour="learner-welcome" className="learner-dashboard__welcome" aria-label="Welcome">
                 <div>
                   <h1>Welcome back{firstName ? `, ${firstName}` : ""}! <span aria-hidden="true">👋</span></h1>
                   <p>{sessionMessage}</p>
@@ -469,7 +469,7 @@ export default function LearnerDashboard() {
                 </div>
               </section>
 
-              <section className="learner-dashboard__quick-actions" aria-labelledby="quick-actions-title">
+              <section data-tour="learner-quick-actions" className="learner-dashboard__quick-actions" aria-labelledby="quick-actions-title">
                 <h2 id="quick-actions-title">Quick Actions</h2>
                 <div className="learner-dashboard__quick-grid">
                   <Link className="learner-dashboard__quick-card" to="/dashboard/bookings">
@@ -506,7 +506,7 @@ export default function LearnerDashboard() {
               ) : data ? (
                 <div className="learner-dashboard__overview">
                   <div className="learner-dashboard__primary-column">
-                    <section className="learner-dashboard__stats" aria-label="Learning statistics">
+                    <section data-tour="learner-stats" className="learner-dashboard__stats" aria-label="Learning statistics">
                       <StatCard
                         icon={<BookOpen size={22} />}
                         value={data.coursesInProgress}
@@ -527,7 +527,7 @@ export default function LearnerDashboard() {
                       />
                     </section>
 
-                    <section className="learner-dashboard__panel learner-dashboard__activity" aria-labelledby="recent-activity-title">
+                    <section data-tour="learner-recent-activity" className="learner-dashboard__panel learner-dashboard__activity" aria-labelledby="recent-activity-title">
                       <div className="learner-dashboard__panel-heading">
                         <h2 id="recent-activity-title">Recent Activity</h2>
                         <Link to="/learner/courses">View All <ArrowUpRight size={14} /></Link>
@@ -555,7 +555,7 @@ export default function LearnerDashboard() {
                     </section>
                   </div>
 
-                  <section className="learner-dashboard__panel learner-dashboard__sessions" aria-labelledby="upcoming-sessions-title">
+                  <section data-tour="learner-upcoming-sessions" className="learner-dashboard__panel learner-dashboard__sessions" aria-labelledby="upcoming-sessions-title">
                     <div className="learner-dashboard__panel-heading">
                       <h2 id="upcoming-sessions-title">Upcoming Sessions</h2>
                       <Link to="/dashboard/bookings">My Calendar</Link>

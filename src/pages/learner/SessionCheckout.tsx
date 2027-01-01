@@ -57,6 +57,7 @@ export default function SessionCheckout() {
   const [loading, setLoading] = useState(true);
   const [processing, setProcessing] = useState(false);
   const [success, setSuccess] = useState(false);
+  const [newBookingId, setNewBookingId] = useState<string | null>(null);
 
   // Generate available time slots for next 14 days
   const generateTimeSlots = () => {
@@ -195,7 +196,7 @@ export default function SessionCheckout() {
       // Create booking in database
       const scheduledAt = new Date(`${selectedDate}T${selectedTime}:00`);
       
-      const { error: bookingError } = await supabase
+      const { data: newBooking, error: bookingError } = await supabase
         .from("bookings")
         .insert({
           learner_id: user.id,
@@ -205,9 +206,12 @@ export default function SessionCheckout() {
           duration_minutes: service.duration_minutes,
           status: "confirmed",
           notes: notes || null,
-        });
+        })
+        .select("id")
+        .single();
 
       if (bookingError) throw bookingError;
+      setNewBookingId(newBooking.id);
 
       // Record payment
       await supabase
@@ -231,7 +235,9 @@ export default function SessionCheckout() {
       toast.success("Session booked successfully!");
 
       setTimeout(() => {
-        navigate("/dashboard/bookings");
+        navigate("/dashboard/bookings", {
+          state: { portalActivityTour: { type: "new-booking", bookingId: newBooking.id } },
+        });
       }, 2000);
 
     } catch (err: any) {
@@ -269,7 +275,9 @@ export default function SessionCheckout() {
             {new Date(`${selectedDate}T${selectedTime}`).toLocaleDateString("en-US", { weekday: "long", month: "long", day: "numeric", year: "numeric" })} at {selectedTime}
           </p>
           <button 
-            onClick={() => navigate("/dashboard/bookings")}
+            onClick={() => navigate("/dashboard/bookings", {
+              state: { portalActivityTour: { type: "new-booking", bookingId: newBookingId } },
+            })}
             style={{
               width: "100%",
               padding: "12px 24px",

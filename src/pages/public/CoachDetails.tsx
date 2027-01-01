@@ -1,6 +1,6 @@
 import Navbar from "@/components/landing/Navbar";
 import Footer from "@/components/landing/Footer";
-import { useParams } from "react-router-dom";
+import { useNavigate, useParams } from "react-router-dom";
 import { useEffect, useState } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/contexts/AuthContext";
@@ -17,6 +17,7 @@ import { coachBookingTourSteps } from "@/components/onboarding/portalTourSteps";
 
 const CoachDetails = () => {
   const { id } = useParams();
+  const navigate = useNavigate();
   const { user } = useAuth();
   const [coach, setCoach] = useState<any>(null);
   const [services, setServices] = useState<any[]>([]);
@@ -87,7 +88,14 @@ const CoachDetails = () => {
           onComplete: async () => {
             const result = await verifyCheckout(checkout.reference);
             toast.success(result.message || "Booking payment verified successfully.");
-            window.location.assign(result.redirectTo || "/dashboard/bookings");
+            const destination = result.redirectTo || "/dashboard/bookings";
+            if (destination.startsWith("/dashboard/bookings")) {
+              navigate(destination, {
+                state: { portalActivityTour: { type: "new-booking", bookingId: booking.id } },
+              });
+            } else {
+              window.location.assign(destination);
+            }
           },
         });
 

@@ -1,4 +1,5 @@
 import { useMemo, useState } from "react";
+import { useNavigate } from "react-router-dom";
 import { createBooking } from "@/services/bookingService";
 import { checkConflict } from "@/services/conflictService";
 import { toast } from "sonner";
@@ -23,6 +24,7 @@ type Props = {
 };
 
 export default function BookingModal({ provider, learner, selectedService }: Props) {
+  const navigate = useNavigate();
   const defaultMode = useMemo(() => {
     const mode = selectedService?.service_delivery_mode || provider.service_delivery_mode;
     if (mode === "both") return "online";
@@ -97,7 +99,9 @@ export default function BookingModal({ provider, learner, selectedService }: Pro
           : "Booking created successfully. Check your email for session details."
       );
 
-      window.location.href = "/dashboard/bookings";
+      navigate("/dashboard/bookings", {
+        state: { portalActivityTour: { type: "new-booking", bookingId: booking.id } },
+      });
     } catch (error: any) {
       if (bookingId && !checkoutStarted) {
         try {

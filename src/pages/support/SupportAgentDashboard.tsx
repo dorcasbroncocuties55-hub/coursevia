@@ -531,7 +531,7 @@ const SupportAgentDashboard = () => {
               </div>
 
               {/* Reply box */}
-              <div className="border-t border-border p-3 space-y-2 shrink-0 bg-card">
+              <div data-tour="support-reply" className="border-t border-border p-3 space-y-2 shrink-0 bg-card">
                 {/* Message search */}
                 <div className="relative">
                   <Search size={12} className="absolute left-2.5 top-1/2 -translate-y-1/2 text-muted-foreground" />
@@ -584,7 +584,7 @@ const SupportAgentDashboard = () => {
             <aside className="w-72 border-l border-border bg-card flex flex-col shrink-0 overflow-hidden">
 
               {/* Tabs */}
-              <div className="flex border-b border-border shrink-0 overflow-x-auto">
+              <div data-tour="support-tools" className="flex border-b border-border shrink-0 overflow-x-auto">
                 {(["chats","user","payments","refunds","stats"] as const).map(t => (
                   <button key={t} onClick={() => setTab(t)}
                     className={`flex-1 py-2.5 text-xs font-medium capitalize transition-colors whitespace-nowrap px-2 ${

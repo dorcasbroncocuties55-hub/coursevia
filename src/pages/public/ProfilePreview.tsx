@@ -430,7 +430,7 @@ const ProfilePreview = () => {
     try {
       setBookingLoading(true);
       const selectedService = services.find((s) => s.id === selectedServiceId) || null;
-      await createBooking({
+      const booking = await createBooking({
         provider_id: profile.user_id, learner_id: user.id,
         service_id: selectedService?.id || null,
         coach_profile_id: providerProfile?.id || null,
@@ -442,7 +442,9 @@ const ProfilePreview = () => {
       });
       toast.success("Booking confirmed! Check your bookings for session details.");
       setBookingOpen(false);
-      navigate("/dashboard/bookings");
+      navigate("/dashboard/bookings", {
+        state: { portalActivityTour: { type: "new-booking", bookingId: booking.id } },
+      });
     } catch (error: any) {
       toast.error(error?.message || "Could not create booking.");
     } finally { setBookingLoading(false); }

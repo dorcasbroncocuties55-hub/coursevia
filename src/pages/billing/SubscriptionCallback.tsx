@@ -86,7 +86,15 @@ const SubscriptionCallback = () => {
         setRedirectTo(dest);
         setMessage(result.message || "Payment verified successfully.");
         setStatus("success");
-        navigate(dest, { replace: true });
+        navigate(dest, {
+          replace: true,
+          state: paymentType === "booking" ? {
+            portalActivityTour: {
+              type: "new-booking",
+              bookingId: result.bookingId || bookingId || undefined,
+            },
+          } : undefined,
+        });
       })
       .catch((err: any) => {
         setStatus("error");

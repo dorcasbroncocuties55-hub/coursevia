@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { Link } from "react-router-dom";
+import { Link, useLocation } from "react-router-dom";
 import { addDays, format, isBefore, isSameDay, startOfDay } from "date-fns";
 import {
   CalendarDays,
@@ -30,6 +30,8 @@ import { useAsync } from "@/lib/portalEngine";
 import { buildBackendUrl } from "@/lib/backendApi";
 import { supabase } from "@/integrations/supabase/client";
 import { Textarea } from "@/components/ui/textarea";
+import PortalTour from "@/components/onboarding/PortalTour";
+import { newBookingActivitySteps } from "@/components/onboarding/portalTourSteps";
 import "./LearnerBookings.css";
 
 type BookingTab = "upcoming" | "past" | "cancelled";
@@ -196,12 +198,14 @@ function BookingCard({
   booking,
   tab,
   busy,
+  isNewlyBooked,
   onReschedule,
   onCancel,
 }: {
   booking: Booking;
   tab: BookingTab;
   busy: boolean;
+  isNewlyBooked: boolean;
   onReschedule: (booking: Booking) => void;
   onCancel: (booking: Booking) => void;
 }) {
@@ -211,7 +215,10 @@ function BookingCard({
     startsAt.getTime() - Date.now() <= 15 * 60_000;
 
   return (
-    <article className="learner-booking-card">
+    <article
+      className="learner-booking-card"
+      data-tour={isNewlyBooked ? "learner-new-booking-card" : undefined}
+    >
       <div className="learner-booking-card__identity">
         {booking.coach_avatar ? (
           <img className="learner-booking-card__avatar" src={booking.coach_avatar} alt="" />
@@ -236,7 +243,10 @@ function BookingCard({
         </div>
       </div>
 
-      <div className="learner-booking-card__actions">
+      <div
+        className="learner-booking-card__actions"
+        data-tour={isNewlyBooked ? "learner-new-booking-actions" : undefined}
+      >
         {canManage && (
           <>
             <button type="button" className="learner-booking-button learner-booking-button--outline" disabled={busy} onClick={() => onReschedule(booking)}>
@@ -268,6 +278,7 @@ function BookingCard({
 }
 
 export default function LearnerBookings() {
+  const location = useLocation();
   const { user, profile, session } = useAuth();
   const { data: bookings, loading, error, refetch } = useLearnerBookings(user?.id);
   const [activeTab, setActiveTab] = useState<BookingTab>("upcoming");
@@ -285,6 +296,13 @@ export default function LearnerBookings() {
   const [refundReviewReason, setRefundReviewReason] = useState("");
   const [reviewPromptBooking, setReviewPromptBooking] = useState<Booking | null>(null);
   const [reviewReminderSaving, setReviewReminderSaving] = useState(false);
+  const activityTourState = location.state as {
+    portalActivityTour?: { type?: string; bookingId?: string };
+  } | null;
+  const newBookingId = activityTourState?.portalActivityTour?.type === "new-booking"
+    ? activityTourState.portalActivityTour.bookingId
+    : undefined;
+  const isNewBookingActivity = activityTourState?.portalActivityTour?.type === "new-booking";
 
   useEffect(() => {
     if (!user?.id) return;
@@ -603,8 +621,17 @@ export default function LearnerBookings() {
         </header>
 
         <div className="learner-bookings__layout">
-          <section className="learner-bookings__list-column" aria-label="Your bookings">
-            <div className="learner-bookings__tabs" role="tablist" aria-label="Booking status">
+          <section
+            className="learner-bookings__list-column"
+            aria-label="Your bookings"
+            data-tour={isNewBookingActivity ? "learner-bookings-list" : undefined}
+          >
+            <div
+              className="learner-bookings__tabs"
+              role="tablist"
+              aria-label="Booking status"
+              data-tour={isNewBookingActivity ? "learner-bookings-tabs" : undefined}
+            >
               {([
                 ["upcoming", "Upcoming", upcomingBookings.length],
                 ["past", "Past", pastBookings.length],
@@ -674,6 +701,7 @@ export default function LearnerBookings() {
                     booking={booking}
                     tab={activeTab}
                     busy={actingId === booking.id}
+                    isNewlyBooked={Boolean(newBookingId && booking.id === newBookingId)}
                     onReschedule={openReschedule}
                     onCancel={setCancelTarget}
                   />
@@ -682,7 +710,11 @@ export default function LearnerBookings() {
             ) : null}
           </section>
 
-          <aside className="learner-bookings__calendar-panel" aria-label="Bookings calendar">
+          <aside
+            className="learner-bookings__calendar-panel"
+            aria-label="Bookings calendar"
+            data-tour={isNewBookingActivity ? "learner-bookings-calendar" : undefined}
+          >
             <div className="learner-bookings__calendar-heading">
               <h2>{format(calendarMonth, "MMMM yyyy")}</h2>
               <div>
@@ -726,6 +758,14 @@ export default function LearnerBookings() {
           </aside>
         </div>
       </div>
+
+      {isNewBookingActivity && (
+        <PortalTour
+          tourId={`new-booking-${newBookingId || location.key}`}
+          steps={newBookingActivitySteps}
+          enabled={!loading}
+        />
+      )}
 
       {reviewPromptBooking && (
         <div className="learner-booking-review-backdrop" role="presentation">

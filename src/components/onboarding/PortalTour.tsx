@@ -17,7 +17,7 @@ interface PortalTourProps {
 }
 
 const storageKey = (userId: string | undefined, tourId: string) =>
-  `coursevia:tour:v2:${userId || "guest"}:${tourId}`;
+  `coursevia:tour:v3:${userId || "guest"}:${tourId}`;
 
 export default function PortalTour({ tourId, steps, enabled = true }: PortalTourProps) {
   const { user } = useAuth();
@@ -73,6 +73,9 @@ export default function PortalTour({ tourId, steps, enabled = true }: PortalTour
       findTarget()?.scrollIntoView({ behavior: "smooth", block: "nearest", inline: "nearest" });
       updateTarget();
     });
+    window.dispatchEvent(new CustomEvent("coursevia:tour-step", {
+      detail: { target: steps[stepIndex]?.target },
+    }));
     window.addEventListener("resize", updateTarget);
     window.addEventListener("scroll", updateTarget, true);
     return () => {

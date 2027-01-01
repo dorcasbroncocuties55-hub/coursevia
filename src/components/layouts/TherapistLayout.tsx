@@ -1,4 +1,5 @@
 import { type ReactNode } from "react";
+import { useLocation } from "react-router-dom";
 import TherapistSidebar from "./TherapistSidebar";
 import PortalTour from "@/components/onboarding/PortalTour";
 import { getPortalTourSteps } from "@/components/onboarding/portalTourSteps";
@@ -7,6 +8,8 @@ import "./ProviderPortalResponsive.css";
 interface Props { children: ReactNode; }
 
 export default function TherapistLayout({ children }: Props) {
+  const { pathname } = useLocation();
+
   return (
     <div className="flex min-h-screen" style={{ background: "#F9F8F6" }}>
       <TherapistSidebar />
@@ -15,7 +18,11 @@ export default function TherapistLayout({ children }: Props) {
           {children}
         </div>
       </main>
-      <PortalTour tourId="portal-therapist" steps={getPortalTourSteps("therapist")} />
+      <PortalTour
+        tourId="portal-therapist"
+        steps={getPortalTourSteps("therapist")}
+        enabled={pathname === "/therapist" || pathname === "/therapist/dashboard"}
+      />
     </div>
   );
 }

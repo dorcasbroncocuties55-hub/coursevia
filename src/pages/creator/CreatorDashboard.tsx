@@ -197,7 +197,7 @@ export default function CreatorDashboard() {
   return (
     <div style={{ fontFamily: "Inter,sans-serif" }}>
       {/* Header */}
-      <div style={{ marginBottom: 32 }}>
+      <div data-tour="creator-overview-welcome" style={{ marginBottom: 32 }}>
         <h1 style={{
           fontSize: 28,
           fontWeight: 700,
@@ -213,7 +213,7 @@ export default function CreatorDashboard() {
       </div>
 
       {/* Stats grid — Figma 4-column layout */}
-      <div style={{
+      <div data-tour="creator-overview-stats" style={{
         display: "grid",
         gridTemplateColumns: "repeat(auto-fit, minmax(240px, 1fr))",
         gap: 20,
@@ -267,7 +267,7 @@ export default function CreatorDashboard() {
 
       <div style={{ display: "grid", gridTemplateColumns: "1fr", gap: 24, marginBottom: 32 }}>
         {/* Recent Enrollments */}
-        <div style={{
+        <div data-tour="creator-overview-enrollments" style={{
           background: S.card,
           borderRadius: 12,
           border: `1px solid ${S.border}`,
@@ -363,7 +363,7 @@ export default function CreatorDashboard() {
         </div>
 
         {/* Top Performing Courses */}
-        <div style={{
+        <div data-tour="creator-overview-courses" style={{
           background: S.card,
           borderRadius: 12,
           border: `1px solid ${S.border}`,

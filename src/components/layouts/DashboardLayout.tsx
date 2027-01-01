@@ -142,6 +142,13 @@ const DashboardLayout = ({ children, role }: DashboardLayoutProps) => {
   const nav = navMap[role];
   const homeHref = roleToDashboardPath(role);
   const profileHref = role === "learner" ? "/dashboard/settings" : `/${role}/profile-settings`;
+  const tourEnabled = {
+    learner: pathnameIs(location.pathname, ["/dashboard"]),
+    coach: pathnameIs(location.pathname, ["/coach", "/coach/dashboard"]),
+    therapist: pathnameIs(location.pathname, ["/therapist", "/therapist/dashboard"]),
+    creator: pathnameIs(location.pathname, ["/creator", "/creator/dashboard"]),
+    admin: pathnameIs(location.pathname, ["/admin", "/admin/dashboard"]),
+  }[role];
 
   useEffect(() => {
     setMobileNavOpen(false);
@@ -155,6 +162,15 @@ const DashboardLayout = ({ children, role }: DashboardLayoutProps) => {
     window.addEventListener("keydown", handleKeyDown);
     return () => window.removeEventListener("keydown", handleKeyDown);
   }, [mobileNavOpen]);
+
+  useEffect(() => {
+    const handleTourStep = (event: Event) => {
+      const target = (event as CustomEvent<{ target?: string }>).detail?.target;
+      setMobileNavOpen(window.innerWidth < 1024 && Boolean(target?.startsWith("portal-nav-")));
+    };
+    window.addEventListener("coursevia:tour-step", handleTourStep);
+    return () => window.removeEventListener("coursevia:tour-step", handleTourStep);
+  }, []);
 
   const handleSignOut = async () => {
     await logout();
@@ -336,9 +352,11 @@ const DashboardLayout = ({ children, role }: DashboardLayoutProps) => {
           {children}
         </div>
       </main>
-      <PortalTour tourId={`portal-${role}`} steps={getPortalTourSteps(role)} />
+      <PortalTour tourId={`portal-${role}`} steps={getPortalTourSteps(role)} enabled={tourEnabled} />
     </div>
   );
 };
+
+const pathnameIs = (pathname: string, paths: string[]) => paths.includes(pathname);
 
 export default DashboardLayout;

@@ -48,6 +48,15 @@ export default function ProviderMobileHeader({
     return () => window.removeEventListener("keydown", handleKeyDown);
   }, [menuOpen]);
 
+  useEffect(() => {
+    const handleTourStep = (event: Event) => {
+      const target = (event as CustomEvent<{ target?: string }>).detail?.target;
+      setMenuOpen(window.innerWidth < 1024 && Boolean(target?.startsWith("portal-nav-")));
+    };
+    window.addEventListener("coursevia:tour-step", handleTourStep);
+    return () => window.removeEventListener("coursevia:tour-step", handleTourStep);
+  }, []);
+
   return (
     <header
       data-tour="portal-navigation"

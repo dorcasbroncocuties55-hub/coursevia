@@ -9,6 +9,7 @@ export default function OfferPaymentReturn() {
   const [searchParams] = useSearchParams();
   const [state, setState] = useState<PaymentState>("loading");
   const [message, setMessage] = useState("");
+  const [bookingId, setBookingId] = useState<string | null>(null);
 
   useEffect(() => {
     let active = true;
@@ -44,6 +45,7 @@ export default function OfferPaymentReturn() {
     }).then((result) => {
       if (!active) return;
       setState("success");
+      setBookingId(result.bookingId || null);
       setMessage(
         result.emailSent
           ? "Your payment is complete, the offer is accepted, and the booking is confirmed."
@@ -78,7 +80,13 @@ export default function OfferPaymentReturn() {
         <p className="mt-3 text-sm leading-6 text-[#5d6e68]">{message}</p>
         {state !== "loading" && (
           <div className="mt-6 flex justify-center gap-3">
-            <Link to="/dashboard/bookings" className="rounded-lg bg-[#16845f] px-4 py-2.5 text-sm font-semibold text-white">
+            <Link
+              to="/dashboard/bookings"
+              state={state === "success" ? {
+                portalActivityTour: { type: "new-booking", bookingId },
+              } : undefined}
+              className="rounded-lg bg-[#16845f] px-4 py-2.5 text-sm font-semibold text-white"
+            >
               View bookings
             </Link>
             {state !== "success" && (

@@ -55,13 +55,13 @@ const AdminDashboard = () => {
       <div className="space-y-8">
 
         {/* Header */}
-        <div>
+        <div data-tour="admin-overview-welcome">
           <h1 className="text-3xl font-bold text-foreground">Admin Dashboard</h1>
           <p className="text-muted-foreground mt-1">Platform overview and management</p>
         </div>
 
         {/* Stats Grid */}
-        <div className="grid grid-cols-2 lg:grid-cols-3 gap-4">
+        <div data-tour="admin-overview-stats" className="grid grid-cols-2 lg:grid-cols-3 gap-4">
           {statCards.map(card => (
             <Link key={card.label} to={card.href} className="group rounded-2xl border border-border bg-card p-5 hover:shadow-md transition-all hover:border-primary/30">
               <div className="flex items-start justify-between mb-4">
@@ -82,7 +82,7 @@ const AdminDashboard = () => {
         <div className="grid lg:grid-cols-2 gap-6">
 
           {/* Recent Payments */}
-          <div className="rounded-2xl border border-border bg-card">
+          <div data-tour="admin-overview-payments" className="rounded-2xl border border-border bg-card">
             <div className="flex items-center justify-between p-5 border-b border-border">
               <h2 className="font-semibold text-foreground">Recent Payments</h2>
               <Link to="/admin/payments" className="text-xs text-primary hover:underline">View all</Link>
@@ -115,7 +115,7 @@ const AdminDashboard = () => {
           </div>
 
           {/* Recent Users */}
-          <div className="rounded-2xl border border-border bg-card">
+          <div data-tour="admin-overview-users" className="rounded-2xl border border-border bg-card">
             <div className="flex items-center justify-between p-5 border-b border-border">
               <h2 className="font-semibold text-foreground">Recent Users</h2>
               <Link to="/admin/users" className="text-xs text-primary hover:underline">View all</Link>
@@ -144,7 +144,7 @@ const AdminDashboard = () => {
         </div>
 
         {/* Quick Actions */}
-        <div className="rounded-2xl border border-border bg-card p-5">
+        <div data-tour="admin-overview-actions" className="rounded-2xl border border-border bg-card p-5">
           <h2 className="font-semibold text-foreground mb-4">Quick Actions</h2>
           <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
             {[

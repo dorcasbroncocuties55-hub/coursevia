@@ -22,8 +22,8 @@ const B = "#EAE6E2";
 const TM = "#1A1A1A";
 const TS = "#6B7280";
 
-const Card = ({ children, style = {} }: { children: React.ReactNode; style?: React.CSSProperties }) => (
-  <div style={{ background: "#fff", border: `1px solid ${B}`, borderRadius: 16, padding: 24, ...style }}>
+const Card = ({ children, style = {}, dataTour }: { children: React.ReactNode; style?: React.CSSProperties; dataTour?: string }) => (
+  <div data-tour={dataTour} style={{ background: "#fff", border: `1px solid ${B}`, borderRadius: 16, padding: 24, ...style }}>
     {children}
   </div>
 );
@@ -85,7 +85,7 @@ export default function CoachDashboard() {
     <CoachLayout>
       {dashboardError && <p role="alert" style={{ color: "#991B1B", background: "#FEF2F2", padding: 12, borderRadius: 8, marginBottom: 16 }}>Some dashboard details could not load: {dashboardError}</p>}
       {/* ── Header ── */}
-      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", marginBottom: 28, flexWrap: "wrap", gap: 12 }}>
+      <div data-tour="coach-overview-welcome" style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", marginBottom: 28, flexWrap: "wrap", gap: 12 }}>
         <div>
           <h1 style={{ fontFamily: "Inter,sans-serif", fontWeight: 700, fontSize: 28, color: D, margin: 0 }}>
             Welcome, {firstName}
@@ -108,7 +108,7 @@ export default function CoachDashboard() {
       </div>
 
       {/* ── Stat pills ── */}
-      <div style={{ display: "flex", gap: 14, marginBottom: 28, flexWrap: "wrap" }}>
+      <div data-tour="coach-overview-stats" style={{ display: "flex", gap: 14, marginBottom: 28, flexWrap: "wrap" }}>
         {[
           { label: "Today", value: todayBookings?.length ?? 0, unit: "sessions" },
           { label: "Wallet", value: wallet ? fmt(wallet.available_balance ?? wallet.balance ?? 0) : "—", unit: "available" },
@@ -129,7 +129,7 @@ export default function CoachDashboard() {
         <div style={{ flex: "1 1 480px", display: "flex", flexDirection: "column", gap: 24 }}>
 
           {/* Today's Bookings */}
-          <Card>
+          <Card dataTour="coach-overview-bookings">
             <SectionHead title="Today's Bookings" link="/therapist/bookings" linkLabel="View Full Schedule" />
             {loadingToday ? (
               <div style={{ display: "flex", justifyContent: "center", padding: 32 }}>
@@ -200,7 +200,7 @@ export default function CoachDashboard() {
           </Card>
 
           {/* Recent Patients */}
-          <div>
+          <div data-tour="coach-overview-clients">
             <SectionHead title="Recent Clients Quick-View" link="/coach/clients" linkLabel="See All Clients" />
             {(!allBookings || allBookings.length === 0) ? (
               <p style={{ fontFamily: "Inter,sans-serif", fontSize: 14, color: TS }}>No client records yet</p>
@@ -249,7 +249,7 @@ export default function CoachDashboard() {
         <div style={{ width: 340, flexShrink: 0, display: "flex", flexDirection: "column", gap: 24 }}>
 
           {/* Weekly calendar widget */}
-          <Card>
+          <Card dataTour="coach-overview-availability">
             <h3 style={{ fontFamily: "Inter,sans-serif", fontWeight: 700, fontSize: 17, color: D, margin: "0 0 16px" }}>Availability (Weekly)</h3>
             <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
               {weekDays.map(d => (
@@ -271,7 +271,7 @@ export default function CoachDashboard() {
           </Card>
 
           {/* Recent messages */}
-          <Card>
+          <Card dataTour="coach-overview-messages">
             <SectionHead title="Messages" link="/therapist/messages" linkLabel="All" />
             {(!convs || convs.length === 0)
               ? <p style={{ fontFamily: "Inter,sans-serif", fontSize: 13, color: TS }}>No messages yet</p>

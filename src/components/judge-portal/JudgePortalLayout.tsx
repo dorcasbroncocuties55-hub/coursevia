@@ -79,7 +79,11 @@ const JudgePortalLayout = ({ children }: JudgePortalLayoutProps) => {
         </div>
       </header>
       <div data-tour="portal-workspace">{children}</div>
-      <PortalTour tourId="portal-judge" steps={getPortalTourSteps("judge")} />
+      <PortalTour
+        tourId="portal-judge"
+        steps={getPortalTourSteps("judge")}
+        enabled={location.pathname === "/judge-portal/dashboard"}
+      />
     </div>
   );
 };

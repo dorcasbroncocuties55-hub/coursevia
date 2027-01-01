@@ -144,7 +144,7 @@ const JudgeDashboard = () => {
   return (
     <JudgePortalLayout>
       <main className="mx-auto max-w-7xl px-4 py-8 sm:px-6 lg:px-8">
-        <section className="mb-8">
+        <section data-tour="judge-overview-welcome" className="mb-8">
           <p className="text-sm font-semibold text-teal-800">COURSEVIA CASE REVIEW</p>
           <div className="mt-2 flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
             <div>
@@ -161,7 +161,7 @@ const JudgeDashboard = () => {
           </div>
         </section>
 
-        <section aria-label="Case workload" className="mb-8 grid gap-4 sm:grid-cols-3">
+        <section data-tour="judge-overview-workload" aria-label="Case workload" className="mb-8 grid gap-4 sm:grid-cols-3">
           <Card className="rounded-2xl border-slate-200 shadow-sm">
             <CardContent className="flex items-center gap-4 p-5">
               <div className="rounded-xl bg-teal-50 p-3 text-teal-800"><FileText className="h-5 w-5" /></div>
@@ -182,7 +182,7 @@ const JudgeDashboard = () => {
           </Card>
         </section>
 
-        <Card className="overflow-hidden rounded-2xl border-slate-200 shadow-sm">
+        <Card data-tour="judge-overview-queue" className="overflow-hidden rounded-2xl border-slate-200 shadow-sm">
           <CardHeader className="flex flex-col gap-3 border-b border-slate-100 sm:flex-row sm:items-center sm:justify-between">
             <div>
               <CardTitle className="text-lg text-slate-950">Your case queue</CardTitle>
@@ -233,7 +233,7 @@ const JudgeDashboard = () => {
           </CardContent>
         </Card>
 
-        <Card className="mt-6 rounded-2xl border-teal-100 bg-teal-50/60 shadow-none">
+        <Card data-tour="judge-overview-guide" className="mt-6 rounded-2xl border-teal-100 bg-teal-50/60 shadow-none">
           <CardContent className="flex flex-col gap-4 p-5 sm:flex-row sm:items-center sm:justify-between">
             <div>
               <p className="font-semibold text-slate-900">Need a reminder of the review process?</p>
